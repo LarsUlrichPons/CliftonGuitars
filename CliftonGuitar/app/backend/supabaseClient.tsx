@@ -1,7 +1,8 @@
 import { createClient } from '@supabase/supabase-js'
 import 'react-native-url-polyfill/auto'
+import Constants from 'expo-constants'
 
-const SUPABASE_URL = 'https://eksthnbwymyxeqtyphlp.supabase.co'
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVrc3RobmJ3eW15eGVxdHlwaGxwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjMyMjQxNDUsImV4cCI6MjA3ODgwMDE0NX0.EIffuOrvEbL1ezt6_lvdwFcNjH6JSbGUA6qYWtfF8LE'
+const SUPABASE_URL = Constants.EXPO_PUBLIC_SUPABASE_URL
+const SUPABASE_ANON_KEY = Constants.EXPO_PUBLIC_SUPABASE_ANON_KEY
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
