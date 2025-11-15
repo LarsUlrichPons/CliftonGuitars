@@ -64,7 +64,7 @@ const StatusIcon = ({ label, icon, library, route }: any) => {
         // If the route is 'MyOrders', pass the label as the activeTab parameter
         if (route === "MyOrders") {
             router.push({
-                pathname: "/MyOrders", 
+                pathname: "/FrontEnd/MyOrders", 
                 params: { activeTab: label } // Passes "To Pay", "To Ship", "Completed", etc.
             });
         } 

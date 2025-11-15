@@ -47,7 +47,7 @@ const Signup = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
-  // ✅ Get screen dimensions for responsive design
+ 
   const { width, height } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isLargeScreen = width >= 768;
@@ -91,17 +91,17 @@ const Signup = () => {
 
     setSubmitting(true);
 
-    // Mock success (you can connect this to your backend later)
+   
     setTimeout(() => {
-      router.replace("/login");
+      router.replace("/FrontEnd/login");
       setSubmitting(false);
     }, 1000);
   };
 
    const backgroundSource = isWeb 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    ? require('../assets/images/catalogs/LoadingPage.jpg')
-    : require('../assets/images/catalogs/Login_SignUp_bg.png');
+    ? require('@/assets/images/catalogs/LoadingPage.jpg')
+    : require('@/assets/images/catalogs/Login_SignUp_bg.png');
 
 
   return (
@@ -111,7 +111,7 @@ const Signup = () => {
       className="flex-1"
       blurRadius={5}
     >
-      {/* ✅ Web-specific background overlay */}
+     
       {isWeb && (
         <View className="absolute inset-0 bg-black/30" />
       )}
@@ -277,7 +277,7 @@ const Signup = () => {
                 <View className="h-3" />
               )}
 
-              {/* Sign Up Button with Shake Animation */}
+             
               <Animated.View style={shake}>
                 <TouchableOpacity
                   onPress={handleSignup}
@@ -308,7 +308,7 @@ const Signup = () => {
                 }}>
                   Already have an account?{" "}
                 </Text>
-                <TouchableOpacity onPress={() => router.replace("/login")}>
+                <TouchableOpacity onPress={() => router.replace("/FrontEnd/login")}>
                   <Text className="text-yellow-300 font-semibold text-sm" style={{
                     textShadowColor: 'rgba(0, 0, 0, 0.7)',
                     textShadowOffset: { width: 1, height: 1 },
@@ -319,7 +319,7 @@ const Signup = () => {
                 </TouchableOpacity>
               </View>
               
-              {/* Policy Links */}
+              
               <View className={`
                 items-center mt-10
                 ${isWeb ? 'mt-6' : ''}

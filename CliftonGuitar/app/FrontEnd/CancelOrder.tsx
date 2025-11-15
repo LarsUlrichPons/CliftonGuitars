@@ -64,7 +64,7 @@ const CancelOrder = () => {
       setShowSuccessPopup(false);
       // Navigate back to MyOrders with Cancelled tab active and pass cancellation data
       router.push({
-        pathname: '/MyOrders',
+        pathname: '/FrontEnd/MyOrders',
         params: { 
           activeTab: 'Cancelled',
           cancelledOrderId: orderDetails.id.toString(),

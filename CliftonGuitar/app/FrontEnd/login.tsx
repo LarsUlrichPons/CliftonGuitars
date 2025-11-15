@@ -21,7 +21,7 @@ const MOCK_ACCOUNT = {
   password: "@Chaechae123",
 };
 
-// ⭐️ START: Animation Logic
+
 const shakeAnimation = new Animated.Value(0);
 
 const startShake = () => {
@@ -52,7 +52,7 @@ const Login = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
-  // ✅ Get screen dimensions for responsive design
+  
   const { width, height } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isLargeScreen = width >= 768;
@@ -72,7 +72,7 @@ const Login = () => {
         username.trim() === MOCK_ACCOUNT.username &&
         password === MOCK_ACCOUNT.password
       ) {
-        router.replace("/(tabs)/home");
+        router.replace("/FrontEnd/(tabs)/home");
       } else {
         setError("Invalid username or password.");
         setPassword("");
@@ -82,7 +82,7 @@ const Login = () => {
     }, 350);
   };
 
-  const navigateToSignUp = () => router.replace("/signup");
+  const navigateToSignUp = () => router.replace("/FrontEnd/signup");
 
   const handleForgotPassword = () => {
     const email = 'support@cliftonguitars.com';
@@ -96,11 +96,11 @@ const Login = () => {
     });
   };
 
-  // ✅ Different background for web
+ 
   const backgroundSource = isWeb 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    ? require('../assets/images/catalogs/LoadingPage.jpg')
-    : require('../assets/images/catalogs/Login_SignUp_bg.png');
+    ? require('@/assets/images/catalogs/LoadingPage.jpg')
+    : require('@/assets/images/catalogs/Login_SignUp_bg.png');
 
   return (
 
@@ -112,7 +112,7 @@ const Login = () => {
       blurRadius={5}
 
     >
-      {/* ✅ Web-specific background overlay */}
+      
       {isWeb && (
         <View className="absolute inset-0 bg-black/30" 
        
@@ -132,7 +132,7 @@ const Login = () => {
           contentContainerStyle={{ 
             flexGrow: 1, 
             justifyContent: 'flex-start',
-            paddingTop: height * 0.15 // ✅ Added this for vertical centering
+            paddingTop: height * 0.15 ,
           }}
           className={`flex-1 ${isWeb ? 'py-2' : 'py-4'} ${isLargeScreen ? 'py-12' : ''}`}
           keyboardShouldPersistTaps="handled"
@@ -141,7 +141,7 @@ const Login = () => {
           <View className={`
             w-full items-center
             
-            ${isWeb ? 'max-w-[420px] self-center mt-20' : ''} {/* ✅ Changed -mt-10 to mt-4 */}
+            ${isWeb ? 'max-w-[420px] self-center mt-20' : ''} 
             ${isLargeScreen ? 'max-w-[480px]' : ''}
             ${isExtraLargeScreen ? 'max-w-[520px]' : ''}
           `}>
@@ -168,7 +168,7 @@ const Login = () => {
             {/* Form Section - Adjusted padding */}
             <View className={`
               w-full
-              ${isWeb ? 'px-10 pb-8' : 'px-8 pb-8'} {/* ✅ Reduced bottom padding */}
+              ${isWeb ? 'px-10 pb-8' : 'px-8 pb-8'} 
               ${isLargeScreen ? 'px-12' : ''}
             `}>
               {/* Username Input */}
@@ -287,8 +287,8 @@ const Login = () => {
               
               {/* Policy Links - Moved closer */}
               <View className={`
-                items-center mt-10 {/* ✅ Reduced from mt-10 */}
-                ${isWeb ? 'mt-6' : ''} {/* ✅ Reduced from mt-8 */}
+                items-center mt-10 
+                ${isWeb ? 'mt-6' : ''} 
               `}>
                 <Text className="text-white/70 text-xs text-center mb-1" style={{
                   textShadowColor: 'rgba(0, 0, 0, 0.7)',

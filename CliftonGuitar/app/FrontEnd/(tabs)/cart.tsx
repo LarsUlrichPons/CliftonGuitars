@@ -174,7 +174,7 @@ const Cart = () => {
     if (selectedItems.length > 0) {
       const selectedItemsJSON = JSON.stringify(selectedItems);
       router.push({
-        pathname: "/Checkout",
+        pathname: "/FrontEnd/Checkout",
         params: {
           selectedItems: selectedItemsJSON,
           subtotal: subtotal.toString(),
@@ -188,7 +188,7 @@ const Cart = () => {
   // New function to handle product click
   const handleProductPress = (product: any) => {
     router.push({
-      pathname: "/products_detail",
+      pathname: "/FrontEnd/products_detail",
       params: {
         productId: product.id.toString(),
         productName: product.name,

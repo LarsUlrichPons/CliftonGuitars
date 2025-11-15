@@ -189,7 +189,7 @@ React.useEffect(() => {
                 className="w-[48%] mb-6 bg-white rounded-xl overflow-hidden shadow"
                 onPress={() =>
                     router.push({
-                      pathname: "/products_detail",
+                      pathname: "/FrontEnd/products_detail",
                       params: {
                         id: product.id.toString(),
                         name: product.name,

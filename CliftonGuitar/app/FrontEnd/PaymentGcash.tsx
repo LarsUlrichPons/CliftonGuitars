@@ -164,7 +164,7 @@ const PaymentGcash = () => {
   
   const handleModalCloseAndNavigate = () => {
       setShowOrderSuccess(false);
-      router.replace('/home');
+      router.replace('/FrontEnd/(tabs)/home');
   };
 
   return (
