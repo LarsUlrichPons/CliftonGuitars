@@ -78,7 +78,7 @@ const RateProduct = () => {
       setShowSuccessPopup(false);
       // ⭐️ FIX: Navigate back to MyOrders with the ratedOrderId parameter
       router.push({
-        pathname: '/MyOrders',
+        pathname: '/FrontEnd/MyOrders',
         params: { 
           ratedOrderId: product.id.toString(),
           activeTab: 'Completed' // Optional: Set the active tab to Completed

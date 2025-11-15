@@ -65,7 +65,7 @@ const Return_Refunded = () => {
       setShowSuccessPopup(false);
       // Navigate back to MyOrders with Return/Refunded tab active and pass return data
       router.replace({
-        pathname: '/MyOrders',
+        pathname: '/FrontEnd/MyOrders',
         params: { 
           activeTab: 'Return/Refunded',
           returnedOrderId: orderDetails.id.toString(),

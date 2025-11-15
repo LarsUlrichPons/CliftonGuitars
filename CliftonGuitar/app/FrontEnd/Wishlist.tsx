@@ -118,10 +118,10 @@ const Wishlist = () => {
     setWishlist(prev => prev.filter(item => item.id !== productId));
   };
 
-  // New function to handle product click
+  //productDetailsRoute
   const handleProductPress = (product: any) => {
     router.push({
-      pathname: "/products_detail",
+      pathname: "/FrontEnd/products_detail",
       params: {
         productId: product.id.toString(),
         productName: product.productName,
@@ -175,7 +175,7 @@ const Wishlist = () => {
             <TouchableOpacity
               onPress={() => {
                 hideSuccessPopup();
-                router.push('/cart');
+                router.push('/FrontEnd/(tabs)/cart');//cart route
               }}
               className="flex-1 bg-[#FF9500] py-3 rounded-xl"
             >
@@ -372,7 +372,7 @@ const Wishlist = () => {
               Start adding items you love to your wishlist
             </Text>
             <TouchableOpacity
-              onPress={() => router.push('/(tabs)/home')}
+              onPress={() => router.push('/FrontEnd/(tabs)/home')}//home
               className="bg-[#FF9500] px-6 py-3 rounded-lg"
             >
               <Text className="text-white font-medium text-base">

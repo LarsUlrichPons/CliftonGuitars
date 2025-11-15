@@ -12,7 +12,7 @@ const Splashart = () => {
     // Set a timeout to navigate to the login screen after 2.5 seconds (2500ms)
     const timer = setTimeout(() => {
       // Use replace to ensure the user cannot navigate back to the splash screen
-      router.replace("/login");
+      router.replace("/FrontEnd/login");
     }, 2500);
 
     // Clean up the timeout if the component unmounts before navigation occurs
@@ -24,7 +24,7 @@ const Splashart = () => {
       {/* Use the full-size, unblurred guitar image from the screenshot */}
       <ImageBackground
         // NOTE: Assuming you have an unblurred splash image in your assets folder
-        source={require('../assets/images/catalogs/LoadingPage.jpg')}
+        source={require('@/assets/images/catalogs/LoadingPage.jpg')}
         resizeMode="cover"
         blurRadius={10}
        

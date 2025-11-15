@@ -93,7 +93,7 @@ const EditProfile = () => {
   const handleBack = () => router.back();
 
   const handlePasswordChange = () => {
-    router.push('/ChangePassword');
+    router.push('/FrontEnd/ChangePassword');
   };
 
   const dismissKeyboard = () => {

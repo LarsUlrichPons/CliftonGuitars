@@ -225,13 +225,13 @@ const MyOrders = () => {
   }, [params.returnedOrderId, params.previousStatus]);
 
   const handleOrderPress = (orderId: number, currentStatus: string) => {
-    router.push(`/OrderDetails?id=${orderId}&status=${currentStatus}`);
+    router.push(`/FrontEnd/OrderDetails?id=${orderId}&status=${currentStatus}`);
   };
 
   useFocusEffect(
     React.useCallback(() => {
       const onBackPress = () => {
-        router.replace("/(tabs)/profile"); // only active while on MyOrders
+        router.replace("/FrontEnd/(tabs)/profile"); // only active while on MyOrders
         return true; // prevent default behavior
       };
 
@@ -291,7 +291,7 @@ const MyOrders = () => {
     if (!order) return;
 
     router.push({
-      pathname: '/Return_Refunded',
+      pathname: '/FrontEnd/Return_Refunded',
       params: { 
         orderId: orderId.toString(),
         productName: order.productName,
@@ -314,7 +314,7 @@ const MyOrders = () => {
     }
 
     router.push({
-      pathname: '/RateProduct',
+      pathname: '/FrontEnd/RateProduct',
       params: { 
         orderId: orderId.toString(),
         productName: order.productName,
@@ -331,7 +331,7 @@ const MyOrders = () => {
     if (!order) return;
 
     router.push({
-      pathname: '/CancelOrder',
+      pathname: '/FrontEnd/CancelOrder',
       params: { 
         orderId: orderId.toString(),
         productName: order.productName,
@@ -566,7 +566,7 @@ const MyOrders = () => {
           style={{ paddingTop: HEADER_TOP_PADDING }}
           className="flex-row items-center justify-start bg-white px-4 py-4 border-b border-gray-200"
         >
-          <TouchableOpacity onPress={() =>router.push('/(tabs)/profile')} className="p-2 mr-3">
+          <TouchableOpacity onPress={() =>router.push('/FrontEnd/(tabs)/profile')} className="p-2 mr-3">
             <MaterialCommunityIcons
               name="chevron-left"
               size={28}
