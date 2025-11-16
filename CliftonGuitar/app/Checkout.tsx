@@ -178,7 +178,7 @@ const Checkout = () => {
     // Function that runs when the modal timer finishes
     const handleModalCloseAndNavigate = () => {
         setShowOrderSuccess(false);
-        router.replace('/FrontEnd/(tabs)/home'); // Go back to a non-payment screen
+        router.replace('/(tabs)/home'); // Go back to a non-payment screen
     };
 
     const handleFinalCheckout = () => {
@@ -190,7 +190,7 @@ const Checkout = () => {
         if (selectedPayment === 'Gcash') {
             // 1. ROUTE PUSH FOR GCASH PAYMENT
             router.push({
-                pathname: "/FrontEnd/PaymentGcash", 
+                pathname: "/PaymentGcash", 
                 params: { 
                     total: total.toString(),
                 }  
@@ -205,7 +205,7 @@ const Checkout = () => {
     
     // ⭐️ Handler for 'Change' Address button
     const handleAddressChange = () => {
-        router.push('/FrontEnd/Address');
+        router.push('/Address');
     }
 
     return (

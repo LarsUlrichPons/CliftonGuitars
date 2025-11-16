@@ -93,7 +93,7 @@ const Signup = () => {
 
    
     setTimeout(() => {
-      router.replace("/FrontEnd/login");
+      router.replace("/login");
       setSubmitting(false);
     }, 1000);
   };
@@ -308,7 +308,7 @@ const Signup = () => {
                 }}>
                   Already have an account?{" "}
                 </Text>
-                <TouchableOpacity onPress={() => router.replace("/FrontEnd/login")}>
+                <TouchableOpacity onPress={() => router.replace("/login")}>
                   <Text className="text-yellow-300 font-semibold text-sm" style={{
                     textShadowColor: 'rgba(0, 0, 0, 0.7)',
                     textShadowOffset: { width: 1, height: 1 },

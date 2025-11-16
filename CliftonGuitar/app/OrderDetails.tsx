@@ -97,18 +97,18 @@ const OrderDetails = () => {
   const handleDeliveryInfoPress = () => {
     // Only allow navigation if not completed (since delivery is already done)
     if (status !== 'Completed') {
-      router.push('/FrontEnd/DeliveryInformation');
+      router.push('/DeliveryInformation');
     }
   };
 
   const handleRateProduct = () => {
     // Navigate to rate product screen
-    router.push(`/FrontEnd/RateProduct`);
+    router.push(`/RateProduct`);
   };
 
   const handleRequestRefundReturn = () => {
     // Navigate to refund/return request screen
-    router.push(`/FrontEnd/Return_Refunded`);
+    router.push(`/Return_Refunded`);
   };
   
   return (

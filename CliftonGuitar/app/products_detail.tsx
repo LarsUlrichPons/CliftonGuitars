@@ -119,7 +119,7 @@ const ProductDetailScreen = () => {
         const total = subtotal + shippingFee;
 
         router.push({
-            pathname: "/FrontEnd/Checkout",
+            pathname: "/Checkout",
             params: {
                 selectedItems: JSON.stringify(itemForCheckout),
                 subtotal: subtotal.toString(),
@@ -130,7 +130,7 @@ const ProductDetailScreen = () => {
     };
     
     const handleNavigateToCart = () => {
-        router.push('/FrontEnd/(tabs)/cart');
+        router.push('/(tabs)/cart');
     };
 
     // ⭐️ NEW: Wishlist functionality
@@ -163,7 +163,7 @@ const ProductDetailScreen = () => {
 };
 
     const handleNavigateToWishlist = () => {
-        router.push('/FrontEnd/Wishlist');
+        router.push('/Wishlist');
     };
     
     const HEADER_TOP_PADDING = Platform.OS === "android" ? (StatusBar.currentHeight || 40) + 10 : 50;

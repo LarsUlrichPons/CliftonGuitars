@@ -72,7 +72,7 @@ const Login = () => {
         username.trim() === MOCK_ACCOUNT.username &&
         password === MOCK_ACCOUNT.password
       ) {
-        router.replace("/FrontEnd/(tabs)/home");
+        router.replace("/(tabs)/home");
       } else {
         setError("Invalid username or password.");
         setPassword("");
@@ -82,7 +82,7 @@ const Login = () => {
     }, 350);
   };
 
-  const navigateToSignUp = () => router.replace("/FrontEnd/signup");
+  const navigateToSignUp = () => router.replace("/signup");
 
   const handleForgotPassword = () => {
     const email = 'support@cliftonguitars.com';
