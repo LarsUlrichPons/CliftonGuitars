@@ -178,7 +178,7 @@ const Checkout = () => {
     // Function that runs when the modal timer finishes
     const handleModalCloseAndNavigate = () => {
         setShowOrderSuccess(false);
-        router.replace('/FrontEnd/home'); // Go back to a non-payment screen
+        router.replace('/FrontEnd/(tabs)/home'); // Go back to a non-payment screen
     };
 
     const handleFinalCheckout = () => {

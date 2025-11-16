@@ -11,7 +11,7 @@ export default function HomeScreen() {
 const handleCategoryPress = (category: string) => {
     // Navigate to the Products tab and pass the category as a parameter
     router.push({
-      pathname: "/FrontEnd/products",  // make sure your file is in app/products.tsx or app/products/index.tsx
+      pathname: "/FrontEnd/products",
       params: { category },
     });
   };
