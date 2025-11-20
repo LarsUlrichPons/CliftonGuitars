@@ -1,6 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
+import { supabase } from '../lib/supabase';
 import {
   View,
   Text,
@@ -58,7 +59,7 @@ const Login = () => {
   const isLargeScreen = width >= 768;
   const isExtraLargeScreen = width >= 1024;
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     setError(null);
     if (!username || !password) {
       setError("Please enter both username and password.");
@@ -67,19 +68,60 @@ const Login = () => {
     }
 
     setSubmitting(true);
-    setTimeout(() => {
-      if (
-        username.trim() === MOCK_ACCOUNT.username &&
-        password === MOCK_ACCOUNT.password
-      ) {
-        router.replace("/(tabs)/home");
-      } else {
-        setError("Invalid username or password.");
-        setPassword("");
-        startShake();
+
+    try {
+      let loginEmail = username;
+
+      // --- Step 1: Determine if input is Email or Username ---
+      // If it does NOT look like an email (no '@'), treat it as a username
+      const isEmail = /\S+@\S+\.\S+/.test(username);
+
+      if (!isEmail) {
+        // It is a username. Look up the associated email in the 'customers' table.
+        const { data, error: lookupError } = await supabase
+          .from('customers')
+          .select('email')
+          .eq('username', username)
+          .maybeSingle(); // returns null if not found, instead of crashing
+
+        // If username doesn't exist, or has no email attached
+        if (lookupError || !data || !data.email) {
+          throw new Error("Invalid username or password.");
+        }
+
+        loginEmail = data.email;
       }
+
+      // --- Step 2: Perform the actual Login ---
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: loginEmail,
+        password: password,
+      });
+
+      if (authError) {
+        // CHECK FOR UNVERIFIED EMAIL HERE 
+        if (authError.message.includes("Email not confirmed")) {
+          Alert.alert(             // LAGAY KA REN POP UP DITO 
+            "Verification Required",
+            "Please check your email to verify your account before logging in.",
+            [{ text: "OK" }]
+          );
+          return;
+        }
+        throw new Error("Invalid username or password.");
+      }
+
+      // --- Step 3: Success ---
+      router.replace("/(tabs)/home");
+
+    } catch (err: any) {
+      // We use a generic message so hackers can't guess which usernames exist
+      setError("Invalid username or password."); 
+      setPassword("");
+      startShake();
+    } finally {
       setSubmitting(false);
-    }, 350);
+    }
   };
 
   const navigateToSignUp = () => router.replace("/signup");

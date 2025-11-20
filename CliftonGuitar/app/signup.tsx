@@ -1,6 +1,8 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
+import { supabase } from '../lib/supabase'
+import { Alert } from 'react-native'
 import {
   View,
   Text,
@@ -55,9 +57,10 @@ const Signup = () => {
 
   const emailRegex = /\S+@\S+\.\S+/;
 
-  const handleSignup = () => {
+  const handleSignup = async () => {
     setError(null);
 
+    // --- 1. Validation Checks ---
     if (!username || !email || !password || !confirmPassword) {
       setError("Please fill in all fields.");
       startShake();
@@ -91,11 +94,63 @@ const Signup = () => {
 
     setSubmitting(true);
 
-   
-    setTimeout(() => {
-      router.replace("/login");
+    // --- 2. Supabase Integration ---
+    try {
+      // Step A: Check if username is taken in the 'customers' table
+      // We use .maybeSingle() because .single() throws an error if no row is found
+      const { data: existingUser, error: checkError } = await supabase
+        .from('customers')
+        .select('username')
+        .eq('username', username)
+        .maybeSingle();
+
+      if (checkError) throw checkError;
+      if (existingUser) {
+        throw new Error("This username is already taken.");
+      }
+
+      // Step B: Create Auth User (Email & Password)
+      const { error: signUpError } = await supabase.auth.signUp({
+        email: email,
+        password: password,
+        options: {
+          data: {
+            username: username,
+          },
+        },
+      });
+
+      if (signUpError) throw signUpError;
+
+      if (signUpError) throw signUpError;
+
+      // --- 3. Success ---
+      Alert.alert(
+        "Sign up Successful", 
+        "Please check your email to be verified, then log in to your account.",
+        [
+          {
+            text: "OK",
+            onPress: () => {  // lagay ka dito popup window
+              // Navigate to Login screen only after they click "OK"
+              router.replace("/login");
+            }
+          }
+        ]
+      );
+      
+      // Navigate to login after a short delay so they can read the alert
+      setTimeout(() => {
+        router.replace("/login");
+      }, 1000);
+
+    } catch (err: any) {
+      console.error(err); // Helpful for debugging in console
+      setError(err.message || "An error occurred during sign up");
+      startShake();
+    } finally {
       setSubmitting(false);
-    }, 1000);
+    }
   };
 
    const backgroundSource = isWeb 
