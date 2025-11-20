@@ -109,14 +109,13 @@ const Admin_Login = () => {
         }
 
         // Optional: Check specific role
-        if (employeeData.role !== 'Admin' && employeeData.role !== 'SuperAdmin') {
+        if (employeeData.role !== 'Employee' && employeeData.role !== 'SuperAdmin') {
              await supabase.auth.signOut();
              throw new Error("Access Denied: Insufficient permissions.");
         }
       }
 
       // 4. Success - Route to Admin Dashboard
-      // Make sure you create this route!
       router.replace("/Admin_DashBoard"); 
 
     } catch (err: any) {

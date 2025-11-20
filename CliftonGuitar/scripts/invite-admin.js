@@ -1,14 +1,16 @@
 require('dotenv').config();
 const { createClient } = require('@supabase/supabase-js');
 const inquirer = require('inquirer');
-const ip = require('ip');
+const nodemailer = require('nodemailer');
+const ip = require('ip'); 
 
-// 1. Setup Supabase Admin Client
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const gmailUser = process.env.GMAIL_USER;
+const gmailPass = process.env.GMAIL_APP_PASSWORD;
 
-if (!serviceRoleKey) {
-  console.error('Error: SUPABASE_SERVICE_ROLE_KEY is missing in .env');
+if (!serviceRoleKey || !gmailUser || !gmailPass) {
+  console.error('Error: Missing Keys in .env');
   process.exit(1);
 }
 
@@ -16,102 +18,106 @@ const supabase = createClient(supabaseUrl, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false }
 });
 
-const run = async () => {
-  console.log('\n SEND ADMIN INVITE EMAIL \n');
+const transporter = nodemailer.createTransport({
+  service: 'gmail',
+  auth: { user: gmailUser, pass: gmailPass }
+});
 
-  // 2. Ask Questions
+const run = async () => {
+  console.log('\n CLIFTUNES SUPERADMIN PANEL \n');
+
   const answers = await inquirer.prompt([
-    { name: 'email', message: 'Enter the new Admin\'s Email:' },
-    { name: 'username', message: 'Assign a Username (e.g. lars_kirk):' },
-    { name: 'role', type: 'list', message: 'Select Role:', choices: ['Employee'] }
+    { name: 'email', message: 'Employee Email:' },
+    { name: 'username', message: 'Assign Username:' },
+    { name: 'password', type: 'password', message: 'Set Password:' },
+    { name: 'role', type: 'list', message: 'Role:', choices: ['Employee'] }
   ]);
 
-  // 3. Calculate the Teleport Link
+  // 2. Generate the Teleport Link
   const myIp = ip.address();
-  const redirectUrl = `exp://${myIp}:8081/--/Admin_Login`;
+  // This link tells the app: "Open directly to the Admin_Login screen"
+  const deepLink = `http://localhost:8081/Admin_Login`;
 
-  console.log('\n Checking user status');
+  console.log('\n Creating Account');
 
-  // 2. Check if user already exists
-  const { data: existingUsers, error: searchError } = await supabase.auth.admin.listUsers();
-  const existingUser = existingUsers.users.find(u => u.email === answers.email);
+  let userId = null;
 
-  if (existingUser) {
-    // --- CASE A: EXISTING USER (Send Magic Link) ---
-    console.log('User already exists. Sending Magic Login Link');
-    
-    const { error: linkError } = await supabase.auth.admin.generateLink({
-      type: 'magiclink',
-      email: answers.email,
-      options: {
-        redirectTo: redirectUrl
-      }
-    });
+  // 3. Create Supabase User
+  const { data: authData, error: authError } = await supabase.auth.admin.createUser({
+    email: answers.email,
+    password: answers.password,
+    email_confirm: true, 
+    user_metadata: { username: answers.username, is_admin: true }
+  });
 
-    if (linkError) {
-      console.error('Failed to send Magic Link:', linkError.message);
-      return;
+  if (authError) {
+    if (authError.message.includes('already been registered')) {
+        console.log("User exists. Updating password...");
+        const { data: list } = await supabase.auth.admin.listUsers();
+        const user = list.users.find(u => u.email === answers.email);
+        if (user) {
+            userId = user.id;
+            await supabase.auth.admin.updateUserById(userId, { password: answers.password });
+        }
+    } else {
+        console.error('Auth Error:', authError.message);
+        return;
     }
-    
-    // Ensure they are in the employees table (in case they were just a customer before)
-    await supabase.from('employees').upsert([{
-        employee_id: existingUser.id,
-        username: answers.username || existingUser.user_metadata.username, // Use existing if available
+  } else {
+    userId = authData.user.id;
+  }
+
+  // 4. Add to Employees Table
+  const { error: dbError } = await supabase
+    .from('employees')
+    .upsert([{
+        employee_id: userId,
+        username: answers.username,
         email: answers.email,
         role: answers.role,
         status: 'Active'
     }]);
 
-    console.log('\n MAGIC LINK SENT');
-    console.log(`The user ${answers.email} has received a login link.`);
-    
-  } else {
-    // --- CASE B: NEW USER (Send Invite) ---
-    console.log('New User detected. Sending Invitation');
-
-    const { data: authData, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(
-      answers.email,
-      {
-        redirectTo: redirectUrl, 
-        data: { 
-            username: answers.username,
-            is_admin: true 
-        } 
-      }
-    );
-
-    if (inviteError) {
-      console.error('Invite Error:', inviteError.message);
-      return;
-    }
-
-    // Add to employees table
-    const { error: dbError } = await supabase
-      .from('employees')
-      .upsert([ 
-        {
-          employee_id: authData.user.id,
-          username: answers.username,
-          email: answers.email,
-          role: answers.role,
-          status: 'Active'
-        }
-      ]);
-
-    if (dbError) {
-      console.error('Database Error:', dbError.message);
-      return;
-    }
+  if (dbError) {
+    console.error('Database Error:', dbError.message);
+    return;
   }
-  // 6. Output
-  console.log('\n INVITE SENT!');
-  console.log('------------------------------------------------');
-  console.log(`An email has been sent to: ${answers.email}`);
-  console.log(`Username assigned: ${answers.username}`);
-  console.log(`Redirect Target: ${redirectUrl}`);
-  console.log('------------------------------------------------');
-  console.log('Tell them to check their email (and Spam folder).');
-  console.log('When they click the link, the App will open to Admin Login.');
+
+  console.log('Sending Email');
+
+  // 5. Send Email with Credentials AND Link
+  try {
+    await transporter.sendMail({
+      from: `"Clifton Admin" <${gmailUser}>`,
+      to: answers.email,
+      subject: 'Admin Access Credentials',
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 10px;">
+          <h2 style="color: #333;">Admin Access Granted</h2>
+          <p>Here are your login details for the Cliftunes App.</p>
+          
+          <div style="background: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0;">
+            <p><strong>Username:</strong> ${answers.username}</p>
+            <p><strong>Password:</strong> ${answers.password}</p>
+          </div>
+
+          <p>Click the button below on your phone to log in:</p>
+          
+          <a href="${deepLink}" style="background-color: #F59E0B; color: white; padding: 12px 24px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
+            Open Admin Login
+          </a>
+
+          <p style="margin-top: 20px; font-size: 12px; color: #666;">
+            If the button doesn't work, ensure you have Expo Go installed and are on the office Wi-Fi.
+          </p>
+        </div>
+      `
+    });
+    console.log('\nSUCCESS, Email Sent.');
+    console.log(`Link used: ${deepLink}`);
+  } catch (emailError) {
+    console.error('Failed to send email:', emailError);
+  }
 };
 
 run();
