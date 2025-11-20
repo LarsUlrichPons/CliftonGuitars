@@ -108,19 +108,25 @@ const Admin_DashBoard = () => {
     <SafeAreaView className="flex-1 bg-gray-50">
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       
-      {/* Header */}
-      <View className="bg-white px-6 py-4 border-b border-gray-200 shadow-sm">
-        <View className="flex-row justify-between items-center">
+      {/* Header - Web Optimized */}
+      <View className="bg-white px-8 py-6 border-b border-gray-200 shadow-sm">
+        <View className="flex-row justify-between items-center max-w-7xl mx-auto w-full">
           <View>
-            <Text className="text-2xl font-bold text-gray-900">Business Dashboard</Text>
-            <Text className="text-gray-600 mt-1">Welcome back, Robert</Text>
+            <Text className="text-3xl font-bold text-gray-900">Business Dashboard</Text>
+            <Text className="text-gray-600 mt-2 text-lg">Welcome back, Robert Grant - Marketing Director</Text>
           </View>
-          <View className="flex-row items-center space-x-4">
-            <TouchableOpacity className="bg-gray-100 p-2 rounded-lg">
+          <View className="flex-row items-center space-x-6">
+            <TouchableOpacity className="bg-gray-100 p-3 rounded-lg hover:bg-gray-200 transition-colors">
               <Feather name="bell" size={24} color="#4B5563" />
             </TouchableOpacity>
-            <View className="w-8 h-8 bg-yellow-500 rounded-full items-center justify-center">
-              <Text className="text-white font-bold text-sm">RG</Text>
+            <View className="flex-row items-center space-x-3 bg-gray-50 rounded-lg px-4 py-2">
+              <View className="w-10 h-10 bg-yellow-500 rounded-full items-center justify-center">
+                <Text className="text-white font-bold text-sm">RG</Text>
+              </View>
+              <View>
+                <Text className="font-medium text-gray-900">Robert Grant</Text>
+                <Text className="text-gray-600 text-sm">Marketing Director</Text>
+              </View>
             </View>
           </View>
         </View>
@@ -129,149 +135,163 @@ const Admin_DashBoard = () => {
       <ScrollView 
         className="flex-1"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        contentContainerStyle={{ paddingBottom: 40 }}
       >
-        {/* Key Metrics */}
-        <View className="px-6 mt-6">
-          <Text className="text-xl font-bold text-gray-900 mb-4">Business Overview</Text>
-          <View className="flex-row flex-wrap justify-between">
-            {businessStats.map((stat, index) => (
-              <View key={index} className="w-[48%] bg-white rounded-xl p-4 mb-4 shadow-sm border border-gray-100">
-                <View className="flex-row justify-between items-start mb-2">
-                  <View className="bg-gray-50 p-2 rounded-lg">
-                    <Feather name={stat.icon} size={20} color={stat.color} />
+        <View className="max-w-7xl mx-auto w-full px-8">
+          {/* Key Metrics - Web Layout */}
+          <View className="mt-8">
+            <Text className="text-2xl font-bold text-gray-900 mb-6">Business Overview</Text>
+            <View className="grid grid-cols-4 gap-6">
+              {businessStats.map((stat, index) => (
+                <View key={index} className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-shadow">
+                  <View className="flex-row justify-between items-start mb-4">
+                    <View className="bg-gray-50 p-3 rounded-lg">
+                      <Feather name={stat.icon} size={24} color={stat.color} />
+                    </View>
+                    <Text className={`text-lg font-medium ${
+                      stat.change.startsWith('+') ? 'text-green-600' : 'text-red-600'
+                    }`}>
+                      {stat.change}
+                    </Text>
                   </View>
-                  <Text className={`text-sm font-medium ${
-                    stat.change.startsWith('+') ? 'text-green-600' : 'text-red-600'
-                  }`}>
-                    {stat.change}
-                  </Text>
+                  <Text className="text-3xl font-bold text-gray-900 mb-2">{stat.value}</Text>
+                  <Text className="text-gray-700 text-lg font-medium">{stat.label}</Text>
+                  <Text className="text-gray-500 text-sm mt-2">{stat.period}</Text>
                 </View>
-                <Text className="text-2xl font-bold text-gray-900">{stat.value}</Text>
-                <Text className="text-gray-600 text-sm mt-1">{stat.label}</Text>
-                <Text className="text-gray-400 text-xs mt-1">{stat.period}</Text>
-              </View>
-            ))}
+              ))}
+            </View>
           </View>
-        </View>
 
-        {/* Sales Channels */}
-        <View className="px-6 mt-6">
-          <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-xl font-bold text-gray-900">Sales Channels</Text>
-            <TouchableOpacity>
-              <Text className="text-blue-600 font-medium">View All</Text>
-            </TouchableOpacity>
-          </View>
-          <View className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            {salesChannels.map((channel, index) => (
-              <View key={index} className={`flex-row justify-between items-center py-3 ${
-                index < salesChannels.length - 1 ? 'border-b border-gray-100' : ''
-              }`}>
-                <View className="flex-row items-center">
-                  <View className="w-10 h-10 rounded-lg bg-gray-50 items-center justify-center mr-3">
-                    <Feather name={channel.icon} size={18} color={channel.color} />
+          {/* Main Content Grid */}
+          <View className="grid grid-cols-3 gap-8 mt-8">
+            {/* Left Column - Sales Channels */}
+            <View className="col-span-2">
+              <View className="flex-row justify-between items-center mb-6">
+                <Text className="text-2xl font-bold text-gray-900">Sales Channels</Text>
+                <TouchableOpacity className="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg transition-colors">
+                  <Text className="text-white font-medium">View Full Report</Text>
+                </TouchableOpacity>
+              </View>
+              <View className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                <View className="grid grid-cols-2 gap-6">
+                  {salesChannels.map((channel, index) => (
+                    <View key={index} className="bg-gray-50 rounded-lg p-4 hover:bg-gray-100 transition-colors">
+                      <View className="flex-row items-center justify-between mb-3">
+                        <View className="flex-row items-center">
+                          <View className="w-12 h-12 rounded-lg bg-white items-center justify-center mr-3 shadow-sm">
+                            <Feather name={channel.icon} size={20} color={channel.color} />
+                          </View>
+                          <Text className="font-semibold text-gray-900 text-lg">{channel.name}</Text>
+                        </View>
+                        <Text className={`text-lg font-bold ${
+                          channel.growth.startsWith('+') ? 'text-green-600' : 'text-red-600'
+                        }`}>
+                          {channel.growth}
+                        </Text>
+                      </View>
+                      <Text className="text-2xl font-bold text-gray-900 mb-1">{channel.revenue}</Text>
+                      <Text className="text-gray-600">Revenue</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+
+              {/* Top Products */}
+              <View className="mt-8">
+                <View className="flex-row justify-between items-center mb-6">
+                  <Text className="text-2xl font-bold text-gray-900">Top Performing Products</Text>
+                  <TouchableOpacity>
+                    <Text className="text-blue-600 font-medium text-lg hover:text-blue-700">See All Products</Text>
+                  </TouchableOpacity>
+                </View>
+                <View className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                  <View className="space-y-4">
+                    {topProducts.map((product, index) => (
+                      <View key={index} className="flex-row justify-between items-center py-4 px-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors">
+                        <View className="flex-1">
+                          <Text className="font-semibold text-gray-900 text-lg">{product.name}</Text>
+                          <Text className="text-gray-600 text-sm">{product.category}</Text>
+                        </View>
+                        <View className="flex-row items-center space-x-8">
+                          <View className="text-right">
+                            <Text className="font-bold text-gray-900 text-lg">{product.revenue}</Text>
+                            <Text className="text-green-600 text-sm font-medium">{product.growth}</Text>
+                          </View>
+                          <View className="text-right">
+                            <Text className="text-gray-900 font-medium">Stock: {product.stock}</Text>
+                            <Text className="text-gray-500 text-sm">units</Text>
+                          </View>
+                        </View>
+                      </View>
+                    ))}
                   </View>
-                  <View>
-                    <Text className="font-medium text-gray-900">{channel.name}</Text>
-                    <Text className="text-gray-600 text-sm">{channel.revenue}</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Right Column - Activity & Quick Actions */}
+            <View className="space-y-8">
+              {/* Recent Activity */}
+              <View>
+                <View className="flex-row justify-between items-center mb-6">
+                  <Text className="text-2xl font-bold text-gray-900">Recent Activity</Text>
+                  <TouchableOpacity>
+                    <Text className="text-blue-600 font-medium text-lg hover:text-blue-700">View All</Text>
+                  </TouchableOpacity>
+                </View>
+                <View className="bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                  <View className="space-y-4">
+                    {recentActivity.map((activity, index) => (
+                      <View key={index} className="flex-row items-start py-3">
+                        <View className={`w-3 h-3 rounded-full mt-2 mr-4 ${
+                          activity.type === 'order' ? 'bg-green-500' :
+                          activity.type === 'inventory' ? 'bg-blue-500' :
+                          activity.type === 'support' ? 'bg-purple-500' : 'bg-yellow-500'
+                        }`} />
+                        <View className="flex-1">
+                          <Text className="text-gray-900 font-medium">{activity.action}</Text>
+                          <Text className="text-gray-500 text-sm mt-1">{activity.time}</Text>
+                        </View>
+                      </View>
+                    ))}
                   </View>
                 </View>
-                <Text className={`font-medium ${
-                  channel.growth.startsWith('+') ? 'text-green-600' : 'text-red-600'
-                }`}>
-                  {channel.growth}
-                </Text>
               </View>
-            ))}
-          </View>
-        </View>
 
-        {/* Top Products */}
-        <View className="px-6 mt-6">
-          <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-xl font-bold text-gray-900">Top Products</Text>
-            <TouchableOpacity>
-              <Text className="text-blue-600 font-medium">See All</Text>
-            </TouchableOpacity>
-          </View>
-          <View className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            {topProducts.map((product, index) => (
-              <View key={index} className={`flex-row justify-between items-center py-3 ${
-                index < topProducts.length - 1 ? 'border-b border-gray-100' : ''
-              }`}>
-                <View className="flex-1">
-                  <Text className="font-medium text-gray-900">{product.name}</Text>
-                  <Text className="text-gray-600 text-sm">{product.category}</Text>
-                </View>
-                <View className="items-end">
-                  <Text className="font-medium text-gray-900">{product.revenue}</Text>
-                  <Text className="text-green-600 text-sm">{product.growth}</Text>
-                  <Text className="text-gray-400 text-xs">Stock: {product.stock}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Recent Activity */}
-        <View className="px-6 mt-6">
-          <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-xl font-bold text-gray-900">Recent Activity</Text>
-            <TouchableOpacity>
-              <Text className="text-blue-600 font-medium">View All</Text>
-            </TouchableOpacity>
-          </View>
-          <View className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-            {recentActivity.map((activity, index) => (
-              <View key={index} className={`flex-row items-start py-3 ${
-                index < recentActivity.length - 1 ? 'border-b border-gray-100' : ''
-              }`}>
-                <View className={`w-2 h-2 rounded-full mt-2 mr-3 ${
-                  activity.type === 'order' ? 'bg-green-500' :
-                  activity.type === 'inventory' ? 'bg-blue-500' :
-                  activity.type === 'support' ? 'bg-purple-500' : 'bg-yellow-500'
-                }`} />
-                <View className="flex-1">
-                  <Text className="text-gray-900">{activity.action}</Text>
-                  <Text className="text-gray-400 text-sm mt-1">{activity.time}</Text>
+              {/* Quick Actions */}
+              <View>
+                <Text className="text-2xl font-bold text-gray-900 mb-6">Quick Actions</Text>
+                <View className="grid grid-cols-2 gap-4">
+                  <TouchableOpacity className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-all hover:scale-105">
+                    <View className="w-16 h-16 bg-blue-100 rounded-lg items-center justify-center mb-4 mx-auto">
+                      <Feather name="plus" size={28} color="#3B82F6" />
+                    </View>
+                    <Text className="font-semibold text-gray-900 text-center text-lg">Add Product</Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-all hover:scale-105">
+                    <View className="w-16 h-16 bg-green-100 rounded-lg items-center justify-center mb-4 mx-auto">
+                      <Feather name="bar-chart" size={28} color="#10B981" />
+                    </View>
+                    <Text className="font-semibold text-gray-900 text-center text-lg">View Reports</Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-all hover:scale-105">
+                    <View className="w-16 h-16 bg-purple-100 rounded-lg items-center justify-center mb-4 mx-auto">
+                      <Feather name="users" size={28} color="#8B5CF6" />
+                    </View>
+                    <Text className="font-semibold text-gray-900 text-center text-lg">Customers</Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 hover:shadow-md transition-all hover:scale-105">
+                    <View className="w-16 h-16 bg-yellow-100 rounded-lg items-center justify-center mb-4 mx-auto">
+                      <Feather name="package" size={28} color="#F59E0B" />
+                    </View>
+                    <Text className="font-semibold text-gray-900 text-center text-lg">Inventory</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
-            ))}
-          </View>
-        </View>
-
-        {/* Quick Actions */}
-        <View className="px-6 mt-6">
-          <Text className="text-xl font-bold text-gray-900 mb-4">Quick Actions</Text>
-          <View className="flex-row flex-wrap justify-between">
-            <TouchableOpacity className="w-[48%] bg-white rounded-xl p-4 mb-4 shadow-sm border border-gray-100 items-center">
-              <View className="w-12 h-12 bg-blue-100 rounded-lg items-center justify-center mb-2">
-                <Feather name="plus" size={24} color="#3B82F6" />
-              </View>
-              <Text className="font-medium text-gray-900 text-center">Add Product</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity className="w-[48%] bg-white rounded-xl p-4 mb-4 shadow-sm border border-gray-100 items-center">
-              <View className="w-12 h-12 bg-green-100 rounded-lg items-center justify-center mb-2">
-                <Feather name="bar-chart" size={24} color="#10B981" />
-              </View>
-              <Text className="font-medium text-gray-900 text-center">View Reports</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity className="w-[48%] bg-white rounded-xl p-4 shadow-sm border border-gray-100 items-center">
-              <View className="w-12 h-12 bg-purple-100 rounded-lg items-center justify-center mb-2">
-                <Feather name="users" size={24} color="#8B5CF6" />
-              </View>
-              <Text className="font-medium text-gray-900 text-center">Manage Customers</Text>
-            </TouchableOpacity>
-            
-            <TouchableOpacity className="w-[48%] bg-white rounded-xl p-4 shadow-sm border border-gray-100 items-center">
-              <View className="w-12 h-12 bg-yellow-100 rounded-lg items-center justify-center mb-2">
-                <Feather name="package" size={24} color="#F59E0B" />
-              </View>
-              <Text className="font-medium text-gray-900 text-center">Inventory</Text>
-            </TouchableOpacity>
+            </View>
           </View>
         </View>
       </ScrollView>
