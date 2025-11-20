@@ -47,6 +47,36 @@ export type Database = {
         }
         Relationships: []
       }
+      employees: {
+        Row: {
+          created_at: string | null
+          email: string | null
+          employee_id: string
+          last_action_date: string | null
+          role: string | null
+          status: Database["public"]["Enums"]["employee_status"] | null
+          username: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          email?: string | null
+          employee_id: string
+          last_action_date?: string | null
+          role?: string | null
+          status?: Database["public"]["Enums"]["employee_status"] | null
+          username?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          email?: string | null
+          employee_id?: string
+          last_action_date?: string | null
+          role?: string | null
+          status?: Database["public"]["Enums"]["employee_status"] | null
+          username?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -55,7 +85,7 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      employee_status: "Active" | "Suspended" | "Inactive"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -182,6 +212,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      employee_status: ["Active", "Suspended", "Inactive"],
+    },
   },
 } as const

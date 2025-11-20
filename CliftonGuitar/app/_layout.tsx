@@ -145,8 +145,16 @@ function AnimatedStack() {
           }}
         />
 
-       
+        <Stack.Screen 
+          name="Admin_DashBoard"
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            animationDuration: 5000
+          }}
+        />
 
+      
         <Stack.Screen
           name="products_detail"
           options={{

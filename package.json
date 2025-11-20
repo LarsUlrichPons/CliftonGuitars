@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "inquirer": "^13.0.1",
+    "ip": "^2.0.1"
+  }
+}
