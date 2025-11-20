@@ -13,6 +13,7 @@ function AnimatedStack() {
   const fadeAnim = useRef(new Animated.Value(1)).current;
  
     useEffect(() => {
+
     // --- A. LISTENER FOR SUPABASE EVENTS ---
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'PASSWORD_RECOVERY') {
@@ -25,13 +26,42 @@ function AnimatedStack() {
     const handleDeepLink = async (url: string | null) => {
       if (!url) return;
 
-      // If the URL contains "type=recovery", it's a password reset link
-      if (url.includes('type=recovery')) {
-        console.log("Recovery Link Detected! Redirecting to NewPassword...");
-        // Allow a tiny delay for navigation to be ready
-        setTimeout(() => {
+      // Check if it's a recovery link or contains tokens
+      if (url.includes('type=recovery') || url.includes('access_token')) {
+        console.log("Recovery Link Detected:", url);
+
+        // 1. Extract Tokens from the URL
+        // Supabase sends tokens in the URL fragment (after #)
+        const extractParam = (param: string) => {
+          const regex = new RegExp(`[?&#]${param}=([^&]+)`);
+          const match = url.match(regex);
+          return match ? match[1] : null;
+        };
+
+        const accessToken = extractParam('access_token');
+        const refreshToken = extractParam('refresh_token');
+
+        // 2. Force Login if tokens exist
+        if (accessToken && refreshToken) {
+          console.log("Tokens found! Logging in...");
+          
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+
+          if (!error) {
+            // 3. Navigate ONLY after successful login
+            console.log("Session set successfully. Navigating...");
             router.replace("/NewPassword");
-        }, 500); 
+          } else {
+            console.error("Failed to set session:", error.message);
+          }
+        } else {
+            // Fallback: If no tokens found but it says recovery, try navigating anyway
+            // (This happens sometimes on Web where cookies handle it)
+             router.replace("/NewPassword");
+        }
       }
     };
 
