@@ -127,6 +127,15 @@ function AnimatedStack() {
           }}
         />
 
+        <Stack.Screen
+          name="Admin_DashBoard"
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            animationDuration: 500, // Longer for splash
+          }}
+        />
+
          <Stack.Screen
           name="signup"
           options={{
