@@ -1,6 +1,6 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { supabase } from '../lib/supabase'
 import {
   View,
@@ -39,6 +39,52 @@ const shake = {
   ],
 };
 
+// ⭐️ ADDED: Success Modal Component
+interface ModalProps {
+  visible: boolean;
+  title: string;
+  message: string;
+}
+
+const SuccessModal: React.FC<ModalProps> = ({ visible, title, message }) => {
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: visible ? 1 : 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  }, [visible, opacity]);
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View
+      style={[{ opacity }]}
+      className="absolute inset-0 items-center justify-center px-6 z-50 bg-black/30" 
+      pointerEvents="none" 
+    >
+      <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5 w-full max-w-xs">
+        {/* Success Icon */}
+        <View className="mb-3">
+          <Ionicons name="checkmark-circle" size={48} color="#10B981" />
+        </View>
+        
+        {/* Title */}
+        <Text className="text-2xl font-bold text-black text-center mb-2">
+          {title}
+        </Text>
+        
+        {/* Message */}
+        <Text className="text-sm text-gray-600 text-center">
+          {message}
+        </Text>
+      </View>
+    </Animated.View>
+  );
+};
+
 const Signup = () => {
   const [username, setUsername] = useState<string>("");
   const [email, setEmail] = useState<string>("");
@@ -48,8 +94,10 @@ const Signup = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  
+  // ⭐️ ADDED: Success modal state
+  const [showSuccess, setShowSuccess] = useState<boolean>(false);
 
- 
   const { width, height } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isLargeScreen = width >= 768;
@@ -97,7 +145,6 @@ const Signup = () => {
     // --- 2. Supabase Integration ---
     try {
       // Step A: Check if username is taken in the 'customers' table
-      // We use .maybeSingle() because .single() throws an error if no row is found
       const { data: existingUser, error: checkError } = await supabase
         .from('customers')
         .select('username')
@@ -122,31 +169,17 @@ const Signup = () => {
 
       if (signUpError) throw signUpError;
 
-      if (signUpError) throw signUpError;
-
-      // --- 3. Success ---
-      if (Platform.OS === 'web') {
-        // WEB: Use standard browser alert which blocks execution until OK is clicked
-        window.alert("Sign up Successful! Please check your email to be verified, then log in to your account.");
+      // --- 3. Success - Show Modal Instead of Alert ---
+      setShowSuccess(true);
+      
+      // Auto navigate after delay (similar to ChangePassword)
+      setTimeout(() => {
+        setShowSuccess(false);
         router.replace("/login");
-      } else {
-        // MOBILE: Use Native Alert with callback
-        Alert.alert(
-          "Sign up Successful", 
-          "Please check your email to be verified, then log in to your account.",
-          [
-            {
-              text: "OK",
-              onPress: () => {
-                router.replace("/login");
-              }
-            }
-          ]
-        );
-      }
+      }, 2000);
 
     } catch (err: any) {
-      console.error(err); // Helpful for debugging in console
+      console.error(err);
       setError(err.message || "An error occurred during sign up");
       startShake();
     } finally {
@@ -154,11 +187,10 @@ const Signup = () => {
     }
   };
 
-   const backgroundSource = isWeb 
+  const backgroundSource = isWeb 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     ? require('@/assets/images/catalogs/LoadingPage.jpg')
     : require('@/assets/images/catalogs/Login_SignUp_bg.png');
-
 
   return (
     <ImageBackground
@@ -167,6 +199,12 @@ const Signup = () => {
       className="flex-1"
       blurRadius={5}
     >
+      {/* ⭐️ ADDED: Success Modal */}
+      <SuccessModal 
+        visible={showSuccess}
+        title="Sign Up Successful!"
+        message="Please check your email to verify your account, then log in."
+      />
      
       {isWeb && (
         <View className="absolute inset-0 bg-black/30" />
@@ -333,7 +371,7 @@ const Signup = () => {
                 <View className="h-3" />
               )}
 
-             
+              {/* Sign Up Button */}
               <Animated.View style={shake}>
                 <TouchableOpacity
                   onPress={handleSignup}
@@ -375,7 +413,7 @@ const Signup = () => {
                 </TouchableOpacity>
               </View>
               
-              
+              {/* Terms and Privacy */}
               <View className={`
                 items-center mt-10
                 ${isWeb ? 'mt-6' : ''}
