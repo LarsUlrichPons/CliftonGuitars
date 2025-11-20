@@ -2,7 +2,6 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import { supabase } from '../lib/supabase'
-import { Alert } from 'react-native'
 import {
   View,
   Text,
@@ -13,6 +12,7 @@ import {
   ScrollView,
   ImageBackground,
   Animated,
+  Alert,
   useWindowDimensions,
 } from "react-native";
 
@@ -125,24 +125,25 @@ const Signup = () => {
       if (signUpError) throw signUpError;
 
       // --- 3. Success ---
-      Alert.alert(
-        "Sign up Successful", 
-        "Please check your email to be verified, then log in to your account.",
-        [
-          {
-            text: "OK",
-            onPress: () => {  // lagay ka dito popup window
-              // Navigate to Login screen only after they click "OK"
-              router.replace("/login");
-            }
-          }
-        ]
-      );
-      
-      // Navigate to login after a short delay so they can read the alert
-      setTimeout(() => {
+      if (Platform.OS === 'web') {
+        // WEB: Use standard browser alert which blocks execution until OK is clicked
+        window.alert("Sign up Successful! Please check your email to be verified, then log in to your account.");
         router.replace("/login");
-      }, 1000);
+      } else {
+        // MOBILE: Use Native Alert with callback
+        Alert.alert(
+          "Sign up Successful", 
+          "Please check your email to be verified, then log in to your account.",
+          [
+            {
+              text: "OK",
+              onPress: () => {
+                router.replace("/login");
+              }
+            }
+          ]
+        );
+      }
 
     } catch (err: any) {
       console.error(err); // Helpful for debugging in console

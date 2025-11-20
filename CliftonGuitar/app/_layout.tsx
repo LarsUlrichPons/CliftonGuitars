@@ -1,7 +1,9 @@
-import { Stack } from "expo-router";
+import { Stack, router } from "expo-router";
 import './globals.css';
 import { useEffect, useRef } from 'react';
 import { Animated } from 'react-native';
+import { supabase } from '../lib/supabase';
+import * as Linking from 'expo-linking';
 
 export default function RootLayout() {
   return <AnimatedStack />;
@@ -9,6 +11,45 @@ export default function RootLayout() {
 
 function AnimatedStack() {
   const fadeAnim = useRef(new Animated.Value(1)).current;
+ 
+    useEffect(() => {
+    // --- A. LISTENER FOR SUPABASE EVENTS ---
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        router.replace("/NewPassword");
+      }
+    });
+
+    // --- B. MANUAL URL CHECK (The Fix) ---
+    // This checks the URL immediately when the app launches
+    const handleDeepLink = async (url: string | null) => {
+      if (!url) return;
+
+      // If the URL contains "type=recovery", it's a password reset link
+      if (url.includes('type=recovery')) {
+        console.log("Recovery Link Detected! Redirecting to NewPassword...");
+        // Allow a tiny delay for navigation to be ready
+        setTimeout(() => {
+            router.replace("/NewPassword");
+        }, 500); 
+      }
+    };
+
+    // 1. Check if app was opened by a link (Cold start)
+    Linking.getInitialURL().then((url) => {
+        handleDeepLink(url);
+    });
+
+    // 2. Listen for new links while app is already open (Warm start)
+    const linkingListener = Linking.addEventListener('url', (event) => {
+        handleDeepLink(event.url);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+      linkingListener.remove();
+    };
+  }, []);
 
   return (
     <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
@@ -194,6 +235,24 @@ function AnimatedStack() {
           options={{
             headerShown: false,
             animation: 'none',
+          }}
+        />
+
+        <Stack.Screen
+          name="ForgotPassword"
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            animationDuration: 5000
+          }}
+        />
+
+        <Stack.Screen
+          name="NewPassword"
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            animationDuration: 5000
           }}
         />
 

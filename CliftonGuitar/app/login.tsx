@@ -101,13 +101,19 @@ const Login = () => {
       if (authError) {
         // CHECK FOR UNVERIFIED EMAIL HERE 
         if (authError.message.includes("Email not confirmed")) {
-          Alert.alert(             // LAGAY KA REN POP UP DITO 
-            "Verification Required",
-            "Please check your email to verify your account before logging in.",
-            [{ text: "OK" }]
-          );
-          return;
+          const title = "Verification Required";
+          const message = "Please check your email to verify your account before logging in.";
+
+          if (Platform.OS === 'web') {
+            // WEB: Use browser alert
+            window.alert(`${title}\n\n${message}`);
+          } else {
+            // MOBILE: Use Native Alert
+            Alert.alert(title, message, [{ text: "OK" }]);
+          }
+          return; // Stop here so we don't show the red error text
         }
+
         throw new Error("Invalid username or password.");
       }
 
@@ -125,18 +131,6 @@ const Login = () => {
   };
 
   const navigateToSignUp = () => router.replace("/signup");
-
-  const handleForgotPassword = () => {
-    const email = 'support@cliftonguitars.com';
-    const subject = 'Password Reset Request for My Account';
-    const body = `Hello, I need assistance resetting the password for my account with username: ${username || '[Enter your username]'}.`;
-    
-    const url = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-
-    Linking.openURL(url).catch(() => {
-        Alert.alert("Email App Required", "Please configure an email application to send a reset request.");
-    });
-  };
 
  
   const backgroundSource = isWeb 
@@ -265,7 +259,7 @@ const Login = () => {
               
               {/* Forgot Password Link */}
               <View className="w-full items-end mb-4">
-                <TouchableOpacity onPress={handleForgotPassword}>
+                <TouchableOpacity onPress={() => router.push("/ForgotPassword")}>
                   <Text className="text-yellow-300 text-sm font-semibold underline" style={{
                     textShadowColor: 'rgba(0, 0, 0, 0.7)',
                     textShadowOffset: { width: 1, height: 1 },
