@@ -8,8 +8,10 @@ import {
     Text,
     TouchableOpacity,
     View,
+    Alert
 } from "react-native";
 import { useRouter } from 'expo-router'; 
+import { supabase } from '../../lib/supabase';
 
 // ==============================
 // MOCK DATA
@@ -124,9 +126,33 @@ const MenuLink = ({ label, icon, library, route }: any) => {
 // MAIN COMPONENT
 // ==============================
 export default function Profile() {
-    const handleLogout = () => {
-        // TODO: Add backend logout logic
-        console.log("User logged out");
+    const router = useRouter();
+
+    const handleLogout = async () => {
+        // 3. Logout Logic
+        try {
+            const { error } = await supabase.auth.signOut();
+
+            if (Platform.OS === 'web') {
+                window.alert("Logging out user");
+            } 
+            else {
+                Alert.alert("Logging out user");
+            }
+
+            if (error) throw error;
+
+            // Use 'replace' so they can't go back to the profile page
+            router.replace("/login"); 
+        } 
+        catch (error: any) {
+            if (Platform.OS === 'web') {
+                window.alert(`Error logging out: ${error.message}`);
+            } 
+            else {
+                Alert.alert("Error logging out", error.message);
+            }
+        }
     };
 
     // Calculate dynamic top padding for Android/iOS status bar spacing
