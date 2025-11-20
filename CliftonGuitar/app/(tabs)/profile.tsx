@@ -1,16 +1,16 @@
 import { Feather, FontAwesome, FontAwesome5, Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { useRouter } from 'expo-router';
 import React from "react";
 import {
+    Alert,
     Image,
     Platform,
     ScrollView,
     StatusBar,
     Text,
     TouchableOpacity,
-    View,
-    Alert
+    View
 } from "react-native";
-import { useRouter } from 'expo-router'; 
 import { supabase } from '../../lib/supabase';
 
 // ==============================
@@ -35,7 +35,7 @@ const ORDER_STATUS_GRID = [
 ];
 
 const MENU_LINKS = [
-    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "User_Setup" }, 
+    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "EditProfile" }, 
     { label: "Edit Shipping Address", icon: "location-outline", library: "Ionicons", route: "Address" }, 
     { label: "Contact Us", icon: "mail-outline", library: "Ionicons", route: "contactus" },
 ];
