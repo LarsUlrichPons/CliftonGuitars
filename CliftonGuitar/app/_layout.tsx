@@ -138,6 +138,21 @@ function AnimatedStack() {
           }}
         />
 
+        
+      <Stack.Screen 
+          name="User_Setup"
+          options={{
+            headerShown: false,
+            animation: 'fade',
+            animationDuration: 5000
+           
+          }}
+        />
+
+
+       
+
+
          <Stack.Screen
           name="signup"
           options={{

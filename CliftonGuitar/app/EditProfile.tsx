@@ -22,7 +22,8 @@ import * as ImagePicker from 'expo-image-picker';
 
 const MOCK_USER = {
     username: "kimchaewon",
-    fullName: "Kim Chaewon",
+    Firstname: "Chaewon",
+    Lastname: "Kim",
     email: "kimchaewon01@gmail.com",
     phone: "(+63) 945 527 0831 299",
     avatarUrl: "https://i.pinimg.com/736x/50/a7/93/50a793644c1588c4cc74d47633f85dac.jpg",
@@ -37,7 +38,9 @@ const EditProfile = () => {
   
   const [profileImage, setProfileImage] = useState(MOCK_USER.avatarUrl); 
   const [username, setUsername] = useState(MOCK_USER.username);
-  const [fullName, setFullName] = useState(MOCK_USER.fullName);
+  const [firstname, setFirstname] = useState(MOCK_USER.Firstname);
+   const [lastname, setLastname] = useState(MOCK_USER.Lastname);
+
   const [email, setEmail] = useState(MOCK_USER.email);
   const [phone, setPhone] = useState(MOCK_USER.phone);
   const [password, setPassword] = useState('**********');
@@ -46,7 +49,8 @@ const EditProfile = () => {
 
   const isDataChanged = 
     username !== MOCK_USER.username || 
-    fullName !== MOCK_USER.fullName ||
+    firstname !== MOCK_USER.Firstname ||
+    lastname !== MOCK_USER.Lastname ||
     email !== MOCK_USER.email ||
     phone !== MOCK_USER.phone ||
     password !== '**********' ||
@@ -174,14 +178,26 @@ const EditProfile = () => {
 
                 {/* Full Name */}
                 <View className="mb-4 border-b border-gray-300">
-                  <Text className="text-sm text-gray-500">Full Name:</Text>
+                  <Text className="text-sm text-gray-500">First Name:</Text>
                   <TextInput
                     className="text-base text-black pb-1 font-semibold h-10"
-                    value={fullName}
-                    onChangeText={setFullName}
+                    value={firstname}
+                    onChangeText={setFirstname}
                     returnKeyType="next"
                   />
                 </View>
+
+                  {/* Full Name */}
+                <View className="mb-4 border-b border-gray-300">
+                  <Text className="text-sm text-gray-500">Last Name:</Text>
+                  <TextInput
+                    className="text-base text-black pb-1 font-semibold h-10"
+                    value={lastname}
+                    onChangeText={setLastname}
+                    returnKeyType="next"
+                  />
+                </View>
+                
                 
                 {/* Email */}
                 <View className="mb-4 border-b border-gray-300">

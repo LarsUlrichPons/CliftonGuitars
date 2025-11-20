@@ -62,29 +62,30 @@ const SuccessModal: React.FC<ModalProps> = ({ visible, title, message }) => {
   return (
     <Animated.View
       style={[{ opacity }]}
-      className="absolute inset-0 items-center justify-center px-6 z-50 bg-black/30" 
-      pointerEvents="none" 
+      className="absolute inset-0 items-center justify-center z-50 bg-black/30" 
+      pointerEvents="box-none"
     >
-      <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5 w-full max-w-xs">
-        {/* Success Icon */}
-        <View className="mb-3">
-          <Ionicons name="checkmark-circle" size={48} color="#10B981" />
+      <View className="mx-6 max-w-sm w-full">
+        <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5">
+          {/* Success Icon */}
+          <View className="mb-4">
+            <Ionicons name="checkmark-circle" size={52} color="#10B981" />
+          </View>
+          
+          {/* Title */}
+          <Text className="text-2xl font-bold text-black text-center mb-3">
+            {title}
+          </Text>
+          
+          {/* Message */}
+          <Text className="text-base text-gray-600 text-center leading-6">
+            {message}
+          </Text>
         </View>
-        
-        {/* Title */}
-        <Text className="text-2xl font-bold text-black text-center mb-2">
-          {title}
-        </Text>
-        
-        {/* Message */}
-        <Text className="text-sm text-gray-600 text-center">
-          {message}
-        </Text>
       </View>
     </Animated.View>
   );
 };
-
 const Signup = () => {
   const [username, setUsername] = useState<string>("");
   const [email, setEmail] = useState<string>("");
