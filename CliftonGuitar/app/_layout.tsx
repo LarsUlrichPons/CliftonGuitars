@@ -27,7 +27,7 @@ function AnimatedStack() {
       if (!url) return;
 
       // Check if it's a recovery link or contains tokens
-      if (url.includes('type=recovery') || url.includes('access_token')) {
+      if (url.includes('access_token') || url.includes('type=recovery')) {
         console.log("Recovery Link Detected:", url);
 
         // 1. Extract Tokens from the URL
@@ -43,7 +43,7 @@ function AnimatedStack() {
 
         // 2. Force Login if tokens exist
         if (accessToken && refreshToken) {
-          console.log("Tokens found! Logging in...");
+          console.log("Tokens found Logging in...");
           
           const { error } = await supabase.auth.setSession({
             access_token: accessToken,
@@ -53,14 +53,25 @@ function AnimatedStack() {
           if (!error) {
             // 3. Navigate ONLY after successful login
             console.log("Session set successfully. Navigating...");
-            router.replace("/NewPassword");
+
+            if (url.includes('Admin_Login') || url.includes('Admin_login')) {
+                console.log("-> Admin Login");
+                router.replace("/Admin_Login");
+            } 
+            // Case B: Password Reset (Has type=recovery)
+            else if (url.includes('type=recovery')) {
+                console.log("-> Password Reset");
+                router.replace("/NewPassword");
+            } 
+            // Case C: Standard Signup / Email Confirmation
+            else {
+                console.log("-> Standard Login/Home");
+                // Redirect to Login (or Home if you prefer auto-login)
+                router.replace("/login"); 
+            }
           } else {
             console.error("Failed to set session:", error.message);
           }
-        } else {
-            // Fallback: If no tokens found but it says recovery, try navigating anyway
-            // (This happens sometimes on Web where cookies handle it)
-             router.replace("/NewPassword");
         }
       }
     };
@@ -145,25 +156,28 @@ function AnimatedStack() {
           }}
         />
 
-        <Stack.Screen 
+        <Stack.Screen
           name="Admin_DashBoard"
           options={{
             headerShown: false,
-            animation: 'fade',
+            animation: 'fade',  
             animationDuration: 5000
+          
           }}
         />
 
-        <Stack.Screen 
+        <Stack.Screen
           name="Admin_Login"
           options={{
             headerShown: false,
-            animation: 'fade',
+            animation: 'fade',  
             animationDuration: 5000
+          
           }}
         />
 
-      
+       
+
         <Stack.Screen
           name="products_detail"
           options={{
