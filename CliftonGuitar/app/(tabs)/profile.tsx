@@ -31,7 +31,7 @@ const ORDER_STATUS_GRID = [
 ];
 
 const MENU_LINKS = [
-    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "User_Setup" }, 
+    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "EditProfile" }, 
     { label: "Edit Shipping Address", icon: "location-outline", library: "Ionicons", route: "Address" }, 
     { label: "Contact Us", icon: "mail-outline", library: "Ionicons", route: "contactus" },
 ];

@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,22 +12,15 @@ import {
   Image,
   Alert, 
   Animated,
-  KeyboardAvoidingView, // ⭐️ Added
-  Keyboard, // ⭐️ Added
-  TouchableWithoutFeedback, // ⭐️ Added
+  KeyboardAvoidingView,
+  Keyboard,
+  TouchableWithoutFeedback,
+  ActivityIndicator
 } from 'react-native';
-
-import { SafeAreaView  } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker'; 
-
-const MOCK_USER = {
-    username: "kimchaewon",
-    Firstname: "Chaewon",
-    Lastname: "Kim",
-    email: "kimchaewon01@gmail.com",
-    phone: "(+63) 945 527 0831 299",
-    avatarUrl: "https://i.pinimg.com/736x/50/a7/93/50a793644c1588c4cc74d47633f85dac.jpg",
-};
+import { supabase } from '../lib/supabase';
+import { decode } from 'base64-arraybuffer';
 
 interface ToastProps {
     visible: boolean;
@@ -36,28 +29,73 @@ interface ToastProps {
 const EditProfile = () => {
   const router = useRouter();
   
-  const [profileImage, setProfileImage] = useState(MOCK_USER.avatarUrl); 
-  const [username, setUsername] = useState(MOCK_USER.username);
-  const [firstname, setFirstname] = useState(MOCK_USER.Firstname);
-   const [lastname, setLastname] = useState(MOCK_USER.Lastname);
-
-  const [email, setEmail] = useState(MOCK_USER.email);
-  const [phone, setPhone] = useState(MOCK_USER.phone);
-  const [password, setPassword] = useState('**********');
+  // Loading States
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  
+  // Form Data
+  const [profileImage, setProfileImage] = useState<string | null>(null); 
+  const [base64Image, setBase64Image] = useState<string | null>(null);
+  
+  const [username, setUsername] = useState("");
+  const [firstname, setFirstname] = useState("");
+  const [lastname, setLastname] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState('**********'); // Just visual
   
   const [showSuccess, setShowSuccess] = useState(false); 
-
-  const isDataChanged = 
-    username !== MOCK_USER.username || 
-    firstname !== MOCK_USER.Firstname ||
-    lastname !== MOCK_USER.Lastname ||
-    email !== MOCK_USER.email ||
-    phone !== MOCK_USER.phone ||
-    password !== '**********' ||
-    profileImage !== MOCK_USER.avatarUrl; 
+  
+  // Keep track of original data to detect changes
+  const [originalData, setOriginalData] = useState<any>({});
 
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
-  
+
+  // 1. Fetch User Data on Load
+  useEffect(() => {
+    const fetchUserData = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const { data, error } = await supabase
+          .from('customers')
+          .select('*')
+          .eq('user_id', user.id)
+          .single();
+
+        if (error) throw error;
+
+        if (data) {
+          // Store original for comparison
+          setOriginalData(data);
+
+          setUsername(data.username || "");
+          setFirstname(data.first_name || "");
+          setLastname(data.last_name || "");
+          setEmail(data.email || "");
+          setPhone(data.contact_num || "");
+          setProfileImage(data.avatar_url);
+        }
+      } catch (error) {
+        console.error('Error fetching profile:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserData();
+  }, []);
+
+  // 2. Detect Changes
+  const isDataChanged = 
+    username !== (originalData.username || "") || 
+    firstname !== (originalData.first_name || "") ||
+    lastname !== (originalData.last_name || "") ||
+    phone !== (originalData.contact_num || "") ||
+    base64Image !== null;
+
+  // 3. Pick Image
   const handleCameraPress = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     
@@ -71,41 +109,101 @@ const EditProfile = () => {
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.5,
+      base64: true,
     });
 
-    if (!result.canceled) {
+    if (!result.canceled && result.assets[0]) {
       setProfileImage(result.assets[0].uri); 
+      setBase64Image(result.assets[0].base64 || null);
     }
   };
 
-  const handleSave = () => {
-    Keyboard.dismiss(); // ⭐️ Dismiss keyboard when saving
-    
-    if (!isDataChanged) {
-        router.back();
-        return;
+  // 4. Upload Logic
+  const uploadImage = async (userId: string) => {
+    if (!base64Image) return profileImage;
+
+    try {
+      const fileName = `${userId}/${Date.now()}.jpg`;
+      const { error } = await supabase.storage
+        .from('profile_avatars')
+        .upload(fileName, decode(base64Image), { contentType: 'image/jpeg' });
+
+      if (error) throw error;
+
+      const { data } = supabase.storage.from('profile_avatars').getPublicUrl(fileName);
+      return `${data.publicUrl}?t=${new Date().getTime()}`; // Cache bust
+    } catch (error) {
+      console.log("Upload error", error);
+      return null;
     }
-    
-    setShowSuccess(true);
-    
-    setTimeout(() => {
+  };
+
+  // 5. Save Changes
+  const handleSave = async () => {
+    if (Platform.OS !== 'web') Keyboard.dismiss();
+    setSaving(true);
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("No user found");
+
+      // Upload image if changed
+      let avatarUrl = profileImage;
+      if (base64Image) {
+        avatarUrl = await uploadImage(user.id);
+      }
+
+      // Update Database
+      const { error } = await supabase
+        .from('customers')
+        .update({
+          username,
+          first_name: firstname,
+          last_name: lastname,
+          contact_num: phone,
+          avatar_url: avatarUrl
+        })
+        .eq('user_id', user.id);
+
+      if (error) throw error;
+
+      // Show Success Toast
+      setShowSuccess(true);
+      setTimeout(() => {
         setShowSuccess(false);
         router.back(); 
-    }, 1500);
+      }, 1500);
+
+    } catch (error: any) {
+      if (Platform.OS === 'web') window.alert(error.message);
+      else Alert.alert("Error", error.message);
+    } finally {
+      setSaving(false);
+    }
   };
   
   const handleBack = () => router.back();
-
-  const handlePasswordChange = () => {
-    router.push('/ChangePassword');
-  };
-
+  const handlePasswordChange = () => router.push('/ChangePassword');
+  
   const dismissKeyboard = () => {
-    Keyboard.dismiss();
+    if (Platform.OS !== 'web') Keyboard.dismiss();
   };
+
+  // FIX: Web Compatibility Wrapper
+  const Container = (Platform.OS === 'web' ? View : TouchableWithoutFeedback) as any;
+  const containerProps = Platform.OS === 'web' ? { style: { flex: 1 } } : { onPress: dismissKeyboard };
+  const webInputStyle = Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {};
+
+  if (loading) {
+    return (
+      <View className="flex-1 justify-center items-center bg-white">
+        <ActivityIndicator size="large" color="#2563EB" />
+      </View>
+    );
+  }
 
   return (
-    <TouchableWithoutFeedback onPress={dismissKeyboard}>
+    <Container {...containerProps}>
       <SafeAreaView className="flex-1 bg-white">
         <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
         <View className="flex-1 bg-gray-50">
@@ -115,19 +213,20 @@ const EditProfile = () => {
             style={{ paddingTop: HEADER_TOP_PADDING }} 
             className="flex-row items-center justify-between bg-white px-4 py-4 border-b border-gray-200 shadow-md" 
           >
-            <TouchableOpacity
-              onPress={handleBack}
-              className="p-2" 
-            >
+            <TouchableOpacity onPress={handleBack} className="p-2">
               <MaterialCommunityIcons name="chevron-left" size={24} color="#1a1a1a" />
             </TouchableOpacity>
             <Text className="text-xl font-bold text-black">My Profile</Text>
             <TouchableOpacity
               onPress={handleSave}
-              disabled={!isDataChanged}
+              disabled={!isDataChanged || saving}
               className={`p-2 ${isDataChanged ? 'opacity-100' : 'opacity-50'}`}
             >
-              <Text className={`text-base font-semibold ${isDataChanged ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text>
+              {saving ? (
+                 <ActivityIndicator size="small" color="#2563EB" />
+              ) : (
+                 <Text className={`text-base font-semibold ${isDataChanged ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text>
+              )}
             </TouchableOpacity>
           </View>
           
@@ -138,10 +237,7 @@ const EditProfile = () => {
           >
             <ScrollView 
               className="flex-1"
-              contentContainerStyle={{ 
-                flexGrow: 1,
-                paddingBottom: 20 
-              }}
+              contentContainerStyle={{ flexGrow: 1, paddingBottom: 20 }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
@@ -149,10 +245,16 @@ const EditProfile = () => {
               {/* === Profile Photo Section === */}
               <View className="items-center py-6 bg-white border-b border-gray-100 mb-4">
                 <View className="relative">
-                  <Image
-                    source={{ uri: profileImage }}
-                    className="w-28 h-28 rounded-full border-2 border-gray-200"
-                  />
+                  {profileImage ? (
+                      <Image
+                        source={{ uri: profileImage }}
+                        className="w-28 h-28 rounded-full border-2 border-gray-200"
+                      />
+                  ) : (
+                      <View className="w-28 h-28 rounded-full border-2 border-gray-200 bg-gray-100 items-center justify-center">
+                          <Feather name="user" size={40} color="#9CA3AF" />
+                      </View>
+                  )}
                   <TouchableOpacity 
                     onPress={handleCameraPress} 
                     className="absolute right-0 bottom-0 p-2 rounded-full bg-white border border-gray-300"
@@ -173,10 +275,11 @@ const EditProfile = () => {
                     value={username}
                     onChangeText={setUsername}
                     returnKeyType="next"
+                    style={webInputStyle}
                   />
                 </View>
 
-                {/* Full Name */}
+                {/* First Name */}
                 <View className="mb-4 border-b border-gray-300">
                   <Text className="text-sm text-gray-500">First Name:</Text>
                   <TextInput
@@ -184,10 +287,11 @@ const EditProfile = () => {
                     value={firstname}
                     onChangeText={setFirstname}
                     returnKeyType="next"
+                    style={webInputStyle}
                   />
                 </View>
 
-                  {/* Full Name */}
+                {/* Last Name */}
                 <View className="mb-4 border-b border-gray-300">
                   <Text className="text-sm text-gray-500">Last Name:</Text>
                   <TextInput
@@ -195,19 +299,18 @@ const EditProfile = () => {
                     value={lastname}
                     onChangeText={setLastname}
                     returnKeyType="next"
+                    style={webInputStyle}
                   />
                 </View>
                 
-                
-                {/* Email */}
-                <View className="mb-4 border-b border-gray-300">
-                  <Text className="text-sm text-gray-500">Email:</Text>
+                {/* Email (Read Only) */}
+                <View className="mb-4 border-b border-gray-300 opacity-50">
+                  <Text className="text-sm text-gray-500">Email (Cannot change):</Text>
                   <TextInput
                     className="text-base text-black pb-1 font-semibold h-10"
-                    keyboardType="email-address"
                     value={email}
-                    onChangeText={setEmail}
-                    returnKeyType="next"
+                    editable={false} 
+                    style={webInputStyle}
                   />
                 </View>
                 
@@ -220,10 +323,11 @@ const EditProfile = () => {
                     value={phone}
                     onChangeText={setPhone}
                     returnKeyType="done"
+                    style={webInputStyle}
                   />
                 </View>
                 
-                {/* Password */}
+                {/* Password (Link) */}
                 <View className="mb-2 flex-row justify-between items-center border-b border-gray-300">
                   <View className="flex-1">
                     <Text className="text-sm text-gray-500">Password:</Text>
@@ -231,8 +335,8 @@ const EditProfile = () => {
                       className="text-base text-black pb-1 font-semibold h-10"
                       secureTextEntry={true}
                       value={password}
-                      onChangeText={setPassword}
-                      returnKeyType="done"
+                      editable={false}
+                      style={webInputStyle}
                     />
                   </View>
                   <TouchableOpacity onPress={handlePasswordChange}>
@@ -241,21 +345,18 @@ const EditProfile = () => {
                 </View>
 
               </View>
-              
               <View className="h-20" /> 
             </ScrollView>
           </KeyboardAvoidingView>
-
         </View>
         
-        {/* ⭐️ Render the success toast ⭐️ */}
         <ProfileSuccessToast visible={showSuccess} />
       </SafeAreaView>
-    </TouchableWithoutFeedback>
+    </Container>
   );
 };
 
-// --- START: Profile Success Toast Component ---
+// --- Profile Success Toast Component ---
 const ProfileSuccessToast: React.FC<ToastProps> = ({ visible }) => {
     const opacity = useRef(new Animated.Value(0)).current;
 
@@ -276,25 +377,18 @@ const ProfileSuccessToast: React.FC<ToastProps> = ({ visible }) => {
             pointerEvents="none" 
         >
             <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5 w-full max-w-xs">
-                
-                {/* Close Button (Icon only) */}
                 <View className="absolute top-3 right-3">
                     <Ionicons name="close-circle" size={24} color="#dc2626" />
                 </View>
-                
-                {/* Title */}
                 <Text className="text-2xl font-bold text-black text-center mt-4 mb-2">
-                    Profile Changed
+                    Profile Saved
                 </Text>
-                
-                {/* Message */}
                 <Text className="text-sm text-gray-600 text-center">
-                    You have successfully edited your profile
+                    Your changes have been successfully saved.
                 </Text>
             </View>
         </Animated.View>
     );
 };
-// --- END: Profile Success Toast Component ---
 
 export default EditProfile;

@@ -14,20 +14,25 @@ import {
 } from "react-native";
 import { supabase } from "../lib/supabase";
 
-// UPDATED: Full Category List + "All"
 const CATEGORY_PILLS = [
   "All",
-  "Acoustic Guitar", "Electric Guitar", "Bass Guitar", "Ukulele", 
-  "Drums", "Percussion", "Piano", "Keyboards", "Synthesizers", 
-  "Violin", "Cello", "Trumpet", "Saxophone", "Flute", 
-  "Amplifiers", "Microphones", "Studio Gear", "Accessories", "Other"
+  "Electric Guitar",
+  "Acoustic Guitar",
+  "Bass Guitar",
+  "Ukulele",
+  "Drums",
+  "Percussion",
+  "Piano",
+  "Keyboards",
+  "Amps",
+  "Accessories",
+  "Other"
 ];
 
 export default function ProductsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   
-  // State
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState((params.category as string) || "All");
@@ -35,7 +40,6 @@ export default function ProductsScreen() {
   
   const pillsScrollRef = useRef<ScrollView>(null);
 
-  // Fetch Products from Supabase when Category Changes
   useFocusEffect(
     useCallback(() => {
       fetchProducts();
@@ -47,12 +51,10 @@ export default function ProductsScreen() {
     try {
       let query = supabase
         .from('products')
-        .select('*')
-        .eq('is_active', true); // Only show active items
+        .select('*, inventory(stock_quantity)')
+        .eq('is_active', true);
 
-      // FILTER LOGIC:
       if (selectedCategory !== "All") {
-        // exact match usually better, but ilike covers case sensitivity
         query = query.ilike('category', selectedCategory); 
       }
 
@@ -67,19 +69,17 @@ export default function ProductsScreen() {
     }
   };
 
-  // Client-side Search Filtering
   const filteredProducts = products.filter((product) => 
     product.product_name.toLowerCase().includes(searchText.toLowerCase())
   );
 
   const handleBack = () => router.back();
 
-  // Auto-scroll pills to selected category
   React.useEffect(() => {
     const index = CATEGORY_PILLS.findIndex(cat => cat === selectedCategory);
     if (index >= 0 && pillsScrollRef.current) {
       const pillWidth = 100; 
-      const scrollX = index * pillWidth - 150; // -150 centers it better
+      const scrollX = index * pillWidth - 150; 
       pillsScrollRef.current.scrollTo({ x: Math.max(0, scrollX), animated: true });
     }
   }, [selectedCategory]);
@@ -100,7 +100,6 @@ export default function ProductsScreen() {
           <SearchBar value={searchText} onChangeText={setSearchText} />
         </View>
 
-        {/* SCROLLABLE CATEGORY LIST */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -136,63 +135,75 @@ export default function ProductsScreen() {
           {loading ? (
             <ActivityIndicator size="large" color="#FF9500" className="w-full mt-20" />
           ) : filteredProducts.length > 0 ? (
-            filteredProducts.map((product) => (
-              <TouchableOpacity
-                key={product.product_id}
-                className="w-[48%] mb-6 bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100"
-                onPress={() => router.push({
-                    pathname: "/products_detail",
-                    params: { 
-                        id: product.product_id,
-                        name: product.product_name,
-                        price: product.price,
-                        imageUrl: product.image_url,
-                        description: product.description,
-                        discount: product.discount_percent
-                    }
-                })}
-              >
-                {/* Image */}
-                <View className="h-40 w-full bg-white justify-center items-center relative">
-                  <Image
-                    source={{ uri: product.image_url || 'https://via.placeholder.com/150' }}
-                    className="w-full h-full"
-                    resizeMode="cover"
-                  />
-                  {/* Discount Badge */}
-                  {product.discount_percent > 0 && (
-                     <View className="absolute top-2 right-2 bg-red-500 px-2 py-1 rounded-md">
-                        <Text className="text-white text-xs font-bold">-{product.discount_percent}%</Text>
-                     </View>
-                  )}
-                </View>
+            filteredProducts.map((product) => {
+                const stock = product.inventory?.[0]?.stock_quantity || 0;
+                const isOutOfStock = stock <= 0;
 
-                {/* Info */}
-                <View className="p-3">
-                  <Text className="text-xs text-gray-400 mb-1 uppercase font-bold tracking-tighter">
-                      {product.category || 'Music'}
-                  </Text>
-                  <Text className="text-sm text-gray-900 font-medium mb-2 leading-4 h-10" numberOfLines={2}>
-                    {product.product_name}
-                  </Text>
-                  
-                  <View className="flex-row items-center flex-wrap">
-                      {product.discount_percent > 0 ? (
-                          <>
-                             <Text className="text-xs text-gray-400 line-through mr-2">₱{product.price.toLocaleString()}</Text>
-                             <Text className="text-base font-extrabold text-red-600">
-                                ₱{(product.price * (1 - product.discount_percent / 100)).toLocaleString(undefined, {maximumFractionDigits: 0})}
-                             </Text>
-                          </>
-                      ) : (
-                          <Text className="text-base font-extrabold text-[#FF9500]">
-                            ₱{product.price.toLocaleString()}
-                          </Text>
+                return (
+                  <TouchableOpacity
+                    key={product.product_id}
+                    disabled={isOutOfStock}
+                    className={`w-[48%] mb-6 bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 ${isOutOfStock ? 'opacity-70' : ''}`}
+                    onPress={() => router.push({
+                        pathname: "/products_detail",
+                        params: { 
+                            id: product.product_id,
+                            name: product.product_name,
+                            price: product.price,
+                            imageUrl: product.image_url,
+                            description: product.description,
+                            discount: product.discount_percent
+                        }
+                    })}
+                  >
+                    {/* Image */}
+                    <View className="h-40 w-full bg-white justify-center items-center relative">
+                      <Image
+                        source={{ uri: product.image_url || 'https://via.placeholder.com/150' }}
+                        className="w-full h-full"
+                        resizeMode="cover"
+                      />
+                      {/* ⭐️ OUT OF STOCK OVERLAY (RED) ⭐️ */}
+                      {isOutOfStock && (
+                          <View className="absolute inset-0 bg-red-600/80 justify-center items-center z-20">
+                              <Text className="text-white font-extrabold text-sm tracking-widest border-2 border-white px-2 py-1">OUT OF STOCK</Text>
+                          </View>
                       )}
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))
+
+                      {!isOutOfStock && product.discount_percent > 0 && (
+                        <View className="absolute top-2 right-2 bg-red-500 px-2 py-1 rounded-md z-10">
+                            <Text className="text-white text-xs font-bold">-{product.discount_percent}%</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Info */}
+                    <View className="p-3">
+                      <Text className="text-xs text-gray-400 mb-1 uppercase font-bold tracking-tighter">
+                          {product.category || 'Music'}
+                      </Text>
+                      <Text className="text-sm text-gray-900 font-medium mb-2 leading-4 h-10" numberOfLines={2}>
+                        {product.product_name}
+                      </Text>
+                      
+                      <View className="flex-row items-center flex-wrap">
+                          {product.discount_percent > 0 ? (
+                              <>
+                                <Text className="text-xs text-gray-400 line-through mr-2">₱{product.price.toLocaleString()}</Text>
+                                <Text className="text-base font-extrabold text-red-600">
+                                    ₱{(product.price * (1 - product.discount_percent / 100)).toLocaleString(undefined, {maximumFractionDigits: 0})}
+                                </Text>
+                              </>
+                          ) : (
+                              <Text className="text-base font-extrabold text-[#FF9500]">
+                                ₱{product.price.toLocaleString()}
+                              </Text>
+                          )}
+                      </View>
+                    </View>
+                  </TouchableOpacity>
+                );
+            })
           ) : (
             <View className="w-full items-center justify-center py-20">
               <MaterialCommunityIcons name="guitar-pick" size={64} color="#ccc" />

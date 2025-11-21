@@ -14,11 +14,13 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   TouchableWithoutFeedback,
+  ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView  } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { supabase } from '../lib/supabase';
 
 interface ToastProps {
-    visible: boolean;
+  visible: boolean;
 }
 
 const ChangePassword = () => {
@@ -28,52 +30,84 @@ const ChangePassword = () => {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   
-  // ⭐️ ADDED: Show/Hide password states
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   
   const [showSuccess, setShowSuccess] = useState(false); 
+  const [loading, setLoading] = useState(false); 
 
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
 
   const passwordRegex =
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^])[A-Za-z\d@$!%*?&#^]{8,}$/;
 
-  // ⭐️ FIXED: Simplified form validation for button enabling
+  // ADDED: Validation Logic
   const isFormValid =
     currentPassword.length > 0 &&
     newPassword.length > 0 &&
     confirmPassword.length > 0 &&
     newPassword === confirmPassword;
 
-  const handleConfirm = () => {
-    Keyboard.dismiss(); // ⭐️ Dismiss keyboard when confirming
+  const handleConfirm = async () => {
+    if (Platform.OS !== 'web') Keyboard.dismiss(); 
     
     if (!currentPassword) {
-      Alert.alert('Error', 'Please enter your current password.');
+      if (Platform.OS === 'web') window.alert('Error: Please enter your current password.');
+      else Alert.alert('Error', 'Please enter your current password.');
       return;
     }
 
     if (!passwordRegex.test(newPassword)) {
-      Alert.alert(
-        'Weak Password',
-        'Your new password must have:\n• At least 8 characters\n• One uppercase letter\n• One lowercase letter\n• One number\n• One symbol (e.g. @, #, !, $)'
-      );
+      const msg = 'Your new password must have:\n• At least 8 characters\n• One uppercase letter\n• One lowercase letter\n• One number\n• One symbol (e.g. @, #, !, $)';
+      if (Platform.OS === 'web') window.alert(`Weak Password\n${msg}`);
+      else Alert.alert('Weak Password', msg);
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      Alert.alert('Error', 'New password and confirmation do not match.');
+      if (Platform.OS === 'web') window.alert('Error: New password and confirmation do not match.');
+      else Alert.alert('Error', 'New password and confirmation do not match.');
       return;
     }
 
-    setShowSuccess(true);
-    
-    setTimeout(() => {
+    setLoading(true);
+
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || !user.email) throw new Error('User session not found. Please log in again.');
+
+      // Security Check
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword
+      });
+
+      if (signInError) {
+        throw new Error("Incorrect current password.");
+      }
+
+      // Update Password
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: newPassword
+      });
+
+      if (updateError) throw updateError;
+
+      // Success
+      setShowSuccess(true);
+      
+      setTimeout(() => {
         setShowSuccess(false);
         router.back(); 
-    }, 1500);
+      }, 1500);
+
+    } catch (error: any) {
+      if (Platform.OS === 'web') window.alert(`Failed: ${error.message}`);
+      else Alert.alert("Failed", error.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCancel = () => {
@@ -81,11 +115,18 @@ const ChangePassword = () => {
   };
 
   const dismissKeyboard = () => {
-    Keyboard.dismiss();
+    if (Platform.OS !== 'web') {
+      Keyboard.dismiss();
+    }
   };
 
+  const Container = (Platform.OS === 'web' ? View : TouchableWithoutFeedback) as any;
+  const containerProps = Platform.OS === 'web' ? { style: { flex: 1 } } : { onPress: dismissKeyboard };
+
+  const webInputStyle = Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {};
+
   return (
-    <TouchableWithoutFeedback onPress={dismissKeyboard}>
+    <Container {...containerProps}>
       <SafeAreaView className="flex-1 bg-white">
         <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
         <View className="flex-1 bg-gray-50">
@@ -119,7 +160,7 @@ const ChangePassword = () => {
               <View className="bg-white p-6 mx-4 rounded-xl shadow-sm border border-gray-100 mt-4">
                 <Text className="text-xl font-bold text-gray-800 mb-6">Password</Text>
 
-                {/* Current Password with Show/Hide */}
+                {/* Current Password */}
                 <View className="mb-6">
                   <Text className="text-base text-gray-700 mb-2">Current Password:</Text>
                   <View className="flex-row items-center border-b border-gray-300">
@@ -128,9 +169,10 @@ const ChangePassword = () => {
                       secureTextEntry={!showCurrentPassword}
                       value={currentPassword}
                       onChangeText={setCurrentPassword}
-                      returnKeyType="next"
+                      returnKeyType={Platform.OS === 'web' ? undefined : "next"}
                       placeholder="Enter current password"
                       placeholderTextColor="#9CA3AF"
+                      style={webInputStyle}
                     />
                     <TouchableOpacity
                       onPress={() => setShowCurrentPassword(!showCurrentPassword)}
@@ -145,7 +187,7 @@ const ChangePassword = () => {
                   </View>
                 </View>
 
-                {/* New Password with Show/Hide */}
+                {/* New Password */}
                 <View className="mb-6">
                   <Text className="text-base text-gray-700 mb-2">New Password:</Text>
                   <View className="flex-row items-center border-b border-gray-300">
@@ -154,9 +196,10 @@ const ChangePassword = () => {
                       secureTextEntry={!showNewPassword}
                       value={newPassword}
                       onChangeText={setNewPassword}
-                      returnKeyType="next"
+                      returnKeyType={Platform.OS === 'web' ? undefined : "next"}
                       placeholder="Enter new password"
                       placeholderTextColor="#9CA3AF"
+                      style={webInputStyle}
                     />
                     <TouchableOpacity
                       onPress={() => setShowNewPassword(!showNewPassword)}
@@ -171,7 +214,7 @@ const ChangePassword = () => {
                   </View>
                 </View>
 
-                {/* Confirm New Password with Show/Hide */}
+                {/* Confirm Password */}
                 <View className="mb-6">
                   <Text className="text-base text-gray-700 mb-2">Confirm Password:</Text>
                   <View className="flex-row items-center border-b border-gray-300">
@@ -180,10 +223,11 @@ const ChangePassword = () => {
                       secureTextEntry={!showConfirmPassword}
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
-                      returnKeyType="done"
+                      returnKeyType={Platform.OS === 'web' ? undefined : "done"}
                       onSubmitEditing={handleConfirm}
                       placeholder="Confirm new password"
                       placeholderTextColor="#9CA3AF"
+                      style={webInputStyle}
                     />
                     <TouchableOpacity
                       onPress={() => setShowConfirmPassword(!showConfirmPassword)}
@@ -198,7 +242,7 @@ const ChangePassword = () => {
                   </View>
                 </View>
 
-                {/* ⭐️ ADDED: Password Requirements Hint */}
+                {/* Hints */}
                 <View className="bg-yellow-50 p-3 rounded-lg border border-yellow-200">
                   <Text className="text-sm text-yellow-800 font-semibold mb-1">
                     Password Requirements:
@@ -221,16 +265,21 @@ const ChangePassword = () => {
           <View className="absolute inset-x-0 bottom-0 bg-white p-4 border-t border-gray-200 flex-row justify-center">
             <TouchableOpacity
               onPress={handleConfirm}
-              disabled={!isFormValid}
+              disabled={loading} // Only disable if loading, let validation logic show alerts
               className={`w-1/2 p-4 rounded-xl items-center ${
                 isFormValid ? 'bg-black' : 'bg-gray-400'
               }`}
             >
-              <Text className="text-white text-lg font-bold">Confirm</Text>
+              {loading ? (
+                 <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                 <Text className="text-white text-lg font-bold">Confirm</Text>
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleCancel}
+              disabled={loading}
               className="w-1/2 p-4 rounded-xl items-center bg-gray-100 border border-gray-300 ml-2"
             >
               <Text className="text-black text-lg font-bold">Cancel</Text>
@@ -238,14 +287,14 @@ const ChangePassword = () => {
           </View>
         </View>
         
-        {/* ⭐️ Render the success toast ⭐️ */}
+        {/* Success Toast */}
         <ProfileSuccessToast visible={showSuccess} />
       </SafeAreaView>
-    </TouchableWithoutFeedback>
+    </Container>
   );
 };
 
-// --- START: Profile Success Toast Component ---
+// --- Profile Success Toast Component ---
 const ProfileSuccessToast: React.FC<ToastProps> = ({ visible }) => {
     const opacity = useRef(new Animated.Value(0)).current;
 
@@ -266,18 +315,12 @@ const ProfileSuccessToast: React.FC<ToastProps> = ({ visible }) => {
             pointerEvents="none" 
         >
             <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5 w-full max-w-xs">
-                
-                {/* Success Icon instead of Close */}
                 <View className="mb-3">
                   <Ionicons name="checkmark-circle" size={48} color="#10B981" />
                 </View>
-                
-                {/* Title */}
                 <Text className="text-2xl font-bold text-black text-center mb-2">
                     Password Changed
                 </Text>
-                
-                {/* Message */}
                 <Text className="text-sm text-gray-600 text-center">
                     You have successfully changed your password
                 </Text>
@@ -285,6 +328,5 @@ const ProfileSuccessToast: React.FC<ToastProps> = ({ visible }) => {
         </Animated.View>
     );
 };
-// --- END: Profile Success Toast Component ---
 
 export default ChangePassword;
