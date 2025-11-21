@@ -108,7 +108,7 @@ const run = async () => {
           </a>
 
           <p style="margin-top: 20px; font-size: 12px; color: #666;">
-            If the button doesn't work, ensure you have Expo Go installed and are on the office Wi-Fi.
+            If the button doesn't work, ensure you have Expo Go installed and are on the same Wi-Fi network.
           </p>
         </div>
       `

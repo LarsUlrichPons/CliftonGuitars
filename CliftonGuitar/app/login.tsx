@@ -93,7 +93,7 @@ const Login = () => {
       }
 
       // --- Step 2: Perform the actual Login ---
-      const { error: authError } = await supabase.auth.signInWithPassword({
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
         email: loginEmail,
         password: password,
       });
@@ -117,8 +117,28 @@ const Login = () => {
         throw new Error("Invalid username or password.");
       }
 
-      // --- Step 3: Success ---
-      router.replace("/(tabs)/home");
+      // ============================================================
+      // Step 3
+      // Check if they have finished setting up their profile
+      // ============================================================
+      if (authData.user) {
+        const { data: profile } = await supabase
+            .from('customers')
+            .select('first_name, address') // Check key fields
+            .eq('user_id', authData.user.id)
+            .single();
+
+        // Rule: If "First Name" is missing, they haven't finished setup.
+        if (!profile || !profile.first_name) {
+            console.log("Profile incomplete. Redirecting to Setup");
+            router.replace("/User_Setup");
+        } 
+        else {
+            console.log("Profile complete. Redirecting to Home");
+            router.replace("/(tabs)/home");
+        }
+      }
+      
 
     } catch (err: any) {
       // We use a generic message so hackers can't guess which usernames exist

@@ -1,5 +1,5 @@
 import { Feather, FontAwesome, FontAwesome5, Ionicons, MaterialIcons } from "@expo/vector-icons";
-import React from "react";
+import React, { useState, useCallback } from "react";
 import {
     Image,
     Platform,
@@ -8,22 +8,17 @@ import {
     Text,
     TouchableOpacity,
     View,
-    Alert
+    Alert,
+    ActivityIndicator
 } from "react-native";
-import { useRouter } from 'expo-router'; 
+import { useRouter, useFocusEffect } from 'expo-router'; // Added useFocusEffect
 import { supabase } from '../../lib/supabase';
 
 // ==============================
-// MOCK DATA
+// DATA STRUCTURES
 // ==============================
-const MOCK_USER = {
-    name: "Kim Chaewon",
-    avatarUrl:
-        "https://i.pinimg.com/736x/50/a7/93/50a793644c1588c4cc74d47633f85dac.jpg",
-};
 
 const ORDER_STATUS_GRID = [
-    // ⭐️ FIX: All order links now point to the MyOrders screen with a parameter set to the Label
     { label: "To Pay", icon: "wallet-outline", library: "Ionicons", route: "MyOrders" }, 
     { label: "To Ship", icon: "cube-outline", library: "Ionicons", route: "MyOrders" }, 
     { label: "To Receive", icon: "shipping-fast", library: "FontAwesome5", route: "MyOrders" },
@@ -31,11 +26,11 @@ const ORDER_STATUS_GRID = [
     { label: "Cancelled", icon: "close-circle-outline", library: "Ionicons", route: "MyOrders" },
     { label: "Completed", icon: "receipt-outline", library: "Ionicons", route: "MyOrders" },
     { label: "Wishlist", icon: "heart", library: "FontAwesome", route: "Wishlist" },
-    { label: "Support", icon: "headset-outline", library: "Ionicons", route: "CustomerSupport" }, // Using ContactUs route
+    { label: "Support", icon: "headset-outline", library: "Ionicons", route: "CustomerSupport" }, 
 ];
 
 const MENU_LINKS = [
-    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "User_Setup" }, 
+    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "User_Setup" }, // Points to setup for editing
     { label: "Edit Shipping Address", icon: "location-outline", library: "Ionicons", route: "Address" }, 
     { label: "Contact Us", icon: "mail-outline", library: "Ionicons", route: "contactus" },
 ];
@@ -45,16 +40,11 @@ const MENU_LINKS = [
 // ==============================
 const getIconComponent = (library: string): React.ComponentType<any> => {
     switch (library) {
-        case "FontAwesome5":
-            return FontAwesome5;
-        case "Feather":
-            return Feather;
-        case "MaterialIcons":
-            return MaterialIcons;
-        case "FontAwesome":
-            return FontAwesome;
-        default:
-            return Ionicons;
+        case "FontAwesome5": return FontAwesome5;
+        case "Feather": return Feather;
+        case "MaterialIcons": return MaterialIcons;
+        case "FontAwesome": return FontAwesome;
+        default: return Ionicons;
     }
 };
 
@@ -63,15 +53,13 @@ const StatusIcon = ({ label, icon, library, route }: any) => {
     const router = useRouter(); 
     
     const handlePress = () => {
-        // If the route is 'MyOrders', pass the label as the activeTab parameter
         if (route === "MyOrders") {
             router.push({
                 pathname: "/MyOrders", 
-                params: { activeTab: label } // Passes "To Pay", "To Ship", "Completed", etc.
+                params: { activeTab: label } 
             });
         } 
         else if (route) {
-             // For standard routes (Wishlist, EditProfile)
              router.push(route); 
         } else {
             console.log(`Tapped ${label}`);
@@ -80,11 +68,7 @@ const StatusIcon = ({ label, icon, library, route }: any) => {
 
     return (
         <TouchableOpacity onPress={handlePress} className="w-1/4 items-center py-4">
-            <IconComponent
-                name={icon}
-                size={28}
-                color={label === "Wishlist" ? "#dc2626" : "#1A1A1A"}
-            />
+            <IconComponent name={icon} size={28} color={label === "Wishlist" ? "#dc2626" : "#1A1A1A"} />
             <Text 
                 className={`text-sm text-gray-600 mt-1 text-center ${
                     label === "Return/Refunded" ? "text-xs leading-4" : ""
@@ -109,12 +93,7 @@ const MenuLink = ({ label, icon, library, route }: any) => {
             onPress={() => router.push(route)} 
         >
             <View className="flex-row items-center">
-                <IconComponent
-                    name={icon}
-                    size={22}
-                    color="#1A1A1A"
-                    style={{ marginRight: 12 }}
-                />
+                <IconComponent name={icon} size={22} color="#1A1A1A" style={{ marginRight: 12 }} />
                 <Text className="text-[17px] text-[#1a1a1a] font-medium">{label}</Text>
             </View>
             <Feather name="chevron-right" size={22} color="#9ca3af" />
@@ -127,39 +106,64 @@ const MenuLink = ({ label, icon, library, route }: any) => {
 // ==============================
 export default function Profile() {
     const router = useRouter();
+    
+    // State for User Data
+    const [loading, setLoading] = useState(true);
+    const [fullName, setFullName] = useState("Loading...");
+    const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
-    const handleLogout = async () => {
-        // 3. Logout Logic
+    // FETCH DATA (Runs every time screen is focused)
+    useFocusEffect(
+        useCallback(() => {
+            getProfile();
+        }, [])
+    );
+
+    const getProfile = async () => {
         try {
-            const { error } = await supabase.auth.signOut();
-
-            if (Platform.OS === 'web') {
-                window.alert("Logging out user");
-            } 
-            else {
-                Alert.alert("Logging out user");
+            setLoading(true);
+            // 1. Get Current User
+            const { data: { user } } = await supabase.auth.getUser();
+            
+            if (!user) {
+                router.replace("/login");
+                return;
             }
+
+            // 2. Fetch Profile from DB
+            const { data, error } = await supabase
+                .from('customers')
+                .select('first_name, last_name, avatar_url')
+                .eq('user_id', user.id)
+                .single();
 
             if (error) throw error;
 
-            // Use 'replace' so they can't go back to the profile page
-            router.replace("/login"); 
-        } 
-        catch (error: any) {
-            if (Platform.OS === 'web') {
-                window.alert(`Error logging out: ${error.message}`);
-            } 
-            else {
-                Alert.alert("Error logging out", error.message);
+            if (data) {
+                setFullName(`${data.first_name || 'User'} ${data.last_name || ''}`);
+                setAvatarUrl(data.avatar_url);
             }
+        } catch (error) {
+            console.error('Error loading profile:', error);
+        } finally {
+            setLoading(false);
         }
     };
 
-    // Calculate dynamic top padding for Android/iOS status bar spacing
+    const handleLogout = async () => {
+        try {
+            const { error } = await supabase.auth.signOut();
+            if (error) throw error;
+            router.replace("/login"); 
+        } 
+        catch (error: any) {
+            Alert.alert("Error logging out", error.message);
+        }
+    };
+
     const androidPaddingTop = (StatusBar.currentHeight || 20) + 10;
     const iosPaddingTop = 44 + 10;
     const HEADER_PADDING_TOP = Platform.OS === "android" ? androidPaddingTop : iosPaddingTop;
-
 
     return (
         <View className="flex-1 bg-gray-200">
@@ -179,14 +183,29 @@ export default function Profile() {
                     {/* Profile Info Section */}
                     <View className="flex-row items-center bg-white px-4 py-3 border-b border-gray-200">
                         <View className="relative mr-3">
-                            <Image
-                                source={{ uri: MOCK_USER.avatarUrl }}
-                                className="w-20 h-20 rounded-full"
-                            />
-                            {/* Camera Overlay */}
-                           
+                            {/* DYNAMIC IMAGE LOGIC */}
+                            {avatarUrl ? (
+                                <Image
+                                    source={{ uri: avatarUrl }}
+                                    className="w-20 h-20 rounded-full bg-gray-200"
+                                />
+                            ) : (
+                                // Default Placeholder if no image
+                                <View className="w-20 h-20 rounded-full bg-gray-300 items-center justify-center">
+                                    <Feather name="user" size={40} color="#666" />
+                                </View>
+                            )}
                         </View>
-                        <Text className="text-xl font-bold text-black">{MOCK_USER.name}</Text>
+                        
+                        {/* DYNAMIC NAME */}
+                        <View>
+                            {loading ? (
+                                <ActivityIndicator size="small" color="#000" />
+                            ) : (
+                                <Text className="text-xl font-bold text-black">{fullName}</Text>
+                            )}
+                            <Text className="text-gray-500 text-xs mt-1">Customer</Text>
+                        </View>
                     </View>
                 </View>
 

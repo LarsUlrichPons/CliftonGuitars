@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "dotenv": "^17.2.3",
+    "eslint-plugin-react-hooks": "^7.1.0-canary-8ac5f4eb-20251119",
     "inquirer": "^13.0.1",
     "ip": "^2.0.1"
   }
