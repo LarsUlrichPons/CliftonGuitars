@@ -1,7 +1,8 @@
-import { Feather } from '@expo/vector-icons';
+import { Feather, MaterialIcons } from '@expo/vector-icons';
+import { decode } from 'base64-arraybuffer';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -14,11 +15,9 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  View,
-  Alert // Added Alert
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { decode } from 'base64-arraybuffer';
 import { supabase } from '../lib/supabase';
 
 interface ProfileFormData {
@@ -114,7 +113,14 @@ const User_Setup = () => {
     const newErrors: FormErrors = {};
     if (!formData.firstName.trim()) newErrors.firstName = 'First name is required';
     if (!formData.lastName.trim()) newErrors.lastName = 'Last name is required';
-    if (!formData.phoneNumber.trim()) newErrors.phoneNumber = 'Phone number is required';
+
+    if (!formData.phoneNumber.trim()){
+      newErrors.phoneNumber = 'Phone number is required';
+    }// Update validation to use cleaned number
+if (!/^\d{11}$/.test(getCleanedPhoneNumber())) {
+  newErrors.phoneNumber = 'Phone number must be 11 digits';
+}
+
     if (!formData.address.trim()) newErrors.address = 'Address is required';
     if (!formData.city.trim()) newErrors.city = 'City is required';
     if (!formData.zipCode.trim()) newErrors.zipCode = 'ZIP code is required';
@@ -122,6 +128,52 @@ const User_Setup = () => {
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
+
+  const formatName = (value: string) => {
+  // Remove numbers and special characters
+  let cleaned = value.replace(/[^A-Za-z\s]/g, '');
+
+  // Remove extra spaces
+  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+
+  // Capitalize every word
+  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
+const handleFirstNameChange = (text: string) => {
+  const formatted = formatName(text);
+  setFormData({ ...formData, firstName: formatted });
+};
+
+
+const handleLastNameChange = (text: string) => {
+  const formatted = formatName(text);
+  setFormData({ ...formData, lastName: formatted });
+};
+
+  //phonenumber validation
+  const formatPhoneNumber = (value: string) => {
+  // remove any non-numeric characters
+  const cleaned = value.replace(/\D/g, '');
+
+  // limit to max 11 digits
+  const limited = cleaned.slice(0, 11);
+
+  // auto-format: 0912-345-6789
+  if (limited.length <= 4) return limited;
+  if (limited.length <= 7) return `${limited.slice(0,4)}-${limited.slice(4)}`;
+  return `${limited.slice(0,4)}-${limited.slice(4,7)}-${limited.slice(7)}`;
+};
+
+const handlePhoneChange = (text: string) => {
+  const formatted = formatPhoneNumber(text);
+  setFormData({ ...formData, phoneNumber: formatted }); // Store formatted
+};
+
+// Add cleaning function for storage
+const getCleanedPhoneNumber = () => {
+  return formData.phoneNumber.replace(/\D/g, '').slice(0, 11);
+};
 
   const pickImage = async () => {
     try {
@@ -247,20 +299,28 @@ const User_Setup = () => {
         setUploading(false);
       }
 
+          const formattedData = {
+      firstName: formatName(formData.firstName),
+      lastName: formatName(formData.lastName),
+      phoneNumber: formatPhoneNumber(formData.phoneNumber),
+      address: formData.address,
+      city: formData.city,
+      zipCode: formData.zipCode
+    };
+
       // 2. Update Database
       const { error } = await supabase
-        .from('customers')
-        .update({
-          first_name: formData.firstName,
-          last_name: formData.lastName,
-          contact_num: formData.phoneNumber,
-          address: `${formData.address}, ${formData.city}, ${formData.zipCode}`, 
-          avatar_url: avatarUrl 
-        })
-        .eq('user_id', user.id);
+  .from('customers')
+  .update({
+    first_name: formattedData.firstName,
+    last_name: formattedData.lastName,
+    contact_num: formattedData.phoneNumber,
+    address: `${formattedData.address}, ${formattedData.city}, ${formattedData.zipCode}`,
+    avatar_url: avatarUrl
+  })
+  .eq('user_id', user.id);
 
-      if (error) throw error;
-      
+if (error) throw error;
       // 3. Success Handling (WEB vs MOBILE)
       if (Platform.OS === 'web') {
          window.alert("Success! Your profile setup is complete! Welcome to Cliftunes.");
@@ -383,12 +443,12 @@ const User_Setup = () => {
 
   if (showSplash) {
     return (
-      <SafeAreaView className="flex-1 bg-blue-600">
+      <SafeAreaView className="flex-1 bg-[#2E2F2A]">
         <View className="flex-1 items-center justify-center px-8">
           <Animated.View style={{ opacity: splashFadeAnim, transform: [{ scale: splashScaleAnim }, { translateY: splashSlideAnim }] }} className="items-center w-full">
             <View className="w-40 h-40 bg-white/10 rounded-full items-center justify-center mb-8 border-4 border-white/20">
               <View className="w-32 h-32 bg-white rounded-full items-center justify-center">
-                <Feather name="user-check" size={80} color="#2563EB" />
+                <MaterialIcons name="verified-user" size={80} color="black" />
               </View>
             </View>
             <Text className="text-5xl font-bold text-white text-center mb-4">Welcome to</Text>
@@ -427,43 +487,60 @@ const User_Setup = () => {
                  </View>
               )}
             </TouchableOpacity>
-            <TouchableOpacity onPress={pickImage} className={`flex-row items-center px-6 py-3 rounded-xl mt-6 bg-blue-600`}>
+            <TouchableOpacity onPress={pickImage} className={`flex-row items-center px-6 py-3 rounded-xl mt-6 bg-[#FF9500]`}>
               <Feather name="camera" size={20} color="#FFFFFF" />
               <Text className="text-white font-medium ml-2">{profilePicture ? 'Change Photo' : 'Upload Photo'}</Text>
             </TouchableOpacity>
           </View>
 
           <View>
-            <Text className="text-xl font-semibold text-gray-900 mb-6">Personal Information</Text>
+            <Text className="text-xl font-semibold text-gray-900 my-6">Personal Information</Text>
             <View className="space-y-8">
               <View className="flex-row space-x-5 gap-5">
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">First Name *</Text>
-                  <TextInput value={formData.firstName} onChangeText={(t) => handleInputChange('firstName', t)} placeholder="Mang" className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('firstName')}`} />
+                  <TextInput
+                        className="capitalize border border-gray-300 rounded-lg p-3 text-base"
+                        value={formData.firstName}
+                        onChangeText={handleFirstNameChange}
+                        placeholder="Enter first name"
+                      />
                 </View>
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">Last Name *</Text>
-                  <TextInput value={formData.lastName} onChangeText={(t) => handleInputChange('lastName', t)} placeholder="Juan" className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('lastName')}`} />
+                  <TextInput
+                        value={formData.lastName}
+                        onChangeText={handleLastNameChange}
+                        placeholder="Juan"
+                        className={`capitalize border border-gray-300 rounded-lg p-3 text-base ${getInputStyle('lastName')}`}
+                      />
                 </View>
               </View>
               <View>
-                <Text className="text-gray-700 font-medium mb-4">Phone Number *</Text>
-                <TextInput value={formData.phoneNumber} onChangeText={(t) => handleInputChange('phoneNumber', t)} placeholder="0917 123 4567" keyboardType="phone-pad" className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('phoneNumber')}`} />
+                <Text className="text-gray-700 font-medium my-4">Phone Number *</Text>
+                <TextInput
+                      placeholder="Enter phone number"
+                      keyboardType="numeric"
+                      value={formData.phoneNumber}
+                      onChangeText={handlePhoneChange}
+                      maxLength={13} // because 0912-345-6789 (13 or 14 chars)
+                      className="border border-gray-300 rounded-lg p-3 text-base"
+                    />
               </View>
             </View>
           </View>
 
           <View>
-            <Text className="text-xl font-semibold text-gray-900 mb-6">Address Information</Text>
+            <Text className="text-xl font-semibold text-gray-900 my-4">Address Information</Text>
             <View className="space-y-8">
               <View>
                 <Text className="text-gray-700 font-medium mb-4">Street Address *</Text>
                 <TextInput value={formData.address} onChangeText={(t) => handleInputChange('address', t)} placeholder="House No., Street Name" className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('address')}`} />
               </View>
-              <View className="flex-row space-x-5 gap-3">
+              <View className="flex-row space-x-5 gap-3 my-3">
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">City *</Text>
-                  <TextInput value={formData.city} onChangeText={(t) => handleInputChange('city', t)} placeholder="Manila" className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city')}`} />
+                  <TextInput value={formData.city} onChangeText={(t) => handleInputChange('city', t)} placeholder="Manila" className={` capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city')}`} />
                 </View>
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">ZIP Code *</Text>
@@ -474,7 +551,7 @@ const User_Setup = () => {
           </View>
 
           <View className="pt-6 pb-10">
-            <TouchableOpacity onPress={handleSubmit} disabled={uploading || saving} className={`rounded-xl py-5 items-center ${saving ? 'bg-blue-400' : 'bg-blue-600'}`}>
+            <TouchableOpacity onPress={handleSubmit} disabled={uploading || saving} className={`rounded-xl py-5 items-center ${saving ? 'bg-[#8d4808]' : 'bg-[#eb7100]'}`}>
               {saving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text className="text-white text-lg font-bold">Complete Setup</Text>}
             </TouchableOpacity>
           </View>

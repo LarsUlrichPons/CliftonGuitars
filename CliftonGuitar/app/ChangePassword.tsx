@@ -1,20 +1,22 @@
-import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState, useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StatusBar,
-  TextInput,
-  ScrollView,
-  Platform,
+  ActivityIndicator,
   Alert,
   Animated,
-  KeyboardAvoidingView,
+  BackHandler,
   Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
   TouchableWithoutFeedback,
-  ActivityIndicator,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -37,19 +39,76 @@ const ChangePassword = () => {
   const [showSuccess, setShowSuccess] = useState(false); 
   const [loading, setLoading] = useState(false); 
 
+  // Back Handler Modal State
+  const [showBackModal, setShowBackModal] = useState(false);
+  const [backFadeAnim] = useState(new Animated.Value(0));
+
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
 
   const passwordRegex =
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^])[A-Za-z\d@$!%*?&#^]{8,}$/;
 
-  // ADDED: Validation Logic
-  const isFormValid =
-    currentPassword.length > 0 &&
-    newPassword.length > 0 &&
-    confirmPassword.length > 0 &&
-    newPassword === confirmPassword;
+  // Detect changes
+  const isDataChanged = 
+    currentPassword.length > 0 ||
+    newPassword.length > 0 ||
+    confirmPassword.length > 0;
 
-  const handleConfirm = async () => {
+  // 1. Back Handler Effect
+  React.useEffect(() => {
+    const onBackPress = () => {
+      if (isDataChanged) {
+        showBackConfirmation();
+        return true; // Prevent default back behavior
+      }
+      return false; // Allow default back behavior
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandler.remove();
+  }, [isDataChanged]);
+
+  // 2. Back Confirmation Modal Functions
+  const showBackConfirmation = () => {
+    setShowBackModal(true);
+    Animated.timing(backFadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const hideBackModal = () => {
+    Animated.timing(backFadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setShowBackModal(false);
+    });
+  };
+
+  const confirmBack = () => {
+    hideBackModal();
+    // Discard changes and go back
+    router.back();
+  };
+
+  const cancelBack = () => {
+    hideBackModal();
+    // Stay on the page, keep changes
+  };
+
+  // 3. Handle Back Button (Chevron)
+  const handleBack = () => {
+    if (isDataChanged) {
+      showBackConfirmation();
+    } else {
+      router.back();
+    }
+  };
+
+  const handleSave = async () => {
     if (Platform.OS !== 'web') Keyboard.dismiss(); 
     
     if (!currentPassword) {
@@ -110,10 +169,6 @@ const ChangePassword = () => {
     }
   };
 
-  const handleCancel = () => {
-    router.back();
-  };
-
   const dismissKeyboard = () => {
     if (Platform.OS !== 'web') {
       Keyboard.dismiss();
@@ -125,21 +180,92 @@ const ChangePassword = () => {
 
   const webInputStyle = Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {};
 
+  // Back Confirmation Modal Component
+  const BackConfirmationModal = () => (
+    <Modal
+      visible={showBackModal}
+      transparent
+      animationType="none"
+      onRequestClose={cancelBack}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: backFadeAnim,
+            transform: [{
+              scale: backFadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center mb-3">
+              <Feather name="alert-triangle" size={24} color="#F59E0B" />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              Unsaved Changes
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              You have unsaved changes. Are you sure you want to leave?{'\n\n'}
+              Your changes will be lost if you continue.
+            </Text>
+          </View>
+
+          <View className="flex-row space-x-3 gap-3">
+            <TouchableOpacity
+              onPress={cancelBack}
+              className="flex-1 bg-gray-300 py-3 rounded-xl"
+            >
+              <Text className="text-gray-800 text-center font-bold text-base">
+                Keep Editing
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              onPress={confirmBack}
+              className="flex-1 bg-red-500 py-3 rounded-xl"
+            >
+              <Text className="text-white text-center font-bold text-base">
+                Discard Changes
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+
   return (
     <Container {...containerProps}>
       <SafeAreaView className="flex-1 bg-white">
         <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
         <View className="flex-1 bg-gray-50">
-          {/* === HEADER === */}
+          {/* === UPDATED HEADER === */}
           <View
             style={{ paddingTop: HEADER_TOP_PADDING }}
             className="flex-row items-center justify-between bg-white px-4 py-4 border-b border-gray-200 shadow-md"
           >
-            <TouchableOpacity onPress={handleCancel} className="p-2">
+            <TouchableOpacity onPress={handleBack} className="p-2">
               <MaterialCommunityIcons name="chevron-left" size={24} color="#1a1a1a" />
             </TouchableOpacity>
             <Text className="text-xl font-bold text-black">Change Password</Text>
-            <View className="w-10" />
+            <TouchableOpacity
+              onPress={handleSave}
+              disabled={loading}
+              className={`p-2 ${isDataChanged ? 'opacity-100' : 'opacity-50'}`}
+            >
+              {loading ? (
+                 <ActivityIndicator size="small" color="#2563EB" />
+              ) : (
+                 <Text className={`text-base font-semibold ${isDataChanged ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text>
+              )}
+            </TouchableOpacity>
           </View>
 
           <KeyboardAvoidingView
@@ -151,7 +277,7 @@ const ChangePassword = () => {
               className="flex-1"
               contentContainerStyle={{ 
                 flexGrow: 1,
-                paddingBottom: 120 
+                paddingBottom: 20 
               }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
@@ -224,7 +350,6 @@ const ChangePassword = () => {
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
                       returnKeyType={Platform.OS === 'web' ? undefined : "done"}
-                      onSubmitEditing={handleConfirm}
                       placeholder="Confirm new password"
                       placeholderTextColor="#9CA3AF"
                       style={webInputStyle}
@@ -260,35 +385,11 @@ const ChangePassword = () => {
               <View className="h-8" />
             </ScrollView>
           </KeyboardAvoidingView>
-
-          {/* === Bottom Buttons === */}
-          <View className="absolute inset-x-0 bottom-0 bg-white p-4 border-t border-gray-200 flex-row justify-center">
-            <TouchableOpacity
-              onPress={handleConfirm}
-              disabled={loading} // Only disable if loading, let validation logic show alerts
-              className={`w-1/2 p-4 rounded-xl items-center ${
-                isFormValid ? 'bg-black' : 'bg-gray-400'
-              }`}
-            >
-              {loading ? (
-                 <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                 <Text className="text-white text-lg font-bold">Confirm</Text>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleCancel}
-              disabled={loading}
-              className="w-1/2 p-4 rounded-xl items-center bg-gray-100 border border-gray-300 ml-2"
-            >
-              <Text className="text-black text-lg font-bold">Cancel</Text>
-            </TouchableOpacity>
-          </View>
         </View>
         
-        {/* Success Toast */}
+        {/* Modals */}
         <ProfileSuccessToast visible={showSuccess} />
+        <BackConfirmationModal />
       </SafeAreaView>
     </Container>
   );

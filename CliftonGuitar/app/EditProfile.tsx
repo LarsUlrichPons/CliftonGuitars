@@ -1,26 +1,28 @@
-import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { decode } from 'base64-arraybuffer';
+import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StatusBar,
-  TextInput,
-  ScrollView,
-  Platform,
-  Image,
-  Alert, 
+  ActivityIndicator,
+  Alert,
   Animated,
-  KeyboardAvoidingView,
+  BackHandler,
+  Image,
   Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
   TouchableWithoutFeedback,
-  ActivityIndicator
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker'; 
 import { supabase } from '../lib/supabase';
-import { decode } from 'base64-arraybuffer';
 
 interface ToastProps {
     visible: boolean;
@@ -49,7 +51,43 @@ const EditProfile = () => {
   // Keep track of original data to detect changes
   const [originalData, setOriginalData] = useState<any>({});
 
+  // Back Handler Modal State
+  const [showBackModal, setShowBackModal] = useState(false);
+  const [backFadeAnim] = useState(new Animated.Value(0));
+
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
+
+  // Phone number formatting function
+  const formatPhoneNumber = (value: string) => {
+    // remove any non-numeric characters
+    const cleaned = value.replace(/\D/g, '');
+    // limit to max 11 digits
+    const limited = cleaned.slice(0, 11);
+    // auto-format: 0912-345-6789
+    if (limited.length <= 4) return limited;
+    if (limited.length <= 7) return `${limited.slice(0,4)}-${limited.slice(4)}`;
+    return `${limited.slice(0,4)}-${limited.slice(4,7)}-${limited.slice(7)}`;
+  };
+
+  // Handle phone number change
+  const handlePhoneChange = (text: string) => {
+    const formatted = formatPhoneNumber(text);
+    setPhone(formatted);
+  };
+
+  // Get cleaned phone number (without dashes) for validation and storage
+  const getCleanedPhoneNumber = () => {
+    return phone.replace(/\D/g, '').slice(0, 11);
+  };
+
+  // Capitalize first letter of each word
+  const formatName = (name: string) => {
+    return name
+      .trim()
+      .split(' ')
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ');
+  };
 
   // 1. Fetch User Data on Load
   useEffect(() => {
@@ -74,7 +112,15 @@ const EditProfile = () => {
           setFirstname(data.first_name || "");
           setLastname(data.last_name || "");
           setEmail(data.email || "");
-          setPhone(data.contact_num || "");
+          
+          // Format the phone number for display
+          if (data.contact_num) {
+            const formattedPhone = formatPhoneNumber(data.contact_num);
+            setPhone(formattedPhone);
+          } else {
+            setPhone('');
+          }
+          
           setProfileImage(data.avatar_url);
         }
       } catch (error) {
@@ -87,15 +133,69 @@ const EditProfile = () => {
     fetchUserData();
   }, []);
 
-  // 2. Detect Changes
+  // Detect changes - compare with cleaned phone number
   const isDataChanged = 
     username !== (originalData.username || "") || 
     firstname !== (originalData.first_name || "") ||
     lastname !== (originalData.last_name || "") ||
-    phone !== (originalData.contact_num || "") ||
+    getCleanedPhoneNumber() !== (originalData.contact_num || "") ||
     base64Image !== null;
 
-  // 3. Pick Image
+  // 2. Back Handler Effect
+  useEffect(() => {
+    const onBackPress = () => {
+      if (isDataChanged) {
+        showBackConfirmation();
+        return true; // Prevent default back behavior
+      }
+      return false; // Allow default back behavior
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandler.remove();
+  }, [isDataChanged]);
+
+  // 3. Back Confirmation Modal Functions
+  const showBackConfirmation = () => {
+    setShowBackModal(true);
+    Animated.timing(backFadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const hideBackModal = () => {
+    Animated.timing(backFadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setShowBackModal(false);
+    });
+  };
+
+  const confirmBack = () => {
+    hideBackModal();
+    // Discard changes and go back
+    router.back();
+  };
+
+  const cancelBack = () => {
+    hideBackModal();
+    // Stay on the page, keep changes
+  };
+
+  // 4. Handle Back Button (Chevron)
+  const handleBack = () => {
+    if (isDataChanged) {
+      showBackConfirmation();
+    } else {
+      router.back();
+    }
+  };
+
+  // 5. Pick Image
   const handleCameraPress = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     
@@ -118,7 +218,7 @@ const EditProfile = () => {
     }
   };
 
-  // 4. Upload Logic
+  // 6. Upload Logic
   const uploadImage = async (userId: string) => {
     if (!base64Image) return profileImage;
 
@@ -138,7 +238,7 @@ const EditProfile = () => {
     }
   };
 
-  // 5. Save Changes
+  // 7. Save Changes
   const handleSave = async () => {
     if (Platform.OS !== 'web') Keyboard.dismiss();
     setSaving(true);
@@ -153,14 +253,21 @@ const EditProfile = () => {
         avatarUrl = await uploadImage(user.id);
       }
 
+      // Format data
+      const formattedData = {
+        firstName: formatName(firstname),
+        lastName: formatName(lastname),
+        phoneNumber: getCleanedPhoneNumber(), // Use cleaned phone number without dashes
+      };
+
       // Update Database
       const { error } = await supabase
         .from('customers')
         .update({
           username,
-          first_name: firstname,
-          last_name: lastname,
-          contact_num: phone,
+          first_name: formattedData.firstName,
+          last_name: formattedData.lastName,
+          contact_num: formattedData.phoneNumber,
           avatar_url: avatarUrl
         })
         .eq('user_id', user.id);
@@ -182,7 +289,6 @@ const EditProfile = () => {
     }
   };
   
-  const handleBack = () => router.back();
   const handlePasswordChange = () => router.push('/ChangePassword');
   
   const dismissKeyboard = () => {
@@ -193,6 +299,67 @@ const EditProfile = () => {
   const Container = (Platform.OS === 'web' ? View : TouchableWithoutFeedback) as any;
   const containerProps = Platform.OS === 'web' ? { style: { flex: 1 } } : { onPress: dismissKeyboard };
   const webInputStyle = Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {};
+
+  // Back Confirmation Modal Component
+  const BackConfirmationModal = () => (
+    <Modal
+      visible={showBackModal}
+      transparent
+      animationType="none"
+      onRequestClose={cancelBack}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: backFadeAnim,
+            transform: [{
+              scale: backFadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center mb-3">
+              <Feather name="alert-triangle" size={24} color="#F59E0B" />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              Unsaved Changes
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              You have unsaved changes. Are you sure you want to leave?{'\n\n'}
+              Your changes will be lost if you continue.
+            </Text>
+          </View>
+
+          <View className="flex-row space-x-3 gap-3">
+            <TouchableOpacity
+              onPress={cancelBack}
+              className="flex-1 bg-gray-300 py-3 rounded-xl"
+            >
+              <Text className="text-gray-800 text-center font-bold text-base">
+                Keep Editing
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              onPress={confirmBack}
+              className="flex-1 bg-red-500 py-3 rounded-xl"
+            >
+              <Text className="text-white text-center font-bold text-base ">
+                Discard Changes
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
 
   if (loading) {
     return (
@@ -283,7 +450,7 @@ const EditProfile = () => {
                 <View className="mb-4 border-b border-gray-300">
                   <Text className="text-sm text-gray-500">First Name:</Text>
                   <TextInput
-                    className="text-base text-black pb-1 font-semibold h-10"
+                    className=" capitalize text-base text-black pb-1 font-semibold h-10"
                     value={firstname}
                     onChangeText={setFirstname}
                     returnKeyType="next"
@@ -295,7 +462,7 @@ const EditProfile = () => {
                 <View className="mb-4 border-b border-gray-300">
                   <Text className="text-sm text-gray-500">Last Name:</Text>
                   <TextInput
-                    className="text-base text-black pb-1 font-semibold h-10"
+                    className=" capitalize text-base text-black pb-1 font-semibold h-10"
                     value={lastname}
                     onChangeText={setLastname}
                     returnKeyType="next"
@@ -321,9 +488,12 @@ const EditProfile = () => {
                     className="text-base text-black pb-1 font-semibold h-10"
                     keyboardType="phone-pad"
                     value={phone}
-                    onChangeText={setPhone}
+                    onChangeText={handlePhoneChange}
                     returnKeyType="done"
                     style={webInputStyle}
+                    maxLength={13}
+                    placeholder="0917-123-4567"
+                    placeholderTextColor="#A0A0A0"
                   />
                 </View>
                 
@@ -350,7 +520,9 @@ const EditProfile = () => {
           </KeyboardAvoidingView>
         </View>
         
+        {/* Modals */}
         <ProfileSuccessToast visible={showSuccess} />
+        <BackConfirmationModal />
       </SafeAreaView>
     </Container>
   );

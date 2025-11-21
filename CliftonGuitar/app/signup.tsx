@@ -1,20 +1,19 @@
-import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState, useRef } from "react";
-import { supabase } from '../lib/supabase'
+import React, { useRef, useState } from "react";
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
+  Animated,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  ImageBackground,
-  Animated,
-  Alert,
+  Text,
+  TextInput,
+  TouchableOpacity,
   useWindowDimensions,
+  View
 } from "react-native";
+import { supabase } from '../lib/supabase';
 
 // Shake animation for errors
 const shakeAnimation = new Animated.Value(0);
@@ -189,7 +188,7 @@ const Signup = () => {
   };
 
   const backgroundSource = isWeb 
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     ? require('@/assets/images/catalogs/LoadingPage.jpg')
     : require('@/assets/images/catalogs/Login_SignUp_bg.png');
 
