@@ -42,7 +42,9 @@ const User_Setup = () => {
   const router = useRouter();
   
   const [showSplash, setShowSplash] = useState(true);
-  const [loadingData, setLoadingData] = useState(true);
+  // New State to track if this is their first time
+  const [isFirstTime, setIsFirstTime] = useState(true); 
+  
   const [formData, setFormData] = useState<ProfileFormData>({
     firstName: '',
     lastName: '',
@@ -56,7 +58,6 @@ const User_Setup = () => {
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
   const [base64Image, setBase64Image] = useState<string | null>(null); 
   const [uploading, setUploading] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Animation values
@@ -64,7 +65,6 @@ const User_Setup = () => {
   const scaleAnim = useRef(new Animated.Value(0.8)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
 
-  // 1. ANIMATION EFFECT
   useEffect(() => {
     if (showSplash) {
       Animated.parallel([
@@ -75,21 +75,30 @@ const User_Setup = () => {
     }
   }, [showSplash]);
 
-  // 2. FETCH EXISTING DATA EFFECT
   useEffect(() => {
     const fetchProfile = async () => {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
 
-        const { data, error } = await supabase
+        const { data } = await supabase
           .from('customers')
           .select('*')
           .eq('user_id', user.id)
           .single();
 
         if (data) {
-          // Parse Address
+          // SMART CHECK: If they already have a name, it's NOT their first time.
+          if (data.first_name) {
+             setIsFirstTime(false);
+             setShowSplash(false); // Skip splash for editing
+          } 
+          else {
+             // If no name, it IS first time. Show splash for 3s.
+             setIsFirstTime(true);
+             setTimeout(() => setShowSplash(false), 3000);
+          }
+
           let addrParts = data.address ? data.address.split(', ') : ['', '', ''];
           if (addrParts.length < 3) addrParts = [data.address || '', '', ''];
 
@@ -105,23 +114,16 @@ const User_Setup = () => {
           if (data.avatar_url) {
             setProfilePicture(data.avatar_url);
           }
-          
-          // Skip splash if they already have a name set up
-          if (data.first_name) {
-             setShowSplash(false); 
-          } else {
-             // Hide splash after 3 seconds if it's a new user
-             setTimeout(() => setShowSplash(false), 3000);
-          }
         } else {
-             setTimeout(() => setShowSplash(false), 3000);
+            // No data row found? Definitely first time.
+            setIsFirstTime(true);
+            setTimeout(() => setShowSplash(false), 3000);
         }
       } catch (err) {
         console.log("Error fetching profile", err);
+        setIsFirstTime(true);
         setTimeout(() => setShowSplash(false), 1000);
-      } finally {
-        setLoadingData(false);
-      }
+      } 
     };
 
     fetchProfile();
@@ -139,7 +141,6 @@ const User_Setup = () => {
     if (!formData.firstName.trim()) newErrors.firstName = 'First name is required';
     if (!formData.lastName.trim()) newErrors.lastName = 'Last name is required';
     if (!formData.phoneNumber.trim()) newErrors.phoneNumber = 'Phone number is required';
-    else if (formData.phoneNumber.trim().length < 10) newErrors.phoneNumber = 'Invalid phone number';
     if (!formData.address.trim()) newErrors.address = 'Address is required';
     if (!formData.city.trim()) newErrors.city = 'City is required';
     if (!formData.zipCode.trim()) newErrors.zipCode = 'ZIP code is required';
@@ -177,17 +178,17 @@ const User_Setup = () => {
     if (!base64Image) return profilePicture; 
 
     try {
-      const filePath = `${userId}/${Date.now()}.jpg`;
+      const fileName = `${userId}/${Date.now()}.jpg`;
       const contentType = 'image/jpeg';
 
       const { error } = await supabase.storage
-        .from('avatars')
-        .upload(filePath, decode(base64Image), { contentType });
+        .from('profile_avatars')
+        .upload(fileName, decode(base64Image), { contentType });
 
       if (error) throw error;
 
-      const { data } = supabase.storage.from('avatars').getPublicUrl(filePath);
-      return data.publicUrl;
+      const { data } = supabase.storage.from('profile_avatars').getPublicUrl(fileName);
+      return `${data.publicUrl}?t=${new Date().getTime()}`;
     } catch (error) {
       console.log('Upload Error', error);
       return null;
@@ -229,14 +230,18 @@ const User_Setup = () => {
 
       if (error) throw error;
       
+      // ROUTING LOGIC
+      const targetRoute = isFirstTime ? '/(tabs)/home' : '/(tabs)/profile';
+      const successMessage = isFirstTime ? 'Profile Created, Welcome to Cliftunes' : 'Profile Updated Successfully';
+
       if (Platform.OS === 'web') {
-        window.alert('Profile Updated Successfully');
-        router.replace('/(tabs)/profile'); 
+        window.alert(successMessage);
+        router.replace(targetRoute); 
       } else {
         Alert.alert(
           'Success!',
-          'Your profile has been updated.',
-          [{ text: "OK", onPress: () => router.replace('/(tabs)/profile') }]
+          isFirstTime ? 'Your account is ready.' : 'Your changes have been saved.',
+          [{ text: "OK", onPress: () => router.replace(targetRoute) }]
         );
       }
 
@@ -294,16 +299,16 @@ const User_Setup = () => {
     <SafeAreaView className="flex-1 bg-white">
       <ScrollView className="flex-1" contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
         <View className="bg-white px-6 py-8 border-b border-gray-200">
+          {/* Dynamic Header */}
           <Text className="text-3xl font-bold text-gray-900 text-center mb-3">
-             {formData.firstName ? 'Edit Profile' : 'Complete Your Profile'}
+             {isFirstTime ? 'Complete Your Profile' : 'Edit Profile'}
           </Text>
           <Text className="text-gray-600 text-center text-base">
-             {formData.firstName ? 'Update your personal details' : 'All fields are required (except photo)'}
+             {isFirstTime ? 'All fields are required (except photo)' : 'Update your personal details'}
           </Text>
         </View>
 
         <View className="p-6 space-y-10">
-          {/* Profile Picture Section */}
           <View className="items-center">
             <View className="relative">
               {profilePicture ? (
@@ -334,7 +339,6 @@ const User_Setup = () => {
             </TouchableOpacity>
           </View>
 
-          {/* Personal Information */}
           <View>
             <Text className="text-xl font-semibold text-gray-900 mb-6">Personal Information</Text>
             <View className="space-y-8">
@@ -344,7 +348,7 @@ const User_Setup = () => {
                   <TextInput
                     value={formData.firstName}
                     onChangeText={(text) => handleInputChange('firstName', text)}
-                    placeholder="John"
+                    placeholder="Mang"
                     className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('firstName', !!formData.firstName)}`}
                   />
                 </View>
@@ -353,7 +357,7 @@ const User_Setup = () => {
                   <TextInput
                     value={formData.lastName}
                     onChangeText={(text) => handleInputChange('lastName', text)}
-                    placeholder="Doe"
+                    placeholder="Juan"
                     className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('lastName', !!formData.lastName)}`}
                   />
                 </View>
@@ -372,7 +376,6 @@ const User_Setup = () => {
             </View>
           </View>
 
-          {/* Address Information */}
           <View>
             <Text className="text-xl font-semibold text-gray-900 mb-6">Address Information</Text>
             <View className="space-y-8">
@@ -410,7 +413,6 @@ const User_Setup = () => {
             </View>
           </View>
 
-          {/* Submit Button */}
           <View className="pt-6 pb-10">
             <TouchableOpacity
               onPress={handleSubmit}
@@ -423,7 +425,7 @@ const User_Setup = () => {
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <Text className="text-white text-lg font-bold">
-                    {formData.firstName ? 'Save Changes' : 'Complete Setup'}
+                    {isFirstTime ? 'Complete Setup & Get Started' : 'Save Changes'}
                 </Text>
               )}
             </TouchableOpacity>
