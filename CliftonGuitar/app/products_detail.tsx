@@ -1,5 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState, useRef, useEffect } from "react";
 import {
@@ -12,17 +11,20 @@ import {
     View,
     Modal,
     Animated,
+    Alert,
+    ActivityIndicator
 } from "react-native";
+import { supabase } from "../lib/supabase";
 
-// ⭐️ START: Type Definitions
+// START: Type Definitions
 type SetQuantity = React.Dispatch<React.SetStateAction<number>>;
 
 interface ProductDetail {
     id: string;
     name: string;
     price: number;
-    originalPrice: number; // Added for discount calculation
-    discount: number;      // Added for discount calculation
+    originalPrice: number; 
+    discount: number;      
     imageUrl: string;
     displayPrice: string;
     description: string;
@@ -35,6 +37,7 @@ interface QuantityModalProps {
     setSelectedQuantity: SetQuantity;
     onConfirm: () => void;
     onClose: () => void;
+    loading?: boolean; // Added loading prop
 }
 
 interface ToastProps {
@@ -42,7 +45,7 @@ interface ToastProps {
     message: string;
     productName: string;
 }
-// ⭐️ END: Type Definitions
+// END: Type Definitions
 
 
 // Utility function to safely extract a single string from router params
@@ -66,6 +69,7 @@ const ProductDetailScreen = () => {
     const [isInWishlist, setIsInWishlist] = useState(false);
     const [showWishlistToast, setShowWishlistToast] = useState(false);
     const [showWishRemovedToast, setShowRemovedToast] = useState(false);
+    const [addingToCart, setAddingToCart] = useState(false); // Loader state
 
     // 1. Parse Data from URL Params
     const rawPrice = Number(resolveParamToString(params.price, "0").replace(/[^0-9.]/g, ''));
@@ -82,7 +86,7 @@ const ProductDetailScreen = () => {
         discount: discount,
         imageUrl: resolveParamToString(params.imageUrl, "https://via.placeholder.com/300"),
         description: resolveParamToString(params.description, "No description available."),
-        displayPrice: finalPrice.toLocaleString("en-US", {minimumFractionDigits: 0, maximumFractionDigits: 0}),
+        displayPrice: finalPrice.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}),
     };
 
     // Check if product is already in wishlist on component mount
@@ -101,21 +105,81 @@ const ProductDetailScreen = () => {
         setShowModal(true);
     };
 
-    const finalizeAddToCart = () => {
-        setShowModal(false);
-        setShowConfirmation(true);
-        setTimeout(() => setShowConfirmation(false), 3000);
-        setSelectedQuantity(1); 
+    // ⭐️ UPDATED: Add to Cart Logic with Supabase ⭐️
+    const finalizeAddToCart = async () => {
+        setAddingToCart(true);
+
+        try {
+            // 1. Check Auth
+            const { data: { user } } = await supabase.auth.getUser();
+            
+            if (!user) {
+                setAddingToCart(false);
+                setShowModal(false);
+                Alert.alert("Login Required", "Please log in to add items to your cart.", [
+                    { text: "Login", onPress: () => router.push('/login') },
+                    { text: "Cancel" }
+                ]);
+                return;
+            }
+
+            const productId = parseInt(product.id);
+
+            // 2. Check if item already exists in cart
+            const { data: existingItem, error: fetchError } = await supabase
+                .from('cart_items')
+                .select('id, quantity')
+                .eq('user_id', user.id)
+                .eq('product_id', productId)
+                .maybeSingle();
+
+            if (fetchError) throw fetchError;
+
+            if (existingItem) {
+                // UPDATE quantity
+                const { error } = await supabase
+                    .from('cart_items')
+                    .update({ quantity: (existingItem.quantity || 0) + selectedQuantity })
+                    .eq('id', existingItem.id);
+                if (error) throw error;
+            } else {
+                // INSERT new row
+                const { error } = await supabase
+                    .from('cart_items')
+                    .insert({
+                        user_id: user.id,
+                        product_id: productId,
+                        quantity: selectedQuantity
+                    });
+                if (error) throw error;
+            }
+
+            // 3. Success UI Updates
+            setShowModal(false);
+            setShowConfirmation(true);
+            setTimeout(() => setShowConfirmation(false), 3000);
+            setSelectedQuantity(1); 
+
+        } catch (error: any) {
+            console.error(error);
+            Alert.alert("Error", "Failed to add to cart: " + error.message);
+        } finally {
+            setAddingToCart(false);
+        }
     };
 
-    const handleBuyNow = () => {
+    const handleBuyNow = async () => {
+        // For Buy Now, we typically add to cart and redirect immediately, 
+        // or pass data directly to checkout without saving to cart (temporary session).
+        // Here we'll assume passing directly to checkout for speed.
+        
         const itemForCheckout = [{
-            id: product.id,
+            id: parseInt(product.id),
             name: product.name,
             price: product.price,
             quantity: 1, 
             image: product.imageUrl,
-            selected: true,
+            cart_item_id: null // No cart ID since it's direct buy
         }];
         
         const subtotal = itemForCheckout[0].price * itemForCheckout[0].quantity;
@@ -250,13 +314,14 @@ const ProductDetailScreen = () => {
                 selectedQuantity={selectedQuantity}
                 setSelectedQuantity={setSelectedQuantity}
                 onConfirm={finalizeAddToCart}
+                loading={addingToCart} // Pass loading state
                 onClose={() => {
                     setShowModal(false);
                     setSelectedQuantity(1); 
                 }}
             />
 
-            {/* ⭐️ TOASTS ⭐️ */}
+            {/*  TOASTS  */}
             <ConfirmationToast
                 visible={showConfirmation}
                 message={`Item has been added to your shopping cart`}
@@ -330,7 +395,7 @@ const ConfirmationToast: React.FC<ToastProps> = ({ visible, message }) => {
 };
 // --- END: Confirmation Toast Component ---
 
-// ⭐️ Wishlist Toast Component ⭐️
+// Wishlist Toast Component 
 const WishlistToast: React.FC<any> = ({ visible, message, productName, onViewWishlist }) => {
     const opacity = useRef(new Animated.Value(0)).current;
 
@@ -415,6 +480,7 @@ const QuantityModal: React.FC<QuantityModalProps> = ({
     setSelectedQuantity,
     onConfirm,
     onClose,
+    loading
 }) => {
     const handleQuantityChange = (delta: number) => { 
         setSelectedQuantity(prev => Math.max(1, prev + delta));
@@ -490,10 +556,15 @@ const QuantityModal: React.FC<QuantityModalProps> = ({
                     </View>
                     
                     <TouchableOpacity
-                        className="w-[90%] self-center bg-[#2E2F2A] rounded-lg py-4 mt-4" 
+                        className={`w-[90%] self-center rounded-lg py-4 mt-4 ${loading ? 'bg-gray-400' : 'bg-[#2E2F2A]'}`} 
                         onPress={onConfirm}
+                        disabled={loading}
                     >
-                        <Text className="text-white text-lg font-bold text-center">Add to cart</Text>
+                        {loading ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                            <Text className="text-white text-lg font-bold text-center">Add to cart</Text>
+                        )}
                     </TouchableOpacity>
 
                 </View>
