@@ -1,4 +1,4 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
 import { useRouter, useFocusEffect } from "expo-router";
 import React, { useMemo, useRef, useState, useCallback } from "react";
 import {
@@ -13,12 +13,14 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
-  Dimensions
+  Dimensions,
+  Platform
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../lib/supabase";
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const IS_WEB = Platform.OS === 'web';
 
 type CartItemData = {
   id: number;
@@ -69,7 +71,6 @@ const Cart = () => {
 
       const formattedData: CartItemData[] = (data || []).reduce((acc: CartItemData[], item: any) => {
          const productInfo = Array.isArray(item.products) ? item.products[0] : item.products;
-
          if (productInfo) {
              const stock = productInfo.inventory?.[0]?.stock_quantity || 0;
              const isActive = productInfo.is_active ?? true;
@@ -119,6 +120,11 @@ const Cart = () => {
   };
 
   const handleDeleteItem = async (cartId: number) => {
+    // ⭐️ WEB: Use window.confirm for standard web behavior
+    if (IS_WEB) {
+        if (!window.confirm("Remove this item from cart?")) return;
+    }
+
     const previousItems = [...cartItems];
     setCartItems(prev => prev.filter(item => item.id !== cartId));
 
@@ -193,20 +199,20 @@ const Cart = () => {
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       
       <View className="flex-1 bg-gray-100">
-        <View className="bg-white border-b border-gray-200 z-10">
-          <View className="flex-row items-center justify-center py-5 px-4">
-            <TouchableOpacity onPress={() => router.back()} className="absolute left-4 p-2">
+        <View className="bg-white border-b border-gray-200 z-10 shadow-sm">
+          <View className="flex-row items-center justify-center py-4 px-4">
+            <TouchableOpacity onPress={() => router.back()} className="absolute left-4 p-2 rounded-full hover:bg-gray-100">
               <MaterialCommunityIcons name="chevron-left" size={30} color="#1a1a1a" />
             </TouchableOpacity>
-            <Text className="text-xl font-semibold text-[#1a1a1a]">My Shopping Cart</Text>
+            <Text className="text-xl font-bold text-[#1a1a1a]">My Cart</Text>
           </View>
         </View>
 
         <View className="flex-1">
           {cartItems.length > 0 ? (
             <ScrollView
-              className="flex-1 mt-3"
-              contentContainerStyle={{ paddingBottom: 20 }}
+              className="flex-1 pt-4"
+              contentContainerStyle={{ paddingBottom: 120 }} // Increased padding
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
             >
               {cartItems.map((item) => {
@@ -231,10 +237,7 @@ const Cart = () => {
                           handleQuantityChange(item.id, newQty);
                       }}
                       onSelect={() => {
-                          if (!isBuyable) {
-                             Alert.alert("Unavailable", "This item is out of stock or unavailable.");
-                             return;
-                          }
+                          if (!isBuyable) return;
                           handleItemSelect(item.id);
                       }}
                     />
@@ -242,52 +245,53 @@ const Cart = () => {
               })}
             </ScrollView>
           ) : (
-            <View className="p-8 items-center justify-center bg-white m-4 rounded-xl shadow-sm">
-              <MaterialCommunityIcons name="cart-off" size={64} color="#ccc" />
-              <Text className="text-lg font-medium text-gray-500 mt-4">Your cart is empty.</Text>
-              <TouchableOpacity onPress={() => router.push('/products')} className="mt-6 bg-[#2E2F2A] px-6 py-3 rounded-full">
-                 <Text className="text-white font-bold">Go Shopping</Text>
+            <View className="flex-1 items-center justify-center p-8">
+              <MaterialCommunityIcons name="cart-outline" size={80} color="#E5E7EB" />
+              <Text className="text-lg font-medium text-gray-500 mt-4">Your cart is empty</Text>
+              <TouchableOpacity onPress={() => router.push('/products')} className="mt-6 bg-[#2E2F2A] px-8 py-3 rounded-full shadow-lg">
+                 <Text className="text-white font-bold text-base">Start Shopping</Text>
               </TouchableOpacity>
             </View>
           )}
         </View>
 
         {cartItems.length > 0 && (
-          <SafeAreaView edges={["bottom"]} className="bg-white border-t border-gray-200 p-4 shadow-2xl">
+          <SafeAreaView edges={["bottom"]} className="bg-white border-t border-gray-200 p-5 shadow-2xl">
             <View className="flex-row justify-between items-center mb-4">
               <TouchableOpacity className="flex-row items-center" onPress={handleSelectAll}>
-                <View className={`w-5 h-5 rounded-full mr-2 border border-gray-300 ${
-                    selectedItems.length > 0 && cartItems.filter(i => i.products.inventory?.[0]?.stock_quantity ?? 0 > 0).every(i => i.selected) 
-                    ? "bg-orange-500 border-orange-500" : "bg-white"
-                }`} />
-                <Text className="text-sm font-semibold text-[#1a1a1a]">Select All</Text>
+                <View className={`w-5 h-5 rounded-md mr-2 border ${
+                    selectedItems.length > 0 && cartItems.every(i => i.selected) 
+                    ? "bg-[#2E2F2A] border-[#2E2F2A]" : "border-gray-300 bg-white"
+                }`}>
+                   {selectedItems.length > 0 && cartItems.every(i => i.selected) && <Ionicons name="checkmark" size={16} color="white" style={{marginLeft:-1, marginTop:-1}} />}
+                </View>
+                <Text className="text-sm font-semibold text-gray-700">Select All ({totalItems})</Text>
               </TouchableOpacity>
-              <Text className="text-sm text-gray-600">Total Items: {totalItems}</Text>
             </View>
 
-            {/* ⭐️ ADDED: Padding Bottom (pb-6) to prevent text sticking to button */}
-            <View className="space-y-1 mb-6">
+            {/* ⭐️ PADDING FIX: mb-6 ensures separation */}
+            <View className="space-y-3 mb-6">
               <View className="flex-row justify-between">
-                <Text className="text-base text-gray-600">Subtotal:</Text>
-                <Text className="text-base text-[#1a1a1a]">₱{subtotal.toLocaleString("en-PH")}</Text>
+                <Text className="text-gray-500">Subtotal</Text>
+                <Text className="font-medium text-gray-900">₱{subtotal.toLocaleString("en-PH")}</Text>
               </View>
               <View className="flex-row justify-between">
-                <Text className="text-base text-gray-600">Shipping Fee:</Text>
-                <Text className="text-base text-[#1a1a1a]">₱{shippingFee.toLocaleString("en-PH")}</Text>
+                <Text className="text-gray-500">Shipping</Text>
+                <Text className="font-medium text-gray-900">₱{shippingFee.toLocaleString("en-PH")}</Text>
               </View>
-              <View className="flex-row justify-between pt-2 border-t border-gray-100 mt-2">
-                <Text className="text-xl font-bold text-[#1a1a1a]">Total:</Text>
-                <Text className="text-xl font-bold text-red-600">₱{total.toLocaleString("en-PH")}</Text>
+              <View className="flex-row justify-between pt-3 mt-2 border-t border-dashed border-gray-300">
+                <Text className="text-lg font-bold text-gray-900">Total</Text>
+                <Text className="text-2xl font-extrabold text-[#2E2F2A]">₱{total.toLocaleString("en-PH")}</Text>
               </View>
             </View>
 
             <TouchableOpacity
               onPress={handleCheckout}
-              className={`p-4 rounded-xl items-center shadow-lg ${selectedItems.length > 0 ? "bg-[#2E2F2A]" : "bg-gray-400"}`}
+              className={`py-4 rounded-xl items-center shadow-lg ${selectedItems.length > 0 ? "bg-[#2E2F2A]" : "bg-gray-300"}`}
               disabled={selectedItems.length === 0}
             >
-              <Text className="text-lg font-bold text-white">
-                {selectedItems.length > 0 ? "Check Out" : "No Items Selected"}
+              <Text className="text-lg font-bold text-white tracking-wide">
+                CHECKOUT ({selectedItems.length})
               </Text>
             </TouchableOpacity>
           </SafeAreaView>
@@ -297,100 +301,109 @@ const Cart = () => {
   );
 };
 
+// --- Helper: Platform-Aware Cart Item ---
 const SwipeableCartItem = ({ item, onDelete, onQuantityChange, onSelect, isBuyable }: any) => {
   const translateX = useRef(new Animated.Value(0)).current;
   
+  // ONLY ENABLE SWIPE ON MOBILE
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => true, 
-      onMoveShouldSetPanResponder: (_, gestureState) => {
-        // Ensure user is intentionally swiping horizontally
-        return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 2 && Math.abs(gestureState.dx) > 10;
-      },
+      onStartShouldSetPanResponder: () => !IS_WEB, 
+      onMoveShouldSetPanResponder: (_, gestureState) => !IS_WEB && Math.abs(gestureState.dx) > 10,
       onPanResponderMove: (_, gestureState) => {
-        // Only allow left swipes (negative values)
-        if (gestureState.dx < 0) {
-          translateX.setValue(gestureState.dx);
-        }
+        if (!IS_WEB && gestureState.dx < 0) translateX.setValue(gestureState.dx);
       },
       onPanResponderRelease: (_, gestureState) => {
-        if (gestureState.dx < -SCREEN_WIDTH * 0.4) {
-          Animated.timing(translateX, {
-            toValue: -SCREEN_WIDTH,
-            duration: 200,
-            useNativeDriver: true,
-          }).start(() => onDelete());
+        if (!IS_WEB && gestureState.dx < -SCREEN_WIDTH * 0.3) {
+          Animated.timing(translateX, { toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: false }).start(() => onDelete());
         } else {
-          Animated.spring(translateX, {
-            toValue: 0,
-            useNativeDriver: true,
-          }).start();
+          Animated.spring(translateX, { toValue: 0, useNativeDriver: false }).start();
         }
       },
     })
   ).current;
 
   return (
-    <View className="relative mx-4 mb-3">
-      {/* 🛑 RED DELETE BACKGROUND (Positioned Absolutely Behind) */}
-      <View className="absolute inset-0 bg-red-500 rounded-xl flex-row justify-end items-center pr-6">
-         <MaterialCommunityIcons name="trash-can-outline" size={28} color="white" />
-      </View>
+    <View className="mx-4 mb-3 relative">
+      
+      {/* 🛑 RED BACKGROUND (Only render on Mobile for swipe) */}
+      {!IS_WEB && (
+        <View className="absolute inset-0 bg-red-500 rounded-xl flex-row justify-end items-center pr-6 z-0">
+           <MaterialCommunityIcons name="trash-can-outline" size={28} color="white" />
+           <Text className="text-white font-bold text-xs ml-1">Remove</Text>
+        </View>
+      )}
 
-      {/* FOREGROUND CARD (Swipes on top) */}
+      {/* FOREGROUND CARD */}
       <Animated.View
         style={{ transform: [{ translateX }] }}
-        {...panResponder.panHandlers}
-        className={`flex-row items-center p-4 rounded-xl ${isBuyable ? 'bg-white' : 'bg-gray-50 opacity-80'}`}
+        {...(IS_WEB ? {} : panResponder.panHandlers)}
+        className={`flex-row p-4 rounded-xl z-10 shadow-sm border border-gray-100 ${isBuyable ? 'bg-white' : 'bg-gray-50'}`}
       >
-        <TouchableOpacity onPress={onSelect} className="mr-3 p-2">
-          <View className={`w-5 h-5 rounded-full border ${isBuyable ? 'border-gray-300' : 'border-gray-200 bg-gray-100'} ${item.selected ? "bg-orange-500 border-orange-500" : ""}`}>
-             {!isBuyable && <MaterialCommunityIcons name="cancel" size={18} color="#999" style={{marginLeft: -1, marginTop: -1}} />}
+        {/* Checkbox */}
+        <TouchableOpacity onPress={onSelect} className="mr-3 justify-center p-2">
+          <View className={`w-5 h-5 rounded-md border ${item.selected ? "bg-[#2E2F2A] border-[#2E2F2A]" : "border-gray-300 bg-white"}`}>
+             {item.selected && <Ionicons name="checkmark" size={16} color="white" style={{marginLeft:-1, marginTop:-1}} />}
           </View>
         </TouchableOpacity>
 
+        {/* Image */}
         <View className="relative">
             <Image
-            source={{ uri: item.products?.image_url || 'https://via.placeholder.com/150' }}
-            className="w-20 h-20 rounded-lg bg-gray-100 border border-gray-200"
-            resizeMode="cover"
+                source={{ uri: item.products?.image_url || 'https://via.placeholder.com/150' }}
+                className={`w-20 h-20 rounded-lg border border-gray-200 bg-gray-100 ${!isBuyable ? 'opacity-50' : ''}`}
+                resizeMode="cover"
             />
             {!isBuyable && (
-                <View className="absolute inset-0 bg-black/40 rounded-lg justify-center items-center">
-                    <Text className="text-white text-[9px] font-bold text-center px-1">UNAVAILABLE</Text>
+                <View className="absolute inset-0 bg-black/50 rounded-lg justify-center items-center">
+                    <Text className="text-white text-[8px] font-bold text-center">SOLD OUT</Text>
                 </View>
             )}
         </View>
 
-        <View className="flex-1 px-3">
-          <Text className={`text-sm font-medium mb-1 ${isBuyable ? 'text-[#1a1a1a]' : 'text-gray-400'}`} numberOfLines={2}>
-            {item.products?.product_name}
-          </Text>
+        {/* Details */}
+        <View className="flex-1 px-3 justify-between py-1">
+          <View>
+              <Text className={`text-sm font-medium mb-1 ${isBuyable ? 'text-gray-900' : 'text-gray-400'}`} numberOfLines={2}>
+                {item.products?.product_name}
+              </Text>
+              <Text className="text-xs text-gray-500">
+                 Unit: ₱{item.products?.price.toLocaleString()}
+              </Text>
+          </View>
           
-          <Text className={`text-base font-bold ${isBuyable ? 'text-red-600' : 'text-gray-400'}`}>
+          <Text className={`text-base font-bold ${isBuyable ? 'text-[#2E2F2A]' : 'text-gray-400'}`}>
             ₱{(item.products?.price * item.quantity).toLocaleString("en-PH")}
-          </Text>
-          
-          <Text className="text-xs text-gray-400 mt-1">
-             Unit: ₱{item.products?.price.toLocaleString()}
           </Text>
         </View>
 
-        {isBuyable ? (
-            <View className="flex-row items-center border border-gray-200 rounded-lg bg-gray-50">
-              <TouchableOpacity onPress={() => onQuantityChange(-1)} className="py-2 px-3 border-r border-gray-200">
-                  <Text className="text-lg font-bold text-gray-600">-</Text>
-              </TouchableOpacity>
-              <Text className="px-3 text-base font-semibold text-[#1a1a1a] min-w-[24px] text-center">{item.quantity}</Text>
-              <TouchableOpacity onPress={() => onQuantityChange(1)} className="py-2 px-3 border-l border-gray-200">
-                  <Text className="text-lg font-bold text-gray-600">+</Text>
-              </TouchableOpacity>
-            </View>
-        ) : (
-            <View className="px-2">
-                <Text className="text-xs text-red-500 font-bold">Out of Stock</Text>
-            </View>
-        )}
+        {/* Right Side: Quantity OR Trash (Web) */}
+        <View className="flex-col justify-between items-end h-full">
+            {/* ⭐️ WEB: Show Trash Icon explicitly */}
+            {IS_WEB && (
+                <TouchableOpacity onPress={onDelete} className="p-1 mb-2">
+                    <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EF4444" />
+                </TouchableOpacity>
+            )}
+
+            {isBuyable ? (
+                <View className="flex-row items-center bg-gray-50 rounded-lg border border-gray-200">
+                    <TouchableOpacity onPress={() => onQuantityChange(-1)} className="w-8 h-8 items-center justify-center border-r border-gray-200 hover:bg-gray-200">
+                        <Text className="text-lg font-bold text-gray-600 pb-1">-</Text>
+                    </TouchableOpacity>
+                    
+                    <View className="w-8 h-8 items-center justify-center bg-white">
+                        <Text className="text-sm font-bold text-gray-900">{item.quantity}</Text>
+                    </View>
+                    
+                    <TouchableOpacity onPress={() => onQuantityChange(1)} className="w-8 h-8 items-center justify-center border-l border-gray-200 hover:bg-gray-200">
+                        <Text className="text-lg font-bold text-gray-600 pb-1">+</Text>
+                    </TouchableOpacity>
+                </View>
+            ) : (
+                <Text className="text-[10px] text-red-500 font-bold uppercase tracking-wide mt-auto">Unavailable</Text>
+            )}
+        </View>
 
       </Animated.View>
     </View>

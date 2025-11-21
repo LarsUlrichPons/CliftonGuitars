@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { supabase } from "../lib/supabase";
 
-// START: Type Definitions
+// ⭐️ START: Type Definitions
 type SetQuantity = React.Dispatch<React.SetStateAction<number>>;
 
 interface ProductDetail {
@@ -37,7 +37,8 @@ interface QuantityModalProps {
     setSelectedQuantity: SetQuantity;
     onConfirm: () => void;
     onClose: () => void;
-    loading?: boolean; // Added loading prop
+    loading?: boolean;
+    stock: number; // ⭐️ Added stock prop
 }
 
 interface ToastProps {
@@ -45,10 +46,9 @@ interface ToastProps {
     message: string;
     productName: string;
 }
-// END: Type Definitions
+// ⭐️ END: Type Definitions
 
 
-// Utility function to safely extract a single string from router params
 const resolveParamToString = (param: string | string[] | null | undefined, defaultValue: string): string => {
     if (Array.isArray(param)) {
         return param[0] || defaultValue;
@@ -56,7 +56,6 @@ const resolveParamToString = (param: string | string[] | null | undefined, defau
     return param?.toString() || defaultValue;
 };
 
-// Mock wishlist data storage
 let WISHLIST_ITEMS: any[] = [];
 
 const ProductDetailScreen = () => {
@@ -69,13 +68,14 @@ const ProductDetailScreen = () => {
     const [isInWishlist, setIsInWishlist] = useState(false);
     const [showWishlistToast, setShowWishlistToast] = useState(false);
     const [showWishRemovedToast, setShowRemovedToast] = useState(false);
-    const [addingToCart, setAddingToCart] = useState(false); // Loader state
+    const [addingToCart, setAddingToCart] = useState(false); 
+    
+    // ⭐️ NEW: Stock State
+    const [currentStock, setCurrentStock] = useState<number>(0);
 
-    // 1. Parse Data from URL Params
     const rawPrice = Number(resolveParamToString(params.price, "0").replace(/[^0-9.]/g, ''));
     const discount = Number(resolveParamToString(params.discount, "0"));
     
-    // Calculate Final Price based on discount
     const finalPrice = discount > 0 ? rawPrice * (1 - discount / 100) : rawPrice;
 
     const product: ProductDetail = { 
@@ -89,28 +89,50 @@ const ProductDetailScreen = () => {
         displayPrice: finalPrice.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}),
     };
 
-    // Check if product is already in wishlist on component mount
+    // 1. Fetch Real-Time Stock & Wishlist Status
     useEffect(() => {
         const checkWishlistStatus = () => {
             const isWishlisted = WISHLIST_ITEMS.some(item => item.id === product.id);
             setIsInWishlist(isWishlisted);
         };
         
+        // ⭐️ Fetch Stock from Inventory
+        const fetchStock = async () => {
+            const { data, error } = await supabase
+                .from('inventory')
+                .select('stock_quantity')
+                .eq('product_id', parseInt(product.id))
+                .single();
+            
+            if (data) {
+                setCurrentStock(data.stock_quantity || 0);
+            }
+        };
+
         checkWishlistStatus();
+        fetchStock();
     }, [product.id]);
 
     const handleBack = () => router.back();
 
     const handleAddToCart = () => {
+        if (currentStock <= 0) {
+            Alert.alert("Out of Stock", "This item is currently unavailable.");
+            return;
+        }
         setShowModal(true);
     };
 
-    // ⭐️ UPDATED: Add to Cart Logic with Supabase ⭐️
     const finalizeAddToCart = async () => {
+        // Prevent adding more than stock logic check
+        if (selectedQuantity > currentStock) {
+            Alert.alert("Insufficient Stock", `Only ${currentStock} items available.`);
+            return;
+        }
+
         setAddingToCart(true);
 
         try {
-            // 1. Check Auth
             const { data: { user } } = await supabase.auth.getUser();
             
             if (!user) {
@@ -125,7 +147,6 @@ const ProductDetailScreen = () => {
 
             const productId = parseInt(product.id);
 
-            // 2. Check if item already exists in cart
             const { data: existingItem, error: fetchError } = await supabase
                 .from('cart_items')
                 .select('id, quantity')
@@ -136,14 +157,20 @@ const ProductDetailScreen = () => {
             if (fetchError) throw fetchError;
 
             if (existingItem) {
-                // UPDATE quantity
+                // Check total stock limit including what's already in cart
+                const currentQty = existingItem.quantity || 0;
+                const newTotal = currentQty + selectedQuantity;
+                
+                if (newTotal > currentStock) {
+                    throw new Error(`You already have ${currentQty} in cart. Only ${currentStock} available total.`);
+                }
+
                 const { error } = await supabase
                     .from('cart_items')
-                    .update({ quantity: (existingItem.quantity || 0) + selectedQuantity })
+                    .update({ quantity: newTotal })
                     .eq('id', existingItem.id);
                 if (error) throw error;
             } else {
-                // INSERT new row
                 const { error } = await supabase
                     .from('cart_items')
                     .insert({
@@ -154,32 +181,31 @@ const ProductDetailScreen = () => {
                 if (error) throw error;
             }
 
-            // 3. Success UI Updates
             setShowModal(false);
             setShowConfirmation(true);
             setTimeout(() => setShowConfirmation(false), 3000);
             setSelectedQuantity(1); 
 
         } catch (error: any) {
-            console.error(error);
-            Alert.alert("Error", "Failed to add to cart: " + error.message);
+            Alert.alert("Error", error.message);
         } finally {
             setAddingToCart(false);
         }
     };
 
     const handleBuyNow = async () => {
-        // For Buy Now, we typically add to cart and redirect immediately, 
-        // or pass data directly to checkout without saving to cart (temporary session).
-        // Here we'll assume passing directly to checkout for speed.
-        
+        if (currentStock <= 0) {
+            Alert.alert("Out of Stock", "This item is currently unavailable.");
+            return;
+        }
+
         const itemForCheckout = [{
             id: parseInt(product.id),
             name: product.name,
             price: product.price,
             quantity: 1, 
             image: product.imageUrl,
-            cart_item_id: null // No cart ID since it's direct buy
+            cart_item_id: null 
         }];
         
         const subtotal = itemForCheckout[0].price * itemForCheckout[0].quantity;
@@ -201,7 +227,6 @@ const ProductDetailScreen = () => {
         router.push('/(tabs)/cart');
     };
 
-    // Wishlist functionality
    const handleWishlistToggle = () => {
     if (isInWishlist) {
         WISHLIST_ITEMS = WISHLIST_ITEMS.filter(item => item.id !== product.id);
@@ -261,7 +286,7 @@ const ProductDetailScreen = () => {
                         className="w-[95%] h-[95%]"
                         resizeMode="contain"
                     />
-                    {/* Discount Badge in Corner */}
+                    {/* Discount Badge */}
                     {product.discount > 0 && (
                         <View className="absolute bottom-4 left-4 bg-red-600 px-3 py-1 rounded-full">
                             <Text className="text-white text-xs font-bold">SALE -{product.discount}%</Text>
@@ -273,7 +298,7 @@ const ProductDetailScreen = () => {
                 <View className="bg-white p-4 mx-4 rounded-lg shadow-md elevation-2">
                     <View className="relative flex-row items-start mb-3">
                         <View className="flex-1 pr-10">
-                            {/* Price Display Logic */}
+                            {/* Price Display */}
                             <View className="flex-row items-center mb-1">
                                 <Text className="text-xl font-extrabold text-red-600 mr-2">
                                     ₱ {product.displayPrice}
@@ -287,6 +312,11 @@ const ProductDetailScreen = () => {
 
                             <Text className="text-base font-bold text-[#1a1a1a]">
                                 {product.name}
+                            </Text>
+                            
+                            {/* ⭐️ STOCK DISPLAY ⭐️ */}
+                            <Text className={`text-xs font-bold mt-1 ${currentStock > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                                {currentStock > 0 ? `${currentStock} items left` : 'Out of Stock'}
                             </Text>
                         </View>
                         <TouchableOpacity 
@@ -314,14 +344,14 @@ const ProductDetailScreen = () => {
                 selectedQuantity={selectedQuantity}
                 setSelectedQuantity={setSelectedQuantity}
                 onConfirm={finalizeAddToCart}
-                loading={addingToCart} // Pass loading state
+                loading={addingToCart}
+                stock={currentStock} // Pass stock to modal
                 onClose={() => {
                     setShowModal(false);
                     setSelectedQuantity(1); 
                 }}
             />
 
-            {/*  TOASTS  */}
             <ConfirmationToast
                 visible={showConfirmation}
                 message={`Item has been added to your shopping cart`}
@@ -343,16 +373,20 @@ const ProductDetailScreen = () => {
             {/* ===================== BUTTONS ===================== */}
             <View className="flex-row justify-between absolute bottom-[50px] left-4 right-4">
                 <TouchableOpacity
-                    className="flex-1 flex-row items-center justify-center bg-gray-100 rounded-lg py-3 mr-2 border border-gray-300"
+                    className={`flex-1 flex-row items-center justify-center rounded-lg py-3 mr-2 border border-gray-300 ${currentStock > 0 ? 'bg-gray-100' : 'bg-gray-200 opacity-50'}`}
                     onPress={handleAddToCart}
+                    disabled={currentStock <= 0}
                 >
                     <Ionicons name="add" size={18} color="#000" />
-                    <Text className="text-base font-bold text-black ml-1">Add to Cart</Text>
+                    <Text className="text-base font-bold text-black ml-1">
+                        {currentStock > 0 ? "Add to Cart" : "Sold Out"}
+                    </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity 
-                    className="flex-1 flex-row items-center justify-center bg-[#FF9500] rounded-lg py-3 ml-2"
-                    onPress={handleBuyNow} 
+                    className={`flex-1 flex-row items-center justify-center rounded-lg py-3 ml-2 ${currentStock > 0 ? 'bg-[#FF9500]' : 'bg-gray-400 opacity-50'}`}
+                    onPress={handleBuyNow}
+                    disabled={currentStock <= 0} 
                 >
                     <Ionicons name="bag-handle-outline" size={18} color="#fff" />
                     <Text className="text-base font-bold text-white ml-1">Buy Now</Text>
@@ -362,128 +396,71 @@ const ProductDetailScreen = () => {
     );
 };
 
-// --- START: Confirmation Toast Component ---
+// ... [Toasts remain the same] ...
+
 const ConfirmationToast: React.FC<ToastProps> = ({ visible, message }) => {
     const opacity = useRef(new Animated.Value(0)).current;
-
     React.useEffect(() => {
-        Animated.timing(opacity, {
-            toValue: visible ? 1 : 0,
-            duration: 300,
-            useNativeDriver: true,
-        }).start();
-    }, [visible, opacity]);
-
+        Animated.timing(opacity, { toValue: visible ? 1 : 0, duration: 300, useNativeDriver: true }).start();
+    }, [visible]);
     if (!visible) return null;
-
     return (
-        <Animated.View
-            style={[{ opacity }]}
-            className="absolute inset-0 items-center justify-center px-4 z-50" 
-            pointerEvents="none" 
-        >
+        <Animated.View style={[{ opacity }]} className="absolute inset-0 items-center justify-center px-4 z-50" pointerEvents="none">
             <View className="items-center justify-center bg-white rounded-lg p-5 shadow-2xl elevation-5 w-64 h-36">
-                <View className="bg-[#12BCB4] rounded-full p-4 mb-2">
-                    <Ionicons name="checkmark-sharp" size={30} color="white" />
-                </View>
-                <Text className="text-black text-center text-sm font-semibold mt-1">
-                    {message}
-                </Text>
+                <View className="bg-[#12BCB4] rounded-full p-4 mb-2"><Ionicons name="checkmark-sharp" size={30} color="white" /></View>
+                <Text className="text-black text-center text-sm font-semibold mt-1">{message}</Text>
             </View>
         </Animated.View>
     );
 };
-// --- END: Confirmation Toast Component ---
 
-// Wishlist Toast Component 
-const WishlistToast: React.FC<any> = ({ visible, message, productName, onViewWishlist }) => {
+const WishlistToast: React.FC<any> = ({ visible, message, onViewWishlist }) => {
     const opacity = useRef(new Animated.Value(0)).current;
-
     React.useEffect(() => {
-        Animated.timing(opacity, {
-            toValue: visible ? 1 : 0,
-            duration: 300,
-            useNativeDriver: true,
-        }).start();
-    }, [visible, opacity]);
-
+        Animated.timing(opacity, { toValue: visible ? 1 : 0, duration: 300, useNativeDriver: true }).start();
+    }, [visible]);
     if (!visible) return null;
-
     return (
-        <Animated.View
-            style={[{ opacity }]}
-            className="absolute inset-0 items-center justify-center px-4 z-50" 
-            pointerEvents="box-none"
-        >
+        <Animated.View style={[{ opacity }]} className="absolute inset-0 items-center justify-center px-4 z-50" pointerEvents="box-none">
             <View className="items-center justify-center bg-white rounded-lg p-5 shadow-2xl elevation-5 w-72">
-                <View className="bg-red-500 rounded-full p-4 mb-2">
-                    <Ionicons name="heart" size={30} color="white" />
-                </View>
-                
-                <Text className="text-black text-center text-sm font-semibold mb-3">
-                    {message}
-                </Text>
-                
-                <TouchableOpacity 
-                    onPress={onViewWishlist}
-                    className="bg-red-500 px-6 py-2 rounded-full"
-                >
-                    <Text className="text-white text-sm font-semibold">View Wishlist</Text>
-                </TouchableOpacity>
+                <View className="bg-red-500 rounded-full p-4 mb-2"><Ionicons name="heart" size={30} color="white" /></View>
+                <Text className="text-black text-center text-sm font-semibold mb-3">{message}</Text>
+                <TouchableOpacity onPress={onViewWishlist} className="bg-red-500 px-6 py-2 rounded-full"><Text className="text-white text-sm font-semibold">View Wishlist</Text></TouchableOpacity>
             </View>
         </Animated.View>
     );
 };
-
 
 const RemovedWishlistToast: React.FC<any> = ({ visible, productName }) => {
     const opacity = useRef(new Animated.Value(0)).current;
-
     React.useEffect(() => {
-        Animated.timing(opacity, {
-            toValue: visible ? 1 : 0,
-            duration: 300,
-            useNativeDriver: true,
-        }).start();
-    }, [visible, opacity]);
-
+        Animated.timing(opacity, { toValue: visible ? 1 : 0, duration: 300, useNativeDriver: true }).start();
+    }, [visible]);
     if (!visible) return null;
-
     return (
-        <Animated.View
-            style={[{ opacity }]}
-            className="absolute inset-0 items-center justify-center px-4 z-50"
-            pointerEvents="none"
-        >
+        <Animated.View style={[{ opacity }]} className="absolute inset-0 items-center justify-center px-4 z-50" pointerEvents="none">
             <View className="items-center justify-center bg-white rounded-lg p-5 shadow-2xl elevation-5 w-72">
-                <View className="bg-gray-400 rounded-full p-4 mb-2">
-                    <Ionicons name="heart-dislike" size={30} color="white" />
-                </View>
-
-                <Text className="text-black text-center text-sm font-semibold mb-1">
-                    Removed from wishlist
-                </Text>
-                <Text className="text-gray-500 text-center text-xs">
-                    {productName}
-                </Text>
+                <View className="bg-gray-400 rounded-full p-4 mb-2"><Ionicons name="heart-dislike" size={30} color="white" /></View>
+                <Text className="text-black text-center text-sm font-semibold mb-1">Removed from wishlist</Text>
+                <Text className="text-gray-500 text-center text-xs">{productName}</Text>
             </View>
         </Animated.View>
     );
 };
 
-
 // --- START: QuantityModal Component ---
 const QuantityModal: React.FC<QuantityModalProps> = ({
-    visible,
-    product,
-    selectedQuantity,
-    setSelectedQuantity,
-    onConfirm,
-    onClose,
-    loading
+    visible, product, selectedQuantity, setSelectedQuantity, onConfirm, onClose, loading, stock
 }) => {
+    
+    // Logic: Increment but stop at Stock Limit
     const handleQuantityChange = (delta: number) => { 
-        setSelectedQuantity(prev => Math.max(1, prev + delta));
+        setSelectedQuantity(prev => {
+            const newVal = prev + delta;
+            if (newVal > stock) return prev; // Stop if over stock
+            if (newVal < 1) return 1;        // Stop if below 1
+            return newVal;
+        });
     };
     
     const MODAL_BOTTOM_PADDING = Platform.select({ ios: 40, android: 20 });
@@ -517,11 +494,10 @@ const QuantityModal: React.FC<QuantityModalProps> = ({
                                 <Text className="text-xl font-bold text-red-600 mr-2">
                                     ₱{product.displayPrice}
                                 </Text>
-                                {product.discount > 0 && (
-                                    <Text className="text-xs text-gray-400 line-through">
-                                         ₱{product.originalPrice.toLocaleString()}
-                                    </Text>
-                                )}
+                                {/* ⭐️ Show Max Stock in Modal */}
+                                <Text className="text-xs text-gray-500 ml-auto">
+                                   Max: {stock}
+                                </Text>
                             </View>
                         </View>
                         <TouchableOpacity onPress={onClose} className="p-1 absolute top-3 right-3">
@@ -538,7 +514,7 @@ const QuantityModal: React.FC<QuantityModalProps> = ({
                                     onPress={() => handleQuantityChange(-1)}
                                     disabled={selectedQuantity <= 1}
                                 >
-                                    <Text className="text-lg font-medium text-black">−</Text> 
+                                    <Text className={`text-lg font-medium ${selectedQuantity <= 1 ? 'text-gray-300' : 'text-black'}`}>−</Text> 
                                 </TouchableOpacity>
                                 
                                 <Text className="text-base font-semibold text-black px-4">
@@ -548,11 +524,16 @@ const QuantityModal: React.FC<QuantityModalProps> = ({
                                 <TouchableOpacity 
                                     className="px-4 py-2 bg-gray-100 rounded-r-md"
                                     onPress={() => handleQuantityChange(1)}
+                                    disabled={selectedQuantity >= stock}
                                 >
-                                    <Text className="text-lg font-medium text-black">+</Text>
+                                    <Text className={`text-lg font-medium ${selectedQuantity >= stock ? 'text-gray-300' : 'text-black'}`}>+</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>
+                        {/* Warning text if max reached */}
+                        {selectedQuantity >= stock && (
+                            <Text className="text-red-500 text-xs text-right mt-1">Max quantity reached</Text>
+                        )}
                     </View>
                     
                     <TouchableOpacity
@@ -572,7 +553,5 @@ const QuantityModal: React.FC<QuantityModalProps> = ({
         </Modal>
     );
 };
-// --- END: QuantityModal Component ---
-
 
 export default ProductDetailScreen;
