@@ -11,10 +11,7 @@ import {
     TouchableOpacity,
     View,
     Modal,
-    Alert,
     Animated,
-    Image as RNImage,
-    TouchableOpacity as RNTouchableOpacity,
 } from "react-native";
 
 // ⭐️ START: Type Definitions
@@ -24,6 +21,8 @@ interface ProductDetail {
     id: string;
     name: string;
     price: number;
+    originalPrice: number; // Added for discount calculation
+    discount: number;      // Added for discount calculation
     imageUrl: string;
     displayPrice: string;
     description: string;
@@ -54,7 +53,7 @@ const resolveParamToString = (param: string | string[] | null | undefined, defau
     return param?.toString() || defaultValue;
 };
 
-// Mock wishlist data storage (in a real app, this would be in a context or state management)
+// Mock wishlist data storage
 let WISHLIST_ITEMS: any[] = [];
 
 const ProductDetailScreen = () => {
@@ -68,17 +67,22 @@ const ProductDetailScreen = () => {
     const [showWishlistToast, setShowWishlistToast] = useState(false);
     const [showWishRemovedToast, setShowRemovedToast] = useState(false);
 
+    // 1. Parse Data from URL Params
+    const rawPrice = Number(resolveParamToString(params.price, "0").replace(/[^0-9.]/g, ''));
+    const discount = Number(resolveParamToString(params.discount, "0"));
+    
+    // Calculate Final Price based on discount
+    const finalPrice = discount > 0 ? rawPrice * (1 - discount / 100) : rawPrice;
+
     const product: ProductDetail = { 
         id: resolveParamToString(params.id, "123"),
-        name: resolveParamToString(params.name, "Clifton Hofner Style Violin Bass"),
-        price: Number(resolveParamToString(params.price, "13800").replace(/[^0-9.]/g, '')),
-        imageUrl:
-            resolveParamToString(params.imageUrl, "") !== ""
-            ? resolveParamToString(params.imageUrl, "")
-            : "https://via.placeholder.com/600x400/CCCCCC/FFFFFF?text=Violin+Bass",
-        description:
-            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Proin tempus dignissim nisl, quis interdum dolor pretium in. Sed nibh nisl, pretium in eleifend id, blandit aliquet diam.",
-        displayPrice: resolveParamToString(params.price, "13,800"),
+        name: resolveParamToString(params.name, "Product Name"),
+        price: finalPrice,
+        originalPrice: rawPrice,
+        discount: discount,
+        imageUrl: resolveParamToString(params.imageUrl, "https://via.placeholder.com/300"),
+        description: resolveParamToString(params.description, "No description available."),
+        displayPrice: finalPrice.toLocaleString("en-US", {minimumFractionDigits: 0, maximumFractionDigits: 0}),
     };
 
     // Check if product is already in wishlist on component mount
@@ -133,18 +137,14 @@ const ProductDetailScreen = () => {
         router.push('/(tabs)/cart');
     };
 
-    // ⭐️ NEW: Wishlist functionality
+    // Wishlist functionality
    const handleWishlistToggle = () => {
     if (isInWishlist) {
-        // Remove from wishlist
         WISHLIST_ITEMS = WISHLIST_ITEMS.filter(item => item.id !== product.id);
         setIsInWishlist(false);
-
-        // Show "removed" toast
         setShowRemovedToast(true);
         setTimeout(() => setShowRemovedToast(false), 3000);
     } else {
-        // Add to wishlist
         const wishlistItem = {
             id: product.id,
             productName: product.name,
@@ -155,8 +155,6 @@ const ProductDetailScreen = () => {
 
         WISHLIST_ITEMS.push(wishlistItem);
         setIsInWishlist(true);
-
-        // Show "added" toast
         setShowWishlistToast(true);
         setTimeout(() => setShowWishlistToast(false), 3000);
     }
@@ -185,7 +183,6 @@ const ProductDetailScreen = () => {
                 </TouchableOpacity>
                 <Text className="text-lg font-bold text-[#1a1a1a] uppercase">DETAILS</Text>
                 
-                {/* Cart Icon Target */}
                 <TouchableOpacity className="p-1" onPress={handleNavigateToCart}>
                     <Ionicons name="cart-outline" size={24} color="#1a1a1a" />
                 </TouchableOpacity>
@@ -194,26 +191,40 @@ const ProductDetailScreen = () => {
             {/* ===================== CONTENT ===================== */}
             <ScrollView contentContainerStyle={{ paddingBottom: 100 }} className="flex-1">
                 {/* PRODUCT IMAGE */}
-                <View className="w-full h-[300px] bg-white justify-center items-center">
+                <View className="w-full h-[300px] bg-white justify-center items-center relative">
                     <Image
                         source={{ uri: product.imageUrl }}
                         className="w-[95%] h-[95%]"
                         resizeMode="contain"
                     />
+                    {/* Discount Badge in Corner */}
+                    {product.discount > 0 && (
+                        <View className="absolute bottom-4 left-4 bg-red-600 px-3 py-1 rounded-full">
+                            <Text className="text-white text-xs font-bold">SALE -{product.discount}%</Text>
+                        </View>
+                    )}
                 </View>
 
                 {/* PRODUCT INFO */}
                 <View className="bg-white p-4 mx-4 rounded-lg shadow-md elevation-2">
                     <View className="relative flex-row items-start mb-3">
                         <View className="flex-1 pr-10">
-                            <Text className="text-xl font-extrabold text-red-600 mb-1">
-                                ₱ {product.displayPrice}
-                            </Text>
+                            {/* Price Display Logic */}
+                            <View className="flex-row items-center mb-1">
+                                <Text className="text-xl font-extrabold text-red-600 mr-2">
+                                    ₱ {product.displayPrice}
+                                </Text>
+                                {product.discount > 0 && (
+                                    <Text className="text-gray-400 text-sm line-through">
+                                        ₱ {product.originalPrice.toLocaleString()}
+                                    </Text>
+                                )}
+                            </View>
+
                             <Text className="text-base font-bold text-[#1a1a1a]">
                                 {product.name}
                             </Text>
                         </View>
-                        {/* ⭐️ UPDATED: Heart icon with wishlist functionality */}
                         <TouchableOpacity 
                             className="absolute right-0 top-0 p-1"
                             onPress={handleWishlistToggle}
@@ -245,14 +256,13 @@ const ProductDetailScreen = () => {
                 }}
             />
 
-            {/* ⭐️ CONFIRMATION TOAST ⭐️ */}
+            {/* ⭐️ TOASTS ⭐️ */}
             <ConfirmationToast
                 visible={showConfirmation}
                 message={`Item has been added to your shopping cart`}
                 productName={product.name}
             />
 
-            {/* ⭐️ NEW: Wishlist Toast ⭐️ */}
             <WishlistToast
                 visible={showWishlistToast}
                 message={`Item has been added to your wishlist`}
@@ -263,7 +273,7 @@ const ProductDetailScreen = () => {
             <RemovedWishlistToast
                 visible={showWishRemovedToast}
                 productName={product.name}
-                />
+            />
 
             {/* ===================== BUTTONS ===================== */}
             <View className="flex-row justify-between absolute bottom-[50px] left-4 right-4">
@@ -320,7 +330,7 @@ const ConfirmationToast: React.FC<ToastProps> = ({ visible, message }) => {
 };
 // --- END: Confirmation Toast Component ---
 
-// ⭐️ NEW: Wishlist Toast Component ⭐️
+// ⭐️ Wishlist Toast Component ⭐️
 const WishlistToast: React.FC<any> = ({ visible, message, productName, onViewWishlist }) => {
     const opacity = useRef(new Animated.Value(0)).current;
 
@@ -341,7 +351,6 @@ const WishlistToast: React.FC<any> = ({ visible, message, productName, onViewWis
             pointerEvents="box-none"
         >
             <View className="items-center justify-center bg-white rounded-lg p-5 shadow-2xl elevation-5 w-72">
-                {/* Red heart icon for wishlist */}
                 <View className="bg-red-500 rounded-full p-4 mb-2">
                     <Ionicons name="heart" size={30} color="white" />
                 </View>
@@ -350,7 +359,6 @@ const WishlistToast: React.FC<any> = ({ visible, message, productName, onViewWis
                     {message}
                 </Text>
                 
-                {/* View Wishlist Button */}
                 <TouchableOpacity 
                     onPress={onViewWishlist}
                     className="bg-red-500 px-6 py-2 rounded-full"
@@ -383,7 +391,6 @@ const RemovedWishlistToast: React.FC<any> = ({ visible, productName }) => {
             pointerEvents="none"
         >
             <View className="items-center justify-center bg-white rounded-lg p-5 shadow-2xl elevation-5 w-72">
-                {/* Gray heart icon for removal */}
                 <View className="bg-gray-400 rounded-full p-4 mb-2">
                     <Ionicons name="heart-dislike" size={30} color="white" />
                 </View>
@@ -440,9 +447,16 @@ const QuantityModal: React.FC<QuantityModalProps> = ({
                             <Text className="text-sm text-gray-600 mb-1" numberOfLines={1}>
                                 {product.name}
                             </Text>
-                            <Text className="text-xl font-bold text-red-600">
-                                ₱{product.displayPrice}
-                            </Text>
+                            <View className="flex-row items-center">
+                                <Text className="text-xl font-bold text-red-600 mr-2">
+                                    ₱{product.displayPrice}
+                                </Text>
+                                {product.discount > 0 && (
+                                    <Text className="text-xs text-gray-400 line-through">
+                                         ₱{product.originalPrice.toLocaleString()}
+                                    </Text>
+                                )}
+                            </View>
                         </View>
                         <TouchableOpacity onPress={onClose} className="p-1 absolute top-3 right-3">
                             <Ionicons name="close" size={24} color="#1a1a1a" />

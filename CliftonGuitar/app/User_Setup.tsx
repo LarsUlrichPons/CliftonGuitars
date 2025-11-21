@@ -425,7 +425,7 @@ const User_Setup = () => {
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <Text className="text-white text-lg font-bold">
-                    {isFirstTime ? 'Complete Setup & Get Started' : 'Save Changes'}
+                    {isFirstTime ? 'Complete Setup' : 'Save Changes'}
                 </Text>
               )}
             </TouchableOpacity>

@@ -1,9 +1,7 @@
-import BestSellerDropdown from "@/components/DropDown";
 import SearchBar from "@/components/searchbar";
-import { Ionicons } from "@expo/vector-icons";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React from "react";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
+import React, { useState, useRef, useCallback } from "react";
 import {
   Image,
   Platform,
@@ -12,159 +10,118 @@ import {
   Text,
   TouchableOpacity,
   View,
+  ActivityIndicator
 } from "react-native";
+import { supabase } from "../lib/supabase";
 
-// ==============================
-// MOCK DATA (for display)
-// ==============================
-const mockProducts = [
-  {
-    id: 1,
-    name: "Clifton Vintage Custom Telecaster Electric Guitar",
-    category: "Electric Guitar",
-    price: 6950,
-    image:
-      "https://placehold.co/300x300/1C1C1C/FFFFFF?text=Electric+Guitar",
-  },
-  {
-    id: 2,
-    name: "Roadhouse Bass Pro",
-    category: "Bass Guitar",
-    price: 7500,
-    image:
-      "https://placehold.co/300x300/3C3C3C/FFFFFF?text=Bass+Guitar",
-  },
-  {
-    id: 3,
-    name: "Clifton Acoustic Dreadnought",
-    category: "Acoustic Guitar",
-    price: 5200,
-    image:
-      "https://placehold.co/300x300/6D7260/FFFFFF?text=Acoustic+Guitar",
-  },
-];
-
+// UPDATED: Full Category List + "All"
 const CATEGORY_PILLS = [
-  "Bass Guitar",
-  "Electric Guitar",
-  "Acoustic Guitar",
-  "Basta",
-  "Drums",
-  "Keyboards",
-  "Violins",
-  "Amps",
+  "All",
+  "Acoustic Guitar", "Electric Guitar", "Bass Guitar", "Ukulele", 
+  "Drums", "Percussion", "Piano", "Keyboards", "Synthesizers", 
+  "Violin", "Cello", "Trumpet", "Saxophone", "Flute", 
+  "Amplifiers", "Microphones", "Studio Gear", "Accessories", "Other"
 ];
 
 export default function ProductsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  
+  // State
+  const [products, setProducts] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedCategory, setSelectedCategory] = useState((params.category as string) || "All");
+  const [searchText, setSearchText] = useState("");
+  
+  const pillsScrollRef = useRef<ScrollView>(null);
 
-  const initialCategory = (params.category as string) || "Bass Guitar";
-  const [selectedCategory, setSelectedCategory] = React.useState(initialCategory);
-  const [searchText, setSearchText] = React.useState("");
+  // Fetch Products from Supabase when Category Changes
+  useFocusEffect(
+    useCallback(() => {
+      fetchProducts();
+    }, [selectedCategory])
+  );
 
-  // Filtered products
-  const filteredProducts = mockProducts.filter((product) => {
-    const matchCategory = product.category === selectedCategory;
-    const matchSearch = product.name
-      .toLowerCase()
-      .includes(searchText.toLowerCase());
-    return matchCategory && matchSearch;
-  });
+  const fetchProducts = async () => {
+    setLoading(true);
+    try {
+      let query = supabase
+        .from('products')
+        .select('*')
+        .eq('is_active', true); // Only show active items
+
+      // FILTER LOGIC:
+      if (selectedCategory !== "All") {
+        // exact match usually better, but ilike covers case sensitivity
+        query = query.ilike('category', selectedCategory); 
+      }
+
+      const { data, error } = await query;
+      
+      if (error) throw error;
+      setProducts(data || []);
+    } catch (error) {
+      console.error("Error loading products:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Client-side Search Filtering
+  const filteredProducts = products.filter((product) => 
+    product.product_name.toLowerCase().includes(searchText.toLowerCase())
+  );
 
   const handleBack = () => router.back();
 
-  const pillsScrollRef = React.useRef<ScrollView>(null);
-
-React.useEffect(() => {
-  const index = CATEGORY_PILLS.findIndex(cat => cat === selectedCategory);
-  if (index >= 0 && pillsScrollRef.current) {
-    // Estimate scroll position based on index
-    const pillWidth = 100; // approximate width of each pill including margin
-    const scrollX = index * pillWidth - 50; // offset to center roughly
-    pillsScrollRef.current.scrollTo({ x: scrollX, animated: true });
-  }
-}, [selectedCategory]);
-
+  // Auto-scroll pills to selected category
+  React.useEffect(() => {
+    const index = CATEGORY_PILLS.findIndex(cat => cat === selectedCategory);
+    if (index >= 0 && pillsScrollRef.current) {
+      const pillWidth = 100; 
+      const scrollX = index * pillWidth - 150; // -150 centers it better
+      pillsScrollRef.current.scrollTo({ x: Math.max(0, scrollX), animated: true });
+    }
+  }, [selectedCategory]);
 
   return (
     <View className="flex-1 bg-[#F5F5F5]">
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
 
-      {/* ================= HEADER ================= */}
-      <View
-        className="bg-white w-full border-b border-gray-200"
-        style={{
-          paddingTop:
-            Platform.OS === "android"
-              ? (StatusBar.currentHeight || 50) + 10
-              : 60,
-          paddingBottom: 10,
-        }}
-      >
-        {/* Back Button */}
-        <TouchableOpacity
-          onPress={handleBack}
-          className="absolute left-4 z-10"
-          style={{
-            top:
-              Platform.OS === "android"
-                ? (StatusBar.currentHeight || 40) + 10
-                : 64,
-          }}
-        >
+      {/* HEADER */}
+      <View className="bg-white w-full border-b border-gray-200 pt-[50px] pb-2">
+        <TouchableOpacity onPress={handleBack} className="absolute left-4 top-[55px] z-10">
           <MaterialCommunityIcons name="chevron-left" size={30} color="#1a1a1a" />
         </TouchableOpacity>
 
-        {/* Center Title */}
-        <Text className="text-2xl font-extrabold text-[#2E2F2A] text-center">
-          CATEGORIES
-        </Text>
+        <Text className="text-xl font-extrabold text-[#2E2F2A] text-center">SHOP</Text>
 
-        {/* Search Bar */}
         <View className="mt-4 px-4">
-          <SearchBar />
+          <SearchBar value={searchText} onChangeText={setSearchText} />
         </View>
 
-        {/* Category Pills - FIXED SCROLLING */}
+        {/* SCROLLABLE CATEGORY LIST */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           className="mt-4"
           ref={pillsScrollRef}
-          contentContainerStyle={{ 
-            paddingHorizontal: 16,
-            gap: 12,
-            paddingBottom: 8,
-          }}
+          contentContainerStyle={{ paddingHorizontal: 16, gap: 8, paddingBottom: 12 }}
         >
           {CATEGORY_PILLS.map((category) => (
             <TouchableOpacity
               key={category}
               onPress={() => setSelectedCategory(category)}
-              className={`py-2 px-4 rounded-full border ${
-                selectedCategory === category
-                  ? "border-[#FF9500] bg-[#FFF4E5]"
+              className={`py-2 px-5 rounded-full border ${
+                selectedCategory === category 
+                  ? "border-[#FF9500] bg-[#FFF4E5]" 
                   : "border-gray-300 bg-white"
               }`}
-              style={{
-                shadowColor: selectedCategory === category ? "#FF9500" : "#000",
-                shadowOffset: {
-                  width: 0,
-                  height: 1,
-                },
-                shadowOpacity: selectedCategory === category ? 0.2 : 0.1,
-                shadowRadius: 3,
-                elevation: selectedCategory === category ? 3 : 1,
-              }}
             >
-              <Text
+              <Text 
                 className={`text-sm font-semibold ${
-                  selectedCategory === category
-                    ? "text-[#FF9500]"
-                    : "text-gray-700"
+                  selectedCategory === category ? "text-[#FF9500]" : "text-gray-700"
                 }`}
-                numberOfLines={1}
               >
                 {category}
               </Text>
@@ -173,70 +130,77 @@ React.useEffect(() => {
         </ScrollView>
       </View>
 
-      {/* ================= PRODUCT LIST ================= */}
+      {/* PRODUCT LIST */}
       <ScrollView className="flex-1">
-        {/* Section Title */}
-        <View className="px-4 mb-5">
-            <BestSellerDropdown />
-          </View>
-
-        {/* Product Grid */}
-        <View className="flex-row flex-wrap justify-start px-4">
-          {filteredProducts.length > 0 ? (
+        <View className="flex-row flex-wrap justify-between px-4 mt-4">
+          {loading ? (
+            <ActivityIndicator size="large" color="#FF9500" className="w-full mt-20" />
+          ) : filteredProducts.length > 0 ? (
             filteredProducts.map((product) => (
               <TouchableOpacity
-                key={product.id}
-                className="w-[48%] mb-6 bg-white rounded-xl overflow-hidden shadow"
-                onPress={() =>
-                    router.push({
-                      pathname: "/products_detail",
-                      params: {
-                        id: product.id.toString(),
-                        name: product.name,
-                        price: product.price.toString(),
-                        imageUrl: product.image,
-                        category: product.category,
-                      },
-                    })
-                  }
-                                >
-                {/* Product Image */}
-                <View className="h-40 w-full items-center justify-center bg-white relative">
+                key={product.product_id}
+                className="w-[48%] mb-6 bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100"
+                onPress={() => router.push({
+                    pathname: "/products_detail",
+                    params: { 
+                        id: product.product_id,
+                        name: product.product_name,
+                        price: product.price,
+                        imageUrl: product.image_url,
+                        description: product.description,
+                        discount: product.discount_percent
+                    }
+                })}
+              >
+                {/* Image */}
+                <View className="h-40 w-full bg-white justify-center items-center relative">
                   <Image
-                    source={{ uri: product.image }}
+                    source={{ uri: product.image_url || 'https://via.placeholder.com/150' }}
                     className="w-full h-full"
-                    resizeMode="contain"
+                    resizeMode="cover"
                   />
-                 
+                  {/* Discount Badge */}
+                  {product.discount_percent > 0 && (
+                     <View className="absolute top-2 right-2 bg-red-500 px-2 py-1 rounded-md">
+                        <Text className="text-white text-xs font-bold">-{product.discount_percent}%</Text>
+                     </View>
+                  )}
                 </View>
 
-                {/* Product Info */}
+                {/* Info */}
                 <View className="p-3">
-                  <Text
-                    className="text-xs text-gray-800 mb-1 leading-4"
-                    numberOfLines={2}
-                  >
-                    {product.name}
+                  <Text className="text-xs text-gray-400 mb-1 uppercase font-bold tracking-tighter">
+                      {product.category || 'Music'}
                   </Text>
-                  <Text className="text-base font-extrabold text-[#FF9500]">
-                    ₱{product.price.toLocaleString("en-US")}
+                  <Text className="text-sm text-gray-900 font-medium mb-2 leading-4 h-10" numberOfLines={2}>
+                    {product.product_name}
                   </Text>
+                  
+                  <View className="flex-row items-center flex-wrap">
+                      {product.discount_percent > 0 ? (
+                          <>
+                             <Text className="text-xs text-gray-400 line-through mr-2">₱{product.price.toLocaleString()}</Text>
+                             <Text className="text-base font-extrabold text-red-600">
+                                ₱{(product.price * (1 - product.discount_percent / 100)).toLocaleString(undefined, {maximumFractionDigits: 0})}
+                             </Text>
+                          </>
+                      ) : (
+                          <Text className="text-base font-extrabold text-[#FF9500]">
+                            ₱{product.price.toLocaleString()}
+                          </Text>
+                      )}
+                  </View>
                 </View>
               </TouchableOpacity>
             ))
           ) : (
-            <View className="w-full items-center justify-center py-16">
-              <Text className="text-lg font-medium text-gray-500">
-                No products found.
-              </Text>
-              <Text className="text-sm text-gray-400 mt-2">
-                Try searching or switching categories.
-              </Text>
+            <View className="w-full items-center justify-center py-20">
+              <MaterialCommunityIcons name="guitar-pick" size={64} color="#ccc" />
+              <Text className="text-lg font-bold text-gray-400 mt-4">No products found</Text>
+              <Text className="text-sm text-gray-400">Try selecting a different category.</Text>
             </View>
           )}
         </View>
-
-        {/* Bottom Padding */}
         <View className="h-10" />
       </ScrollView>
     </View>
