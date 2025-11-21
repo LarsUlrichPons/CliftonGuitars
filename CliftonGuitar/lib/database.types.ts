@@ -80,6 +80,71 @@ export type Database = {
         }
         Relationships: []
       }
+      inventory: {
+        Row: {
+          inventory_id: number
+          last_update: string | null
+          product_id: number
+          stock_quantity: number | null
+        }
+        Insert: {
+          inventory_id?: number
+          last_update?: string | null
+          product_id: number
+          stock_quantity?: number | null
+        }
+        Update: {
+          inventory_id?: number
+          last_update?: string | null
+          product_id?: number
+          stock_quantity?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["product_id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          category: string | null
+          date_added: string | null
+          description: string | null
+          discount_percent: number | null
+          image_url: string | null
+          is_active: boolean | null
+          price: number
+          product_id: number
+          product_name: string
+        }
+        Insert: {
+          category?: string | null
+          date_added?: string | null
+          description?: string | null
+          discount_percent?: number | null
+          image_url?: string | null
+          is_active?: boolean | null
+          price: number
+          product_id?: number
+          product_name: string
+        }
+        Update: {
+          category?: string | null
+          date_added?: string | null
+          description?: string | null
+          discount_percent?: number | null
+          image_url?: string | null
+          is_active?: boolean | null
+          price?: number
+          product_id?: number
+          product_name?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

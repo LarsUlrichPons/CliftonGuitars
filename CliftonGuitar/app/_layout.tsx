@@ -138,7 +138,6 @@ function AnimatedStack() {
           }}
         />
 
-        
       <Stack.Screen 
           name="User_Setup"
           options={{
@@ -148,10 +147,6 @@ function AnimatedStack() {
            
           }}
         />
-
-
-       
-
 
          <Stack.Screen
           name="signup"
@@ -173,6 +168,16 @@ function AnimatedStack() {
 
         <Stack.Screen
           name="Admin_DashBoard"
+          options={{
+            headerShown: false,
+            animation: 'fade',  
+            animationDuration: 5000
+          
+          }}
+        />
+
+        <Stack.Screen
+          name="Admin_Products"
           options={{
             headerShown: false,
             animation: 'fade',  
