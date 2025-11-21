@@ -1,22 +1,23 @@
-import { 
-  View, 
-  Text, 
-  TextInput, 
-  TouchableOpacity, 
-  ScrollView, 
-  Alert,
+import { Feather } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import {
   ActivityIndicator,
+  Alert,
   Animated,
   Image,
-  Platform
+  Keyboard,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
-import React, { useState, useEffect, useRef } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
-import { supabase } from '../lib/supabase';
 import { decode } from 'base64-arraybuffer';
+import { supabase } from '../lib/supabase';
 
 interface ProfileFormData {
   firstName: string;
@@ -34,13 +35,14 @@ interface FormErrors {
   address?: string;
   city?: string;
   zipCode?: string;
+  profilePicture?: string;
 }
 
 const User_Setup = () => {
   const router = useRouter();
   
   const [showSplash, setShowSplash] = useState(true);
-  const [loadingData, setLoadingData] = useState(true); // New loading state for fetching
+  const [loadingData, setLoadingData] = useState(true);
   const [formData, setFormData] = useState<ProfileFormData>({
     firstName: '',
     lastName: '',
@@ -54,6 +56,7 @@ const User_Setup = () => {
   const [profilePicture, setProfilePicture] = useState<string | null>(null);
   const [base64Image, setBase64Image] = useState<string | null>(null); 
   const [uploading, setUploading] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Animation values
@@ -69,13 +72,10 @@ const User_Setup = () => {
         Animated.timing(scaleAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
         Animated.timing(slideAnim, { toValue: 0, duration: 800, useNativeDriver: true })
       ]).start();
-
-      // Only auto-hide splash if we are NOT loading data
-      // We will hide it manually after data fetch
     }
   }, [showSplash]);
 
-  // 2. FETCH EXISTING DATA EFFECT (The new part)
+  // 2. FETCH EXISTING DATA EFFECT
   useEffect(() => {
     const fetchProfile = async () => {
       try {
@@ -89,10 +89,8 @@ const User_Setup = () => {
           .single();
 
         if (data) {
-          // Parse Address: "123 Main St, Manila, 1000" -> ["123 Main St", "Manila", "1000"]
-          // This assumes your format is consistent. If not, simple logic handles defaults.
+          // Parse Address
           let addrParts = data.address ? data.address.split(', ') : ['', '', ''];
-          // Handle edge case if address wasn't split correctly
           if (addrParts.length < 3) addrParts = [data.address || '', '', ''];
 
           setFormData({
@@ -108,17 +106,21 @@ const User_Setup = () => {
             setProfilePicture(data.avatar_url);
           }
           
-          // If they have a name, they've likely seen the splash before, so skip it faster
+          // Skip splash if they already have a name set up
           if (data.first_name) {
              setShowSplash(false); 
+          } else {
+             // Hide splash after 3 seconds if it's a new user
+             setTimeout(() => setShowSplash(false), 3000);
           }
+        } else {
+             setTimeout(() => setShowSplash(false), 3000);
         }
       } catch (err) {
         console.log("Error fetching profile", err);
+        setTimeout(() => setShowSplash(false), 1000);
       } finally {
         setLoadingData(false);
-        // Ensure splash hides eventually even if error
-        setTimeout(() => setShowSplash(false), 1000); 
       }
     };
 
@@ -172,7 +174,7 @@ const User_Setup = () => {
   };
 
   const uploadImage = async (userId: string) => {
-    if (!base64Image) return profilePicture; // Return existing URL if no new upload
+    if (!base64Image) return profilePicture; 
 
     try {
       const filePath = `${userId}/${Date.now()}.jpg`;
@@ -193,6 +195,8 @@ const User_Setup = () => {
   };
 
   const handleSubmit = async () => {
+    Keyboard.dismiss();
+    
     if (!validateForm()) {
       Alert.alert('Missing Information', 'Please fill in all required fields.');
       return;
@@ -204,7 +208,7 @@ const User_Setup = () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('No user found');
 
-      let avatarUrl = profilePicture; // Default to current
+      let avatarUrl = profilePicture; 
 
       if (base64Image) {
         setUploading(true);
@@ -218,7 +222,6 @@ const User_Setup = () => {
           first_name: formData.firstName,
           last_name: formData.lastName,
           contact_num: formData.phoneNumber,
-          // Combining address back into one string
           address: `${formData.address}, ${formData.city}, ${formData.zipCode}`, 
           avatar_url: avatarUrl 
         })
@@ -228,7 +231,7 @@ const User_Setup = () => {
       
       if (Platform.OS === 'web') {
         window.alert('Profile Updated Successfully');
-        router.replace('/(tabs)/profile'); // Go back to profile if editing
+        router.replace('/(tabs)/profile'); 
       } else {
         Alert.alert(
           'Success!',
@@ -261,7 +264,7 @@ const User_Setup = () => {
 
   if (showSplash) {
     return (
-      <SafeAreaView className="flex-1 bg-gradient-to-b from-blue-600 to-blue-700">
+      <SafeAreaView className="flex-1 bg-blue-600">
         <View className="flex-1 items-center justify-center px-8">
           <Animated.View 
             style={{ opacity: fadeAnim, transform: [{ scale: scaleAnim }, { translateY: slideAnim }] }}
@@ -294,7 +297,9 @@ const User_Setup = () => {
           <Text className="text-3xl font-bold text-gray-900 text-center mb-3">
              {formData.firstName ? 'Edit Profile' : 'Complete Your Profile'}
           </Text>
-          <Text className="text-gray-600 text-center text-base">Update your personal details</Text>
+          <Text className="text-gray-600 text-center text-base">
+             {formData.firstName ? 'Update your personal details' : 'All fields are required (except photo)'}
+          </Text>
         </View>
 
         <View className="p-6 space-y-10">
@@ -310,6 +315,11 @@ const User_Setup = () => {
                 <View className={`w-32 h-32 rounded-full border-4 border-dashed items-center justify-center border-gray-300 bg-gray-50`}>
                   <Feather name="user" size={48} color={'#9CA3AF'} />
                 </View>
+              )}
+              {uploading && (
+                 <View className="absolute inset-0 bg-black/40 rounded-full items-center justify-center">
+                    <ActivityIndicator color="#fff" />
+                 </View>
               )}
             </View>
 

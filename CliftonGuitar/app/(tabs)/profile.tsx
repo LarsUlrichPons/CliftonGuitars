@@ -1,17 +1,17 @@
 import { Feather, FontAwesome, FontAwesome5, Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { useRouter, useFocusEffect } from 'expo-router'; 
 import React, { useState, useCallback } from "react";
 import {
+    ActivityIndicator,
+    Alert,
     Image,
     Platform,
     ScrollView,
     StatusBar,
     Text,
     TouchableOpacity,
-    View,
-    Alert,
-    ActivityIndicator
+    View
 } from "react-native";
-import { useRouter, useFocusEffect } from 'expo-router'; // Added useFocusEffect
 import { supabase } from '../../lib/supabase';
 
 // ==============================
@@ -30,7 +30,7 @@ const ORDER_STATUS_GRID = [
 ];
 
 const MENU_LINKS = [
-    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "User_Setup" }, // Points to setup for editing
+    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "User_Setup" }, 
     { label: "Edit Shipping Address", icon: "location-outline", library: "Ionicons", route: "Address" }, 
     { label: "Contact Us", icon: "mail-outline", library: "Ionicons", route: "contactus" },
 ];
@@ -153,11 +153,22 @@ export default function Profile() {
     const handleLogout = async () => {
         try {
             const { error } = await supabase.auth.signOut();
+            
+            if (Platform.OS === 'web') {
+                window.alert("Logging out user");
+            } else {
+                Alert.alert("Logging out user");
+            }
+
             if (error) throw error;
             router.replace("/login"); 
         } 
         catch (error: any) {
-            Alert.alert("Error logging out", error.message);
+            if (Platform.OS === 'web') {
+                window.alert(`Error logging out: ${error.message}`);
+            } else {
+                Alert.alert("Error logging out", error.message);
+            }
         }
     };
 
@@ -190,7 +201,6 @@ export default function Profile() {
                                     className="w-20 h-20 rounded-full bg-gray-200"
                                 />
                             ) : (
-                                // Default Placeholder if no image
                                 <View className="w-20 h-20 rounded-full bg-gray-300 items-center justify-center">
                                     <Feather name="user" size={40} color="#666" />
                                 </View>
