@@ -1,10 +1,11 @@
 import { Feather, FontAwesome, FontAwesome5, Ionicons, MaterialIcons } from "@expo/vector-icons";
-import { useRouter, useFocusEffect } from 'expo-router'; 
-import React, { useState, useCallback } from "react";
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
+    Animated,
     Image,
+    Modal,
     Platform,
     ScrollView,
     StatusBar,
@@ -112,6 +113,10 @@ export default function Profile() {
     const [fullName, setFullName] = useState("Loading...");
     const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
+    // Logout Modal State
+    const [showLogoutModal, setShowLogoutModal] = useState(false);
+    const [fadeAnim] = useState(new Animated.Value(0));
+
     // FETCH DATA (Runs every time screen is focused)
     useFocusEffect(
         useCallback(() => {
@@ -150,31 +155,106 @@ export default function Profile() {
         }
     };
 
+    const showLogoutConfirmation = () => {
+        setShowLogoutModal(true);
+        Animated.timing(fadeAnim, {
+            toValue: 1,
+            duration: 300,
+            useNativeDriver: true,
+        }).start();
+    };
+
+    const hideLogoutModal = () => {
+        Animated.timing(fadeAnim, {
+            toValue: 0,
+            duration: 200,
+            useNativeDriver: true,
+        }).start(() => {
+            setShowLogoutModal(false);
+        });
+    };
+
     const handleLogout = async () => {
         try {
             const { error } = await supabase.auth.signOut();
             
-            if (Platform.OS === 'web') {
-                window.alert("Logging out user");
-            } else {
-                Alert.alert("Logging out user");
-            }
-
+           
             if (error) throw error;
             router.replace("/login"); 
         } 
         catch (error: any) {
-            if (Platform.OS === 'web') {
-                window.alert(`Error logging out: ${error.message}`);
-            } else {
-                Alert.alert("Error logging out", error.message);
-            }
+           console.error("Logout error",error)
         }
+    };
+
+    const confirmLogout = () => {
+        hideLogoutModal();
+        handleLogout();
     };
 
     const androidPaddingTop = (StatusBar.currentHeight || 20) + 10;
     const iosPaddingTop = 44 + 10;
     const HEADER_PADDING_TOP = Platform.OS === "android" ? androidPaddingTop : iosPaddingTop;
+
+    // Logout Modal Component
+    const LogoutModal = () => (
+        <Modal
+            visible={showLogoutModal}
+            transparent
+            animationType="none"
+            onRequestClose={hideLogoutModal}
+        >
+            <View className="flex-1 justify-center items-center bg-black/50">
+                <Animated.View 
+                    style={{ 
+                        opacity: fadeAnim,
+                        transform: [{
+                            scale: fadeAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [0.8, 1],
+                            })
+                        }]
+                    }}
+                    className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+                >
+                    <View className="items-center mb-4">
+                        <View className="w-12 h-12 bg-red-100 rounded-full items-center justify-center mb-3">
+                            <Feather name="log-out" size={24} color="#EF4444" />
+                        </View>
+                        <Text className="text-xl font-bold text-gray-800 text-center">
+                            Logout?
+                        </Text>
+                    </View>
+
+                    <View className="items-center mb-6">
+                        <Text className="text-base text-gray-600 text-center leading-6">
+                            Are you sure you want to logout from your account?
+                        </Text>
+                    </View>
+
+                    <View className="flex-row space-x-3 gap-4">
+                        <TouchableOpacity
+                            onPress={hideLogoutModal}
+                            className="flex-1 bg-gray-300 py-3 rounded-xl"
+                        >
+                            <Text className="text-gray-800 text-center font-bold text-base">
+                                Cancel
+                            </Text>
+                        </TouchableOpacity>
+                        
+                        <TouchableOpacity
+                            onPress={confirmLogout}
+                            className="flex-1 bg-red-600 py-3 rounded-xl"
+                        >
+                            <Text className="text-white text-center font-bold text-base">
+                                Logout
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </Animated.View>
+            </View>
+        </Modal>
+    );
 
     return (
         <View className="flex-1 bg-gray-200">
@@ -214,7 +294,6 @@ export default function Profile() {
                             ) : (
                                 <Text className="text-xl font-bold text-black">{fullName}</Text>
                             )}
-                            <Text className="text-gray-500 text-xs mt-1">Customer</Text>
                         </View>
                     </View>
                 </View>
@@ -253,7 +332,10 @@ export default function Profile() {
 
             {/* ============================== LOGOUT ============================== */}
             <View className="absolute bottom-5 left-5 right-5">
-                <TouchableOpacity onPress={handleLogout} className="bg-red-600 p-3 rounded-xl flex-row justify-center items-center shadow-lg">
+                <TouchableOpacity 
+                    onPress={showLogoutConfirmation} 
+                    className="bg-red-600 p-3 rounded-xl flex-row justify-center items-center shadow-lg"
+                >
                     <Feather
                         name="log-out"
                         size={20}
@@ -263,6 +345,9 @@ export default function Profile() {
                     <Text className="text-white text-base font-bold">Logout</Text>
                 </TouchableOpacity>
             </View>
+
+            {/* Logout Modal */}
+            <LogoutModal />
         </View>
     );
 }

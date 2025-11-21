@@ -1,13 +1,15 @@
 import { Feather } from '@expo/vector-icons';
+import { decode } from 'base64-arraybuffer';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
+  BackHandler,
   Image,
   Keyboard,
+  Modal,
   Platform,
   ScrollView,
   Text,
@@ -16,7 +18,6 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { decode } from 'base64-arraybuffer';
 import { supabase } from '../lib/supabase';
 
 interface ProfileFormData {
@@ -42,9 +43,7 @@ const User_Setup = () => {
   const router = useRouter();
   
   const [showSplash, setShowSplash] = useState(true);
-  // New State to track if this is their first time
   const [isFirstTime, setIsFirstTime] = useState(true); 
-  
   const [formData, setFormData] = useState<ProfileFormData>({
     firstName: '',
     lastName: '',
@@ -60,21 +59,36 @@ const User_Setup = () => {
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Animation values
-  const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.8)).current;
-  const slideAnim = useRef(new Animated.Value(50)).current;
+  // Custom Modal States
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: '',
+    message: '',
+    type: 'success' as 'success' | 'error' | 'info'
+  });
+  const [fadeAnim] = useState(new Animated.Value(0));
 
+  // Cancel Setup Modal State
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelFadeAnim] = useState(new Animated.Value(0));
+
+  // Animation values
+  const splashFadeAnim = useRef(new Animated.Value(0)).current;
+  const splashScaleAnim = useRef(new Animated.Value(0.8)).current;
+  const splashSlideAnim = useRef(new Animated.Value(50)).current;
+
+  // 1. SPLASH ANIMATION EFFECT
   useEffect(() => {
     if (showSplash) {
       Animated.parallel([
-        Animated.timing(fadeAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
-        Animated.timing(scaleAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
-        Animated.timing(slideAnim, { toValue: 0, duration: 800, useNativeDriver: true })
+        Animated.timing(splashFadeAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        Animated.timing(splashScaleAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        Animated.timing(splashSlideAnim, { toValue: 0, duration: 800, useNativeDriver: true })
       ]).start();
     }
   }, [showSplash]);
 
+  // 2. FETCH EXISTING DATA EFFECT
   useEffect(() => {
     const fetchProfile = async () => {
       try {
@@ -129,6 +143,24 @@ const User_Setup = () => {
     fetchProfile();
   }, []);
 
+  // 3. BACK BUTTON HANDLER EFFECT
+  useEffect(() => {
+    const onBackPress = () => {
+      if (isFirstTime) {
+        showCancelConfirmation();
+        return true; // Prevent default behavior
+      }
+      return false; // Allow default behavior (go back)
+    };
+
+    const backHandler = BackHandler.addEventListener(
+      'hardwareBackPress',
+      onBackPress
+    );
+
+    return () => backHandler.remove(); // Cleanup on unmount
+  }, [isFirstTime]);
+
   const handleInputChange = (field: keyof ProfileFormData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
     if (errors[field]) {
@@ -153,7 +185,11 @@ const User_Setup = () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission required', 'We need permission to access your photos.');
+        showCustomAlert(
+          'Permission Required',
+          'We need permission to access your photos to upload profile pictures.',
+          'info'
+        );
         return;
       }
 
@@ -170,7 +206,11 @@ const User_Setup = () => {
         setBase64Image(result.assets[0].base64 || null);
       }
     } catch (error) {
-      Alert.alert('Error', 'Failed to pick image.');
+      showCustomAlert(
+        'Error',
+        'Failed to pick image. Please try again.',
+        'error'
+      );
     }
   };
 
@@ -195,11 +235,77 @@ const User_Setup = () => {
     }
   };
 
+  // Custom Modal Functions
+  const showCustomAlert = (title: string, message: string, type: 'success' | 'error' | 'info' = 'info') => {
+    if (Platform.OS === 'web') {
+      // Fallback to browser alert for web
+      window.alert(`${title}\n\n${message}`);
+      return;
+    }
+
+    setModalConfig({ title, message, type });
+    setShowSuccessModal(true);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const hideCustomAlert = useCallback(() => {
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setShowSuccessModal(false);
+    });
+  }, [fadeAnim]);
+
+  // Cancel Setup Modal Functions with useCallback
+  const showCancelConfirmation = useCallback(() => {
+    setShowCancelModal(true);
+    Animated.timing(cancelFadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  }, [cancelFadeAnim]);
+
+  const hideCancelConfirmation = useCallback(() => {
+    Animated.timing(cancelFadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setShowCancelModal(false);
+    });
+  }, [cancelFadeAnim]);
+
+  const handleCancelSetup = async () => {
+    try {
+      // Sign out the user
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      
+      // Navigate to login screen
+      router.replace('/login');
+    } catch (error) {
+      console.error('Error during cancel setup:', error);
+      // Even if sign out fails, still navigate to login
+      router.replace('/login');
+    }
+  };
+
   const handleSubmit = async () => {
     Keyboard.dismiss();
     
     if (!validateForm()) {
-      Alert.alert('Missing Information', 'Please fill in all required fields.');
+      showCustomAlert(
+        'Missing Information', 
+        'Please fill in all required fields correctly.',
+        'error'
+      );
       return;
     }
 
@@ -230,29 +336,164 @@ const User_Setup = () => {
 
       if (error) throw error;
       
-      // ROUTING LOGIC
-      const targetRoute = isFirstTime ? '/(tabs)/home' : '/(tabs)/profile';
-      const successMessage = isFirstTime ? 'Profile Created, Welcome to Cliftunes' : 'Profile Updated Successfully';
-
-      if (Platform.OS === 'web') {
-        window.alert(successMessage);
-        router.replace(targetRoute); 
-      } else {
-        Alert.alert(
-          'Success!',
-          isFirstTime ? 'Your account is ready.' : 'Your changes have been saved.',
-          [{ text: "OK", onPress: () => router.replace(targetRoute) }]
-        );
-      }
+      // Show success modal instead of native alert
+      showCustomAlert(
+        'Success!',
+        isFirstTime 
+          ? 'Your profile setup is complete! Welcome to Cliftunes.'
+          : 'Your profile has been updated successfully.',
+        'success'
+      );
 
     } catch (error: any) {
       console.error(error);
-      Alert.alert('Error', error.message || 'Failed to update profile.');
+      showCustomAlert(
+        'Error',
+        error.message || 'Failed to update profile. Please try again.',
+        'error'
+      );
     } finally {
       setSaving(false);
       setUploading(false);
     }
   };
+
+  // Custom Modal Component
+  const CustomModal = () => (
+    <Modal
+      visible={showSuccessModal}
+      transparent
+      animationType="none"
+      onRequestClose={hideCustomAlert}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: fadeAnim,
+            transform: [{
+              scale: fadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className={`w-12 h-12 rounded-full items-center justify-center mb-3 ${
+              modalConfig.type === 'success' ? 'bg-green-100' :
+              modalConfig.type === 'error' ? 'bg-red-100' :
+              'bg-blue-100'
+            }`}>
+              <Feather 
+                name={
+                  modalConfig.type === 'success' ? 'check-circle' :
+                  modalConfig.type === 'error' ? 'x-circle' :
+                  'info'
+                } 
+                size={24} 
+                color={
+                  modalConfig.type === 'success' ? '#10B981' :
+                  modalConfig.type === 'error' ? '#EF4444' :
+                  '#3B82F6'
+                } 
+              />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              {modalConfig.title}
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              {modalConfig.message}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={() => {
+              if (modalConfig.type === 'success') {
+                // Navigate based on first time setup
+                const targetRoute = isFirstTime ? '/(tabs)/home' : '/(tabs)/profile';
+                router.replace(targetRoute);
+              }
+              hideCustomAlert();
+            }}
+            className={`py-3 rounded-xl ${
+              modalConfig.type === 'success' ? 'bg-green-500' :
+              modalConfig.type === 'error' ? 'bg-red-500' :
+              'bg-blue-500'
+            }`}
+          >
+            <Text className="text-white text-center font-bold text-base">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+
+  // Cancel Setup Modal Component
+  const CancelSetupModal = () => (
+    <Modal
+      visible={showCancelModal}
+      transparent
+      animationType="none"
+      onRequestClose={hideCancelConfirmation}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: cancelFadeAnim,
+            transform: [{
+              scale: cancelFadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center mb-3">
+              <Feather name="alert-triangle" size={24} color="#F59E0B" />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              Cancel Setup?
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              Are you sure you want to cancel your account setup?{'\n\n'}
+              You will be logged out and any progress will be lost.
+            </Text>
+          </View>
+
+          <View className="flex-row space-x-3 gap-3">
+            <TouchableOpacity
+              onPress={hideCancelConfirmation}
+              className="flex-1 bg-gray-300 py-3 rounded-xl"
+            >
+              <Text className="text-gray-800 text-center font-bold text-base">
+                Continue Setup
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              onPress={handleCancelSetup}
+              className="flex-1 bg-red-500 py-3 rounded-xl"
+            >
+              <Text className="text-white text-center font-bold text-base">
+                Cancel Setup
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
 
   const getInputStyle = (field: keyof ProfileFormData, hasValue: boolean) => {
     if (errors[field]) return 'border-red-500 bg-red-50';
@@ -272,7 +513,13 @@ const User_Setup = () => {
       <SafeAreaView className="flex-1 bg-blue-600">
         <View className="flex-1 items-center justify-center px-8">
           <Animated.View 
-            style={{ opacity: fadeAnim, transform: [{ scale: scaleAnim }, { translateY: slideAnim }] }}
+            style={{ 
+              opacity: splashFadeAnim, 
+              transform: [
+                { scale: splashScaleAnim }, 
+                { translateY: splashSlideAnim }
+              ] 
+            }}
             className="items-center w-full"
           >
             <View className="w-40 h-40 bg-white/10 rounded-full items-center justify-center mb-8 border-4 border-white/20">
@@ -340,16 +587,16 @@ const User_Setup = () => {
           </View>
 
           <View>
-            <Text className="text-xl font-semibold text-gray-900 mb-6">Personal Information</Text>
+            <Text className="text-xl font-semibold text-gray-900 my-4">Personal Information</Text>
             <View className="space-y-8">
-              <View className="flex-row space-x-5">
+              <View className="flex-row space-x-5 gap-5">
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">First Name *</Text>
                   <TextInput
                     value={formData.firstName}
                     onChangeText={(text) => handleInputChange('firstName', text)}
                     placeholder="Mang"
-                    className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('firstName', !!formData.firstName)}`}
+                    className={` capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('firstName', !!formData.firstName)}`}
                   />
                 </View>
                 <View className="flex-1">
@@ -358,13 +605,13 @@ const User_Setup = () => {
                     value={formData.lastName}
                     onChangeText={(text) => handleInputChange('lastName', text)}
                     placeholder="Juan"
-                    className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('lastName', !!formData.lastName)}`}
+                    className={`capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('lastName', !!formData.lastName)}`}
                   />
                 </View>
               </View>
 
               <View>
-                <Text className="text-gray-700 font-medium mb-4">Phone Number *</Text>
+                <Text className="text-gray-700 font-medium my-4">Phone Number *</Text>
                 <TextInput
                   value={formData.phoneNumber}
                   onChangeText={(text) => handleInputChange('phoneNumber', text)}
@@ -377,7 +624,7 @@ const User_Setup = () => {
           </View>
 
           <View>
-            <Text className="text-xl font-semibold text-gray-900 mb-6">Address Information</Text>
+            <Text className="text-xl font-semibold text-gray-900 my-4">Address Information</Text>
             <View className="space-y-8">
               <View>
                 <Text className="text-gray-700 font-medium mb-4">Street Address *</Text>
@@ -389,14 +636,14 @@ const User_Setup = () => {
                 />
               </View>
 
-              <View className="flex-row space-x-5">
+              <View className="flex-row space-x-5 gap-3 my-3">
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">City *</Text>
                   <TextInput
                     value={formData.city}
                     onChangeText={(text) => handleInputChange('city', text)}
                     placeholder="Manila"
-                    className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city', !!formData.city)}`}
+                    className={`capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city', !!formData.city)}`}
                   />
                 </View>
                 <View className="flex-1">
@@ -432,6 +679,12 @@ const User_Setup = () => {
           </View>
         </View>
       </ScrollView>
+
+      {/* Custom Modal */}
+      <CustomModal />
+      
+      {/* Cancel Setup Modal */}
+      <CancelSetupModal />
     </SafeAreaView>
   );
 };

@@ -1,27 +1,25 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
-import { supabase } from '../lib/supabase';
+import { useState } from "react";
 import {
-  View,
+  Animated,
+  ImageBackground,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  ImageBackground,
-  Linking,
-  Alert,
-  Animated,
   useWindowDimensions,
+  View
 } from "react-native";
+import { supabase } from '../lib/supabase';
 
 const MOCK_ACCOUNT = {
   username: "kimchaewon",
   password: "@Chaechae123",
 };
-
 
 const shakeAnimation = new Animated.Value(0);
 
@@ -44,7 +42,6 @@ const shake = {
     },
   ],
 };
-// ⭐️ END: Animation Logic
 
 const Login = () => {
   const [username, setUsername] = useState<string>("");
@@ -53,11 +50,115 @@ const Login = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
+  // NEW: Custom Modal States
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: '',
+    message: '',
+    type: 'info' as 'info' | 'success' | 'error'
+  });
+  const [fadeAnim] = useState(new Animated.Value(0));
   
   const { width, height } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isLargeScreen = width >= 768;
   const isExtraLargeScreen = width >= 1024;
+
+  // NEW: Custom Modal Functions
+  const showCustomAlert = (title: string, message: string, type: 'info' | 'success' | 'error' = 'info') => {
+    if (Platform.OS === 'web') {
+      // Fallback to browser alert for web
+      window.alert(`${title}\n\n${message}`);
+      return;
+    }
+
+    setModalConfig({ title, message, type });
+    setShowCustomModal(true);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const hideCustomAlert = () => {
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setShowCustomModal(false);
+    });
+  };
+
+  // NEW: CustomModal Component
+  const CustomModal = () => (
+    <Modal
+      visible={showCustomModal}
+      transparent
+      animationType="none"
+      onRequestClose={hideCustomAlert}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: fadeAnim,
+            transform: [{
+              scale: fadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className={`w-12 h-12 rounded-full items-center justify-center mb-3 ${
+              modalConfig.type === 'success' ? 'bg-green-100' :
+              modalConfig.type === 'error' ? 'bg-red-100' :
+              'bg-blue-100'
+            }`}>
+              <MaterialCommunityIcons 
+                name={
+                  modalConfig.type === 'success' ? 'check-circle' :
+                  modalConfig.type === 'error' ? 'close-circle' :
+                  'information'
+                } 
+                size={24} 
+                color={
+                  modalConfig.type === 'success' ? '#10B981' :
+                  modalConfig.type === 'error' ? '#EF4444' :
+                  '#3B82F6'
+                } 
+              />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              {modalConfig.title}
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              {modalConfig.message}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={hideCustomAlert}
+            className={`py-3 rounded-xl ${
+              modalConfig.type === 'success' ? 'bg-green-500' :
+              modalConfig.type === 'error' ? 'bg-red-500' :
+              'bg-blue-500'
+            }`}
+          >
+            <Text className="text-white text-center font-bold text-base">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
 
   const handleLogin = async () => {
     setError(null);
@@ -101,16 +202,12 @@ const Login = () => {
       if (authError) {
         // CHECK FOR UNVERIFIED EMAIL HERE 
         if (authError.message.includes("Email not confirmed")) {
-          const title = "Verification Required";
-          const message = "Please check your email to verify your account before logging in.";
-
-          if (Platform.OS === 'web') {
-            // WEB: Use browser alert
-            window.alert(`${title}\n\n${message}`);
-          } else {
-            // MOBILE: Use Native Alert
-            Alert.alert(title, message, [{ text: "OK" }]);
-          }
+          // CHANGED: Use custom modal instead of native alert
+          showCustomAlert(
+            "Verification Required",
+            "Please check your email to verify your account before logging in.",
+            "info"
+          );
           return; // Stop here so we don't show the red error text
         }
 
@@ -154,7 +251,7 @@ const Login = () => {
 
  
   const backgroundSource = isWeb 
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     ? require('@/assets/images/catalogs/LoadingPage.jpg')
     : require('@/assets/images/catalogs/Login_SignUp_bg.png');
 
@@ -383,6 +480,9 @@ const Login = () => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* NEW: Custom Modal */}
+      <CustomModal />
     </ImageBackground>
   );
 };
