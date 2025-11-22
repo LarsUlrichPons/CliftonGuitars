@@ -357,6 +357,38 @@ export type Database = {
           },
         ]
       }
+      wishlist: {
+        Row: {
+          date_added: string | null
+          id: number
+          priority: number | null
+          product_id: number
+          user_id: string
+        }
+        Insert: {
+          date_added?: string | null
+          id?: number
+          priority?: number | null
+          product_id: number
+          user_id: string
+        }
+        Update: {
+          date_added?: string | null
+          id?: number
+          priority?: number | null
+          product_id?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wishlist_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["product_id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never

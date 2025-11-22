@@ -91,11 +91,6 @@ const ProductDetailScreen = () => {
 
     // 1. Fetch Real-Time Stock & Wishlist Status
     useEffect(() => {
-        const checkWishlistStatus = () => {
-            const isWishlisted = WISHLIST_ITEMS.some(item => item.id === product.id);
-            setIsInWishlist(isWishlisted);
-        };
-        
         // Fetch Stock from Inventory
         const fetchStock = async () => {
             const { data, error } = await supabase
@@ -109,9 +104,27 @@ const ProductDetailScreen = () => {
             }
         };
 
-        checkWishlistStatus();
-        fetchStock();
-    }, [product.id]);
+        // Check if product is in user's wishlist (from database)
+        const checkWishlistStatus = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                setIsInWishlist(false);
+                return;
+            }
+
+            const { data, error } = await supabase
+                .from('wishlist')
+                .select('id')
+                .eq('user_id', user.id)
+                .eq('product_id', parseInt(product.id))
+                .maybeSingle();
+
+            setIsInWishlist(!!data); // true if exists, false if not
+        };
+
+    fetchStock();
+    checkWishlistStatus();
+}, [product.id]);
 
     const handleBack = () => router.back();
 
@@ -228,25 +241,50 @@ const ProductDetailScreen = () => {
         router.push('/(tabs)/cart');
     };
 
-   const handleWishlistToggle = () => {
-    if (isInWishlist) {
-        WISHLIST_ITEMS = WISHLIST_ITEMS.filter(item => item.id !== product.id);
-        setIsInWishlist(false);
-        setShowRemovedToast(true);
-        setTimeout(() => setShowRemovedToast(false), 3000);
-    } else {
-        const wishlistItem = {
-            id: product.id,
-            productName: product.name,
-            price: product.price,
-            imageUrl: product.imageUrl,
-            inStock: true,
-        };
+   const handleWishlistToggle = async () => {
+    try {
+        const { data: { user } } = await supabase.auth.getUser();
+        
+        if (!user) {
+            Alert.alert("Login Required", "Please log in to add items to your wishlist.", [
+                { text: "Login", onPress: () => router.push('/login') },
+                { text: "Cancel" }
+            ]);
+            return;
+        }
 
-        WISHLIST_ITEMS.push(wishlistItem);
-        setIsInWishlist(true);
-        setShowWishlistToast(true);
-        setTimeout(() => setShowWishlistToast(false), 3000);
+        const productId = parseInt(product.id);
+
+        if (isInWishlist) {
+            // Remove from wishlist
+            const { error } = await supabase
+                .from('wishlist')
+                .delete()
+                .eq('user_id', user.id)
+                .eq('product_id', productId);
+
+            if (error) throw error;
+
+            setIsInWishlist(false);
+            setShowRemovedToast(true);
+            setTimeout(() => setShowRemovedToast(false), 3000);
+        } else {
+            // Add to wishlist
+            const { error } = await supabase
+                .from('wishlist')
+                .insert({
+                    user_id: user.id,
+                    product_id: productId
+                });
+
+            if (error) throw error;
+
+            setIsInWishlist(true);
+            setShowWishlistToast(true);
+            setTimeout(() => setShowWishlistToast(false), 3000);
+        }
+    } catch (error: any) {
+        Alert.alert("Error", error.message || "Failed to update wishlist");
     }
 };
 

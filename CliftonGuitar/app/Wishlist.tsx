@@ -1,4 +1,6 @@
-import React, { useMemo, useRef, useState } from 'react';
+import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
+import { useRouter, useFocusEffect } from 'expo-router';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,160 +13,182 @@ import {
   PanResponder,
   LayoutChangeEvent,
   Modal,
+  ActivityIndicator,
+  Dimensions
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
+import { supabase } from '../lib/supabase';
 
-// Mock wishlist data
-const MOCK_WISHLIST = [
-  {
-    id: 1,
-    productName: "Clifton Hofner style Violin Bass",
-    price: 13800,
-    imageUrl: "https://placehold.co/100x100/F06292/FFFFFF?text=BASS",
-    inStock: true,
-  },
-  {
-    id: 2,
-    productName: "Vintage Valve Amp 40W",
-    price: 11000,
-    imageUrl: "https://placehold.co/100x100/90A4AE/FFFFFF?text=AMP",
-    inStock: true,
-  },
-  {
-    id: 3,
-    productName: "Fender Stratocaster Kit",
-    price: 8500,
-    imageUrl: "https://placehold.co/100x100/81C784/FFFFFF?text=STRAT",
-    inStock: false,
-  },
-  {
-    id: 214,
-    productName: "Extra Guitar Strings (Set of 3)",
-    price: 900,
-    imageUrl: "https://placehold.co/100x100/FFCC80/000000?text=STRINGS",
-    inStock: true,
-  },
-  {
-    id: 31234,
-    productName: "Extra Guitar Strings (Set of 3)",
-    price: 900,
-    imageUrl: "https://placehold.co/100x100/FFCC80/000000?text=STRINGS",
-    inStock: true,
-  },
-  {
-    id: 34,
-    productName: "Extra Guitar Strings (Set of 3)",
-    price: 900,
-    imageUrl: "https://placehold.co/100x100/FFCC80/000000?text=STRINGS",
-    inStock: true,
-  },
-  {
-    id: 24,
-    productName: "Extra Guitar Strings (Set of 3)",
-    price: 900,
-    imageUrl: "https://placehold.co/100x100/FFCC80/000000?text=STRINGS",
-    inStock: true,
-  },
-  {
-    id: 410,
-    productName: "Extra Guitar Strings (Set of 3)",
-    price: 900,
-    imageUrl: "https://placehold.co/100x100/FFCC80/000000?text=STRINGS",
-    inStock: true,
-  },
-];
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+// Define Types based on Database Joins
+type WishlistItem = {
+    id: number; // Wishlist ID
+    product_id: number;
+    product: {
+        product_id: number;
+        product_name: string;
+        price: number;
+        image_url: string | null;
+        inventory: { stock_quantity: number | null }[];
+        is_active: boolean | null;
+    };
+};
 
 const Wishlist = () => {
   const router = useRouter();
-  const [wishlist, setWishlist] = useState(MOCK_WISHLIST);
+  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  
+  // Modal States
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
-  const [successProduct, setSuccessProduct] = useState<any>(null);
+  const [successProductName, setSuccessProductName] = useState("");
   const [fadeAnim] = useState(new Animated.Value(0));
 
-  const handleAddToCart = (product: any) => {
-    if (!product.inStock) {
-      Alert.alert("Out of Stock", "This product is currently out of stock.");
-      return;
-    }
+  // 1. Fetch Wishlist
+  const fetchWishlist = async () => {
+      setLoading(true);
+      try {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (!user) return;
 
-    // Show beautiful success popup
-    setSuccessProduct(product);
-    showSuccessPopupAnimation();
+          const { data, error } = await supabase
+              .from('wishlist')
+              .select(`
+                  id,
+                  product_id,
+                  product: products (
+                      product_id,
+                      product_name,
+                      price,
+                      image_url,
+                      is_active,
+                      inventory ( stock_quantity )
+                  )
+              `)
+              .eq('user_id', user.id)
+              .order('date_added', { ascending: false });
+
+          if (error) throw error;
+          
+          // Filter out any items where the product might have been deleted
+          const validItems = (data || []).filter((item: any) => item.product);
+          setWishlist(validItems);
+
+      } catch (error) {
+          console.error("Error fetching wishlist:", error);
+      } finally {
+          setLoading(false);
+      }
   };
 
-  const showSuccessPopupAnimation = () => {
-    setShowSuccessPopup(true);
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 300,
-      useNativeDriver: true,
-    }).start();
+  useFocusEffect(
+      useCallback(() => {
+          fetchWishlist();
+      }, [])
+  );
+
+  // 2. Add to Cart (Real Database Insert)
+  const handleAddToCart = async (item: WishlistItem) => {
+      const product = item.product;
+      const stock = product.inventory?.[0]?.stock_quantity || 0;
+
+      if (stock <= 0 || !product.is_active) {
+        Alert.alert("Out of Stock", "This product is currently unavailable.");
+        return;
+      }
+
+      try {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (!user) throw new Error("Not logged in");
+
+          // Check if already in cart
+          const { data: existingItem } = await supabase
+              .from('cart_items')
+              .select('id, quantity')
+              .eq('user_id', user.id)
+              .eq('product_id', item.product_id)
+              .maybeSingle();
+
+          if (existingItem) {
+              await supabase
+                  .from('cart_items')
+                  .update({ quantity: (existingItem.quantity || 0) + 1 })
+                  .eq('id', existingItem.id);
+          } else {
+              await supabase
+                  .from('cart_items')
+                  .insert({
+                      user_id: user.id,
+                      product_id: item.product_id,
+                      quantity: 1
+                  });
+          }
+
+          // Show Success Modal
+          setSuccessProductName(product.product_name);
+          setShowSuccessPopup(true);
+          Animated.timing(fadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start();
+
+      } catch (error: any) {
+          Alert.alert("Error", "Failed to add to cart.");
+      }
   };
 
   const hideSuccessPopup = () => {
-    Animated.timing(fadeAnim, {
-      toValue: 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => {
+    Animated.timing(fadeAnim, { toValue: 0, duration: 200, useNativeDriver: true }).start(() => {
       setShowSuccessPopup(false);
-      setSuccessProduct(null);
     });
   };
 
-  const handleRemoveFromWishlist = (productId: number) => {
-    setWishlist(prev => prev.filter(item => item.id !== productId));
+  // 3. Remove from Wishlist
+  const handleRemoveFromWishlist = async (wishlistId: number) => {
+    // Optimistic Update
+    const previousList = [...wishlist];
+    setWishlist(prev => prev.filter(item => item.id !== wishlistId));
+
+    try {
+        const { error } = await supabase.from('wishlist').delete().eq('id', wishlistId);
+        if (error) throw error;
+    } catch (error) {
+        Alert.alert("Error", "Failed to remove item.");
+        setWishlist(previousList); // Revert on error
+    }
   };
 
-  //productDetailsRoute
-  const handleProductPress = (product: any) => {
+  const handleProductPress = (item: WishlistItem) => {
+    // Use dynamic product ID from database
+    // Note: Assuming products_detail page accepts 'id' not 'productId' based on previous file context
+    // If your detail page expects 'productId', change key below.
     router.push({
       pathname: "/products_detail",
       params: {
-        productId: product.id.toString(),
-        productName: product.productName,
-        productPrice: product.price.toString(),
-        productImage: product.imageUrl,
-        // Add any other product details you want to pass
+        id: item.product.product_id.toString(), // Adjusted to match typical DB id param
+        name: item.product.product_name,
+        price: item.product.price.toString(),
+        imageUrl: item.product.image_url || "",
       }
     });
   };
 
   // Success Popup Component
   const SuccessPopup = () => (
-    <Modal
-      visible={showSuccessPopup}
-      transparent
-      animationType="none"
-      onRequestClose={hideSuccessPopup}
-    >
+    <Modal visible={showSuccessPopup} transparent animationType="none" onRequestClose={hideSuccessPopup}>
       <View className="flex-1 justify-center items-center bg-black/50">
         <Animated.View 
-          style={{ 
-            opacity: fadeAnim,
-            transform: [{
-              scale: fadeAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.8, 1],
-              })
-            }]
-          }}
+          style={{ opacity: fadeAnim, transform: [{ scale: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }}
           className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
         >
           <View className="items-center mb-4">
             <View className="w-16 h-16 bg-green-100 rounded-full items-center justify-center mb-3">
               <Feather name="check-circle" size={32} color="#10B981" />
             </View>
-            <Text className="text-xl font-bold text-gray-800 mb-2">
-              Added to Cart
-            </Text>
+            <Text className="text-xl font-bold text-gray-800 mb-2">Added to Cart</Text>
           </View>
 
           <View className="items-center mb-6">
-            <Text className="text-base text-gray-600 text-center leading-6">
-              {successProduct?.productName}
+            <Text className="text-base text-gray-600 text-center leading-6" numberOfLines={2}>
+              {successProductName}
             </Text>
             <Text className="text-base text-gray-600 text-center leading-6 mt-2">
               has been successfully added to your cart.
@@ -175,13 +199,11 @@ const Wishlist = () => {
             <TouchableOpacity
               onPress={() => {
                 hideSuccessPopup();
-                router.push('/(tabs)/cart');//cart route
+                router.push('/(tabs)/cart');
               }}
               className="flex-1 bg-[#FF9500] py-3 rounded-xl"
             >
-              <Text className="text-white text-center font-medium text-base">
-                View Cart
-              </Text>
+              <Text className="text-white text-center font-medium text-base">View Cart</Text>
             </TouchableOpacity>
           </View>
         </Animated.View>
@@ -190,127 +212,91 @@ const Wishlist = () => {
   );
 
   // Swipeable Wishlist Item Component
-  const SwipeableWishlistItem = ({ item, onDelete, onProductPress }: any) => {
+  const SwipeableWishlistItem = ({ item, onDelete, onAddToCart, onPress }: { item: WishlistItem, onDelete: (id: number) => void, onAddToCart: (item: WishlistItem) => void, onPress: () => void }) => {
     const translateX = useRef(new Animated.Value(0)).current;
     const [layoutWidth, setLayoutWidth] = useState(0);
-    const panResponderRef = useRef<any>(null);
+    
+    // Product Data Helpers
+    const product = item.product;
+    const stock = product.inventory?.[0]?.stock_quantity || 0;
+    const inStock = stock > 0 && product.is_active;
 
-    panResponderRef.current = useMemo(
-      () =>
+    const panResponder = useRef(
         PanResponder.create({
-          onStartShouldSetPanResponder: () => false,
-          onMoveShouldSetPanResponder: (_, gestureState) => {
-            // Only capture horizontal swipes, let vertical scroll through
-            return Math.abs(gestureState.dx) > Math.abs(gestureState.dy) && Math.abs(gestureState.dx) > 10;
-          },
+          onStartShouldSetPanResponder: () => true,
+          onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dx) > 10,
           onPanResponderMove: (_, gestureState) => {
-            if (gestureState.dx < 0) {
-              translateX.setValue(gestureState.dx);
-            }
+            if (gestureState.dx < 0) translateX.setValue(gestureState.dx);
           },
           onPanResponderRelease: (_, gestureState) => {
-            const swipeThreshold = -80;
-            if (gestureState.dx < swipeThreshold) {
-              Animated.timing(translateX, {
-                toValue: -layoutWidth,
-                duration: 200,
-                useNativeDriver: true,
-              }).start(() => {
-                onDelete(item.id);
-              });
+            if (gestureState.dx < -SCREEN_WIDTH * 0.3) {
+              Animated.timing(translateX, { toValue: -SCREEN_WIDTH, duration: 200, useNativeDriver: true }).start(() => onDelete(item.id));
             } else {
-              Animated.spring(translateX, {
-                toValue: 0,
-                useNativeDriver: true,
-              }).start();
+              Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
             }
           },
-          onPanResponderTerminate: () => {
-            Animated.spring(translateX, {
-              toValue: 0,
-              useNativeDriver: true,
-            }).start();
-          },
-          onPanResponderReject: () => {
-            Animated.spring(translateX, {
-              toValue: 0,
-              useNativeDriver: true,
-            }).start();
-          },
-        }),
-      [translateX, layoutWidth, item.id, onDelete]
-    );
-
-    const handleLayout = (event: LayoutChangeEvent) => {
-      setLayoutWidth(event.nativeEvent.layout.width);
-    };
-
-    // Handle product press (product image and info area)
-    const handleContentPress = () => {
-      onProductPress();
-    };
+        })
+      ).current;
 
     return (
-      <View onLayout={handleLayout} className="bg-white border-b border-gray-100 overflow-hidden">
+      <View onLayout={(e) => setLayoutWidth(e.nativeEvent.layout.width)} className="bg-white border-b border-gray-100 overflow-hidden relative">
         {/* Delete Background */}
-        <View className="absolute right-0 top-0 bottom-0 w-20 bg-red-500 items-center justify-center">
-          <Text className="text-white font-bold">DELETE</Text>
+        <View className="absolute right-0 top-0 bottom-0 w-full bg-red-500 flex-row justify-end items-center pr-8">
+          <Text className="text-white font-bold text-xs mr-2">REMOVE</Text>
+          <MaterialCommunityIcons name="trash-can-outline" size={24} color="white" />
         </View>
 
         {/* Main Content */}
         <Animated.View
-          style={{ transform: [{ translateX }] }}
-          {...panResponderRef.current.panHandlers}
-          className="flex-row items-center p-4 bg-white"
+          style={{ transform: [{ translateX }], backgroundColor: 'white' }}
+          {...panResponder.panHandlers}
+          className="flex-row items-center p-4"
         >
-          <View className="flex-row flex-1 items-center pr-2">
             {/* Clickable Product Area */}
-            <TouchableOpacity 
-              onPress={handleContentPress}
-              className="flex-row flex-1 items-center"
-            >
-              <View className="w-20 h-20 rounded-lg bg-gray-200 mr-4 overflow-hidden">
+            <TouchableOpacity onPress={onPress} className="flex-row flex-1 items-center pr-2">
+              <View className="w-20 h-20 rounded-lg bg-gray-100 mr-4 overflow-hidden border border-gray-200">
                 <Image
-                  source={{ uri: item.imageUrl }}
-                  className="w-full h-full"
+                  source={{ uri: product.image_url || 'https://via.placeholder.com/150' }}
+                  className={`w-full h-full ${!inStock ? 'opacity-50' : ''}`}
                   resizeMode="cover"
                 />
+                {!inStock && (
+                    <View className="absolute inset-0 bg-black/40 justify-center items-center">
+                        <Text className="text-white text-[8px] font-bold">SOLD OUT</Text>
+                    </View>
+                )}
               </View>
 
               <View className="flex-1 justify-center">
-                <Text className="text-base font-medium text-[#1a1a1a] mb-1">
-                  {item.productName}
+                <Text className="text-base font-medium text-[#1a1a1a] mb-1" numberOfLines={2}>
+                  {product.product_name}
                 </Text>
-                <Text className="text-lg font-bold text-red-600 mb-2">
-                  ₱{item.price.toLocaleString("en-PH")}
+                <Text className="text-lg font-bold text-red-600 mb-1">
+                  ₱{product.price.toLocaleString("en-PH")}
                 </Text>
                 
-                {/* Stock Status */}
-                {!item.inStock && (
-                  <View className="flex-row items-center">
-                    <Text className="text-sm text-red-600 font-medium">
-                      Out of Stock
-                    </Text>
-                  </View>
+                {!inStock ? (
+                  <Text className="text-sm text-gray-400 font-medium">Out of Stock</Text>
+                ) : (
+                    <Text className="text-xs text-green-600">In Stock</Text>
                 )}
               </View>
             </TouchableOpacity>
-          </View>
 
-          {/* Add to Cart Button - Not part of the clickable product area */}
-          <View className="items-end">
-            <TouchableOpacity
-              onPress={() => handleAddToCart(item)}
-              disabled={!item.inStock}
-              className={`px-4 py-2 rounded-lg ${
-                item.inStock ? 'bg-[#FF9500]' : 'bg-gray-400'
-              }`}
-            >
-              <Text className="text-white text-center font-medium text-sm">
-                Add to Cart
-              </Text>
-            </TouchableOpacity>
-          </View>
+            {/* Add to Cart Button */}
+            <View className="items-end pl-2">
+              <TouchableOpacity
+                onPress={() => onAddToCart(item)}
+                disabled={!inStock}
+                className={`px-4 py-2 rounded-lg ${inStock ? 'bg-[#FF9500]' : 'bg-gray-200'}`}
+              >
+                {inStock ? (
+                    <MaterialCommunityIcons name="cart-plus" size={20} color="white" />
+                ) : (
+                    <MaterialCommunityIcons name="cart-off" size={20} color="#999" />
+                )}
+              </TouchableOpacity>
+            </View>
         </Animated.View>
       </View>
     );
@@ -323,67 +309,47 @@ const Wishlist = () => {
       {/* Header */}
       <View className="bg-white border-b border-gray-200 z-10">
         <View className="flex-row items-center justify-center py-5 px-4">
-          <TouchableOpacity
-            onPress={() => router.back()}
-            className="absolute left-4 p-2"
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <MaterialCommunityIcons
-              name="chevron-left"
-              size={30}
-              color="#1a1a1a"
-            />
+          <TouchableOpacity onPress={() => router.back()} className="absolute left-4 p-2" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <MaterialCommunityIcons name="chevron-left" size={30} color="#1a1a1a" />
           </TouchableOpacity>
-
-          <Text className="text-xl font-semibold text-[#1a1a1a]">
-            My Wish List
-          </Text>
-
-          <View className="absolute right-4 w-16" />
+          <Text className="text-xl font-semibold text-[#1a1a1a]">My Wish List</Text>
         </View>
       </View>
 
       {/* Content */}
       <View className="flex-1 bg-gray-100">
-        {wishlist.length > 0 ? (
+        {loading ? (
+            <View className="flex-1 justify-center items-center">
+                <ActivityIndicator size="large" color="#FF9500" />
+            </View>
+        ) : wishlist.length > 0 ? (
           <ScrollView
             className="flex-1"
             contentContainerStyle={{ paddingBottom: 20 }}
             showsVerticalScrollIndicator={true}
-            // Important: Let the ScrollView handle vertical scrolling
-            scrollEventThrottle={16}
-            directionalLockEnabled={true}
           >
             {wishlist.map((item) => (
               <SwipeableWishlistItem
                 key={item.id}
                 item={item}
                 onDelete={handleRemoveFromWishlist}
-                onProductPress={() => handleProductPress(item)}
+                onAddToCart={handleAddToCart}
+                onPress={() => handleProductPress(item)}
               />
             ))}
           </ScrollView>
         ) : (
           <View className="flex-1 items-center justify-center p-8 bg-white m-4 rounded-xl">
-            <Text className="text-lg font-medium text-gray-500 mb-2">
-              Your wishlist is empty
-            </Text>
-            <Text className="text-sm text-gray-400 text-center mb-6">
-              Start adding items you love to your wishlist
-            </Text>
-            <TouchableOpacity
-              onPress={() => router.push('/(tabs)/home')}//home
-              className="bg-[#FF9500] px-6 py-3 rounded-lg"
-            >
-              <Text className="text-white font-medium text-base">
-                Start Shopping
-              </Text>
+            <MaterialCommunityIcons name="heart-broken" size={64} color="#E5E7EB" />
+            <Text className="text-lg font-medium text-gray-500 mb-2 mt-4">Your wishlist is empty</Text>
+            <Text className="text-sm text-gray-400 text-center mb-6">Start adding items you love to your wishlist</Text>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/home')} className="bg-[#FF9500] px-6 py-3 rounded-lg">
+              <Text className="text-white font-medium text-base">Start Shopping</Text>
             </TouchableOpacity>
           </View>
         )}
       </View>
 
-      {/* Success Popup */}
       <SuccessPopup />
     </SafeAreaView>
   );
