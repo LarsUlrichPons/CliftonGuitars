@@ -420,7 +420,7 @@ export default function MyOrders() {
                     <View className="w-12 h-12 bg-green-100 rounded-full items-center justify-center mb-3">
                       <Feather name="check-circle" size={24} color="#10B981" />
                     </View>
-                    <Text className="text-xl font-bold text-gray-800">Completed!</Text>
+                    <Text className="text-xl font-bold text-gray-800">Completed</Text>
                   </View>
                   <View className="items-center mb-6">
                     <Text className="text-base text-gray-600 text-center leading-6">

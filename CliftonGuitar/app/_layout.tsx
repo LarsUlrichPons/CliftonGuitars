@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import { Stack, router } from "expo-router";
 import { useEffect, useRef } from 'react';
 import { Animated } from 'react-native';
-import GlobalBackHandler from '../components/globalBackHandler'; // ADD THIS
+import GlobalBackHandler from '../components/globalBackHandler';
 import { supabase } from '../lib/supabase';
 import './globals.css';
 
@@ -82,7 +82,7 @@ function AnimatedStack() {
   }, []);
 
   return (
-    <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
+    <>
       <Stack 
         initialRouteName="splashart"
         screenOptions={{
@@ -91,14 +91,29 @@ function AnimatedStack() {
         }}
       >
         {/* ALL YOUR SCREENS - KEEP EXACTLY AS IS */}
-        <Stack.Screen name="splashart" options={{ headerShown: false, animation: 'fade', animationDuration: 500 }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade', animationDuration:5000 }} />
+        <Stack.Screen 
+        name="splashart" 
+        options={{ 
+          headerShown: false, 
+          animation: 'fade', 
+          animationDuration: 500 
+          }} />
+        
+        <Stack.Screen 
+        name="(tabs)" 
+        options={{ 
+          headerShown: false, 
+          animation: 'fade', 
+          animationDuration:5000 
+          }} />
+          
         <Stack.Screen name="products" options={{ headerShown: false, animation: 'none' }} />
         <Stack.Screen name="login" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="User_Setup" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="signup" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="index" options={{ headerShown: false, animation: 'fade' }} />
         <Stack.Screen name="Admin_DashBoard" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
+        <Stack.Screen name="Admin_Orders" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="Admin_Products" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="Admin_Login" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="products_detail" options={{ headerShown: false, animation: 'slide_from_bottom', animationDuration: 350 }} />
@@ -123,6 +138,6 @@ function AnimatedStack() {
 
       {/* JUST ADD THIS ONE LINE - Global back handler will work everywhere in your app */}
       <GlobalBackHandler />
-    </Animated.View>
+    </>
   );
 }

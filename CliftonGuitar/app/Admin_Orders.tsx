@@ -178,16 +178,26 @@ export default function Admin_Orders() {
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
 
-  // ⭐️ OPEN REVIEW MODAL (Pending Requests)
+  // OPEN REVIEW MODAL (Pending Requests)
   const openRefundModal = (order: Order) => {
       setSelectedOrder(order);
       setShowRefundModal(true);
   };
   
-  // ⭐️ OPEN DETAILS MODAL (Approved Refunds)
+  // OPEN DETAILS MODAL (Approved Refunds)
   const openRefundDetails = (refund: any) => {
       setSelectedRefund(refund);
       setShowRefundDetailsModal(true);
+  };
+
+  // SAFE BACK NAVIGATION
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      // Fallback if page was refreshed directly (no history)
+      router.replace('/Admin_DashBoard');
+    }
   };
 
   const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
@@ -249,7 +259,7 @@ export default function Admin_Orders() {
       {/* Header */}
       <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center sticky top-0 z-10 shadow-sm pt-12">
         <View className="flex-row items-center">
-            <TouchableOpacity onPress={() => router.back()} className="p-2 rounded-full hover:bg-gray-100 mr-4">
+            <TouchableOpacity onPress={handleBack} className="p-2 rounded-full hover:bg-gray-100 mr-4">
                <Feather name="arrow-left" size={24} color="#374151" />
             </TouchableOpacity>
             <Text className="text-2xl font-bold text-gray-900">Client Orders</Text>

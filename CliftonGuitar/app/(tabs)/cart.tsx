@@ -326,7 +326,7 @@ const SwipeableCartItem = ({ item, onDelete, onQuantityChange, onSelect, isBuyab
   return (
     <View className="mx-4 mb-3 relative">
       
-      {/* 🛑 RED BACKGROUND (Only render on Mobile for swipe) */}
+      {/* RED BACKGROUND (Only render on Mobile for swipe) */}
       {!IS_WEB && (
         <View className="absolute inset-0 bg-red-500 rounded-xl flex-row justify-end items-center pr-6 z-0">
            <MaterialCommunityIcons name="trash-can-outline" size={28} color="white" />
@@ -379,7 +379,7 @@ const SwipeableCartItem = ({ item, onDelete, onQuantityChange, onSelect, isBuyab
 
         {/* Right Side: Quantity OR Trash (Web) */}
         <View className="flex-col justify-between items-end h-full">
-            {/* ⭐️ WEB: Show Trash Icon explicitly */}
+            {/* WEB: Show Trash Icon explicitly */}
             {IS_WEB && (
                 <TouchableOpacity onPress={onDelete} className="p-1 mb-2">
                     <MaterialCommunityIcons name="trash-can-outline" size={20} color="#EF4444" />
