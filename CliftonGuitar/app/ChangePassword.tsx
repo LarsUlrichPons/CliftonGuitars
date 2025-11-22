@@ -39,7 +39,7 @@ const ChangePassword = () => {
   const [showSuccess, setShowSuccess] = useState(false); 
   const [loading, setLoading] = useState(false); 
 
-  // Back Handler Modal State
+  // Modal States
   const [showBackModal, setShowBackModal] = useState(false);
   const [backFadeAnim] = useState(new Animated.Value(0));
 
@@ -48,11 +48,22 @@ const ChangePassword = () => {
   const passwordRegex =
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&#^])[A-Za-z\d@$!%*?&#^]{8,}$/;
 
+  // Check if form is valid (all fields filled and passwords match)
+  const isFormValid = 
+    currentPassword.trim() !== '' && 
+    newPassword.trim() !== '' && 
+    confirmPassword.trim() !== '' &&
+    passwordRegex.test(newPassword) &&
+    newPassword === confirmPassword;
+
   // Detect changes
   const isDataChanged = 
     currentPassword.length > 0 ||
     newPassword.length > 0 ||
     confirmPassword.length > 0;
+
+  // Save button should be enabled only when there are changes AND form is valid
+  const canSave = isDataChanged && isFormValid && !loading;
 
   // 1. Back Handler Effect
   React.useEffect(() => {
@@ -111,25 +122,7 @@ const ChangePassword = () => {
   const handleSave = async () => {
     if (Platform.OS !== 'web') Keyboard.dismiss(); 
     
-    if (!currentPassword) {
-      if (Platform.OS === 'web') window.alert('Error: Please enter your current password.');
-      else Alert.alert('Error', 'Please enter your current password.');
-      return;
-    }
-
-    if (!passwordRegex.test(newPassword)) {
-      const msg = 'Your new password must have:\n• At least 8 characters\n• One uppercase letter\n• One lowercase letter\n• One number\n• One symbol (e.g. @, #, !, $)';
-      if (Platform.OS === 'web') window.alert(`Weak Password\n${msg}`);
-      else Alert.alert('Weak Password', msg);
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      if (Platform.OS === 'web') window.alert('Error: New password and confirmation do not match.');
-      else Alert.alert('Error', 'New password and confirmation do not match.');
-      return;
-    }
-
+    // No need to validate empty fields here since save button is already disabled
     setLoading(true);
 
     try {
@@ -162,8 +155,8 @@ const ChangePassword = () => {
       }, 1500);
 
     } catch (error: any) {
-      if (Platform.OS === 'web') window.alert(`Failed: ${error.message}`);
-      else Alert.alert("Failed", error.message);
+      if (Platform.OS === 'web') window.alert(error.message);
+      else Alert.alert("Error", error.message);
     } finally {
       setLoading(false);
     }
@@ -257,13 +250,13 @@ const ChangePassword = () => {
             <Text className="text-xl font-bold text-black">Change Password</Text>
             <TouchableOpacity
               onPress={handleSave}
-              disabled={loading}
-              className={`p-2 ${isDataChanged ? 'opacity-100' : 'opacity-50'}`}
+              disabled={!canSave} // CHANGED: Use canSave instead of loading
+              className={`p-2 ${canSave ? 'opacity-100' : 'opacity-50'}`} // CHANGED: Use canSave for opacity
             >
               {loading ? (
                  <ActivityIndicator size="small" color="#2563EB" />
               ) : (
-                 <Text className={`text-base font-semibold ${isDataChanged ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text>
+                 <Text className={`text-base font-semibold ${canSave ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text> // CHANGED: Use canSave for text color
               )}
             </TouchableOpacity>
           </View>

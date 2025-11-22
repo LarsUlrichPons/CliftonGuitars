@@ -120,7 +120,6 @@ const Cart = () => {
   };
 
   const handleDeleteItem = async (cartId: number) => {
-    // ⭐️ WEB: Use window.confirm for standard web behavior
     if (IS_WEB) {
         if (!window.confirm("Remove this item from cart?")) return;
     }
@@ -212,7 +211,7 @@ const Cart = () => {
           {cartItems.length > 0 ? (
             <ScrollView
               className="flex-1 pt-4"
-              contentContainerStyle={{ paddingBottom: 120 }} // Increased padding
+              contentContainerStyle={{ paddingBottom: 120 }}
               refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
             >
               {cartItems.map((item) => {
@@ -257,19 +256,23 @@ const Cart = () => {
 
         {cartItems.length > 0 && (
           <SafeAreaView edges={["bottom"]} className="bg-white border-t border-gray-200 p-5 shadow-2xl">
+            {/* SELECT ALL - CHANGED TO ORANGE STYLE */}
             <View className="flex-row justify-between items-center mb-4">
               <TouchableOpacity className="flex-row items-center" onPress={handleSelectAll}>
-                <View className={`w-5 h-5 rounded-md mr-2 border ${
-                    selectedItems.length > 0 && cartItems.every(i => i.selected) 
-                    ? "bg-[#2E2F2A] border-[#2E2F2A]" : "border-gray-300 bg-white"
-                }`}>
-                   {selectedItems.length > 0 && cartItems.every(i => i.selected) && <Ionicons name="checkmark" size={16} color="white" style={{marginLeft:-1, marginTop:-1}} />}
-                </View>
-                <Text className="text-sm font-semibold text-gray-700">Select All ({totalItems})</Text>
+                <View className={`w-5 h-5 rounded-full mr-2 ${
+                  cartItems.every(item => {
+                    const stock = item.products.inventory?.[0]?.stock_quantity || 0;
+                    const isActive = item.products.is_active ?? true;
+                    const isBuyable = stock > 0 && isActive;
+                    return !isBuyable || item.selected;
+                  })
+                    ? "bg-orange-500"
+                    : "bg-gray-300"
+                }`} />
+                <Text className="text-sm font-semibold text-[#1a1a1a]">Select All ({totalItems})</Text>
               </TouchableOpacity>
             </View>
 
-            {/* ⭐️ PADDING FIX: mb-6 ensures separation */}
             <View className="space-y-3 mb-6">
               <View className="flex-row justify-between">
                 <Text className="text-gray-500">Subtotal</Text>
@@ -301,11 +304,10 @@ const Cart = () => {
   );
 };
 
-// --- Helper: Platform-Aware Cart Item ---
+// SwipeableCartItem Component with Orange Selection Style
 const SwipeableCartItem = ({ item, onDelete, onQuantityChange, onSelect, isBuyable }: any) => {
   const translateX = useRef(new Animated.Value(0)).current;
   
-  // ONLY ENABLE SWIPE ON MOBILE
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => !IS_WEB, 
@@ -340,11 +342,11 @@ const SwipeableCartItem = ({ item, onDelete, onQuantityChange, onSelect, isBuyab
         {...(IS_WEB ? {} : panResponder.panHandlers)}
         className={`flex-row p-4 rounded-xl z-10 shadow-sm border border-gray-100 ${isBuyable ? 'bg-white' : 'bg-gray-50'}`}
       >
-        {/* Checkbox */}
+        {/* Checkbox - CHANGED TO ORANGE STYLE */}
         <TouchableOpacity onPress={onSelect} className="mr-3 justify-center p-2">
-          <View className={`w-5 h-5 rounded-md border ${item.selected ? "bg-[#2E2F2A] border-[#2E2F2A]" : "border-gray-300 bg-white"}`}>
-             {item.selected && <Ionicons name="checkmark" size={16} color="white" style={{marginLeft:-1, marginTop:-1}} />}
-          </View>
+          <View className={`w-5 h-5 rounded-full ${
+            item.selected ? "bg-orange-500" : "bg-gray-300"
+          }`} />
         </TouchableOpacity>
 
         {/* Image */}

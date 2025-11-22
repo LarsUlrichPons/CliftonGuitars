@@ -37,11 +37,11 @@ const Address = () => {
   // Keep track of original data to detect changes
   const [originalData, setOriginalData] = useState<any>({});
 
-  // Back Handler Modal State
+  // Modal States
   const [showBackModal, setShowBackModal] = useState(false);
   const [backFadeAnim] = useState(new Animated.Value(0));
 
-  // NEW: Success/Error Modal State
+  // Success/Error Modal State
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [modalConfig, setModalConfig] = useState({
     title: '',
@@ -138,7 +138,7 @@ const Address = () => {
     return () => backHandler.remove();
   }, [isDataChanged]);
 
-  // 3. Modal Functions
+  // Modal Functions
   const showCustomAlert = (title: string, message: string, type: 'success' | 'error') => {
     // Web fallback to ensure navigation works
     if (Platform.OS === 'web') {
@@ -193,13 +193,9 @@ const Address = () => {
     else router.back();
   };
 
-  // 4. Save Data
+  // Save Data
   const handleSave = async () => {
-    if (!isFormValid) {
-      showCustomAlert('Error', 'Please fill in all required address details.', 'error');
-      return;
-    }
-
+    // No need to validate empty fields here since save button is already disabled
     if (Platform.OS !== 'web') Keyboard.dismiss();
     setSaving(true);
 
