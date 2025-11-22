@@ -20,29 +20,67 @@ export default function FeaturedProductScroll({ onCategoryPress }: CategoriesPro
   // NOTE: Replace these 'require' paths with your actual local image files
   // or use an object { uri: 'YOUR_URL_HERE' } for remote images.
   const featuredProducts: Product[] = [
+
     { 
       id: 101, 
-      name: "Bass Guitar", 
+      name: "All", 
       bgColor: "bg-teal-300",
-      source: require('../assets/images/catalogs/bassGuitar.png'), // REPLACE with your image path
+      source: require('../assets/images/catalogs/all.png'), // REPLACE with your image path
     },
     { 
       id: 102, 
       name: "Acoustic Guitar", 
       bgColor: "bg-red-700",
-      source: require('../assets/images/catalogs/acousticGuitar.png'), // REPLACE with your image path
+      source: require('../assets/images/catalogs/acoustic_guitar.png'), // REPLACE with your image path
     },
     { 
       id: 103, 
-      name: "Electric Guitar", 
-      bgColor: "bg-yellow-700",
-      source: require('../assets/images/catalogs/electricGuitar.png'), // REPLACE with your image path
+      name: "Bass Guitar", 
+      bgColor: "bg-teal-300",
+      source: require('../assets/images/catalogs/bass_guitar.png'), // REPLACE with your image path
+      
     },
     { 
       id: 104, 
-      name: "Basta", 
+      name: "Electric Guitar", 
+      bgColor: "bg-yellow-700",
+      source: require('../assets/images/catalogs/electric_guitar.png'), // REPLACE with your image path
+    },
+    { 
+      id: 105, 
+      name: "Ukulele", 
       bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/guitar.jpg'), // REPLACE with your image path
+      source: require('../assets/images/catalogs/ukulele.png'), // REPLACE with your image path
+    },
+    {
+       id: 106, 
+      name: "Drums", 
+      bgColor: "bg-gray-200",
+      source: require('../assets/images/catalogs/drums.png'), // REPLACE with your image path
+    },
+    {
+       id: 107, 
+      name: "Piano", 
+      bgColor: "bg-gray-200",
+      source: require('../assets/images/catalogs/piano.png'), // REPLACE with your image path
+    },
+    {
+       id: 108, 
+      name: "keyboard", 
+      bgColor: "bg-gray-200",
+      source: require('../assets/images/catalogs/keyboard.png'), // REPLACE with your image path
+    },
+    {
+       id: 109, 
+      name: "Amps", 
+      bgColor: "bg-gray-200",
+      source: require('../assets/images/catalogs/amps.png'), // REPLACE with your image path
+    },
+    {
+       id: 110, 
+      name: "Accessories", 
+      bgColor: "bg-gray-200",
+      source: require('../assets/images/catalogs/accessories.png'), // REPLACE with your image path
     },
   ];
 

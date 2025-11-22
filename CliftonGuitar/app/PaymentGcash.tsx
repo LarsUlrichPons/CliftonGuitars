@@ -99,6 +99,7 @@ const PaymentGcash = () => {
   const checkoutItems: CartItem[] = params.selectedItems ? JSON.parse(params.selectedItems as string) : [];
 
   const merchantGcashNumber = '0917 123 4567';
+  const merchantGcashName = 'Charlie Kirk';
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
   
   const isRefValid = referenceNumber.length === 13; 
@@ -269,8 +270,20 @@ const PaymentGcash = () => {
           <Text className="text-xl font-bold text-black">Gcash Payment</Text>
         </View>
         
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }} keyboardVerticalOffset={Platform.OS === "ios" ? 60 : 80}>
-          <ScrollView className="flex-1" contentContainerStyle={{ flexGrow: 1, paddingBottom: 120 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView 
+  behavior={Platform.OS === "ios" ? "padding" : undefined} 
+  style={{ flex: 1 }} 
+  keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+>
+  <ScrollView 
+    className="flex-1" 
+    contentContainerStyle={{ 
+      flexGrow: 1, 
+      paddingBottom: 120 
+    }} 
+    keyboardShouldPersistTaps="handled" 
+    showsVerticalScrollIndicator={false}
+  >
             <View className="bg-white p-4 my-3 mx-4 rounded-lg shadow-sm border border-gray-100">
               <Text className="text-sm font-semibold text-gray-600 mb-1">Total Amount Due</Text>
               <Text className="text-3xl font-extrabold text-red-600">₱ {amountDueDisplay}</Text>
@@ -281,11 +294,14 @@ const PaymentGcash = () => {
               <Text className="text-base font-bold text-black mb-3">1. Scan to Pay</Text>
               <View className="w-full items-center mb-4">
                   <View className="w-48 h-48 bg-blue-100 items-center justify-center border-2 border-green-500 rounded-md">
-                      <FontAwesome name="qrcode" size={100} color="#0057e7" />
+                      <Image source={require('../assets/images/qrcode.jpg')} className='size-full'/>
                   </View>
               </View>
               <Text className="text-sm text-center text-gray-700 mb-4">Send exactly <Text className="font-bold">₱{amountDueDisplay}</Text> to the Gcash number below:</Text>
-              <View className="flex-row justify-center items-center p-3 bg-green-50 rounded-lg mb-4"><Text className="text-lg font-bold text-green-700">{merchantGcashNumber}</Text></View>
+              <View className="flex-col justify-center items-center p-3 bg-green-50 rounded-lg mb-4">
+                <Text className="text-lg font-bold text-green-700">{merchantGcashName}</Text>
+                <Text className="text-lg font-bold text-green-700">{merchantGcashNumber}</Text>
+              </View>
 
               <Text className="text-base font-bold text-black mb-3">2. Submit Proof</Text>
               
