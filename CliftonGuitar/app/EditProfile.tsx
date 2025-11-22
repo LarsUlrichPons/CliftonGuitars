@@ -46,16 +46,69 @@ const EditProfile = () => {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState('**********'); // Just visual
   
+  // Validation States
+  const [errors, setErrors] = useState({
+    username: '',
+    firstname: '',
+    lastname: '',
+    phone: ''
+  });
+  
   const [showSuccess, setShowSuccess] = useState(false); 
   
   // Keep track of original data to detect changes
   const [originalData, setOriginalData] = useState<any>({});
 
-  // Back Handler Modal State
+  // Modal States
   const [showBackModal, setShowBackModal] = useState(false);
   const [backFadeAnim] = useState(new Animated.Value(0));
 
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
+
+  // Validation function
+  const validateForm = () => {
+    const newErrors = {
+      username: '',
+      firstname: '',
+      lastname: '',
+      phone: ''
+    };
+
+    let isValid = true;
+
+    // Username validation
+    if (!username.trim()) {
+      newErrors.username = 'Username is required';
+      isValid = false;
+    }
+
+    // First name validation
+    if (!firstname.trim()) {
+      newErrors.firstname = 'First name is required';
+      isValid = false;
+    }
+
+    // Last name validation
+    if (!lastname.trim()) {
+      newErrors.lastname = 'Last name is required';
+      isValid = false;
+    }
+
+    // Phone validation (optional but if provided, must be valid)
+    const cleanedPhone = getCleanedPhoneNumber();
+    if (cleanedPhone && cleanedPhone.length !== 11) {
+      newErrors.phone = 'Phone number must be 11 digits';
+      isValid = false;
+    }
+
+    setErrors(newErrors);
+    return isValid;
+  };
+
+  // Clear error when user starts typing
+  const clearError = (field: keyof typeof errors) => {
+    setErrors(prev => ({ ...prev, [field]: '' }));
+  };
 
   // Phone number formatting function
   const formatPhoneNumber = (value: string) => {
@@ -73,6 +126,7 @@ const EditProfile = () => {
   const handlePhoneChange = (text: string) => {
     const formatted = formatPhoneNumber(text);
     setPhone(formatted);
+    clearError('phone');
   };
 
   // Get cleaned phone number (without dashes) for validation and storage
@@ -133,6 +187,12 @@ const EditProfile = () => {
     fetchUserData();
   }, []);
 
+  // Check if form is valid (all required fields filled)
+  const isFormValid = 
+    username.trim() !== '' && 
+    firstname.trim() !== '' && 
+    lastname.trim() !== '';
+
   // Detect changes - compare with cleaned phone number
   const isDataChanged = 
     username !== (originalData.username || "") || 
@@ -140,6 +200,9 @@ const EditProfile = () => {
     lastname !== (originalData.last_name || "") ||
     getCleanedPhoneNumber() !== (originalData.contact_num || "") ||
     base64Image !== null;
+
+  // Save button should be enabled only when there are changes AND form is valid
+  const canSave = isDataChanged && isFormValid && !saving;
 
   // 2. Back Handler Effect
   useEffect(() => {
@@ -241,6 +304,8 @@ const EditProfile = () => {
   // 7. Save Changes
   const handleSave = async () => {
     if (Platform.OS !== 'web') Keyboard.dismiss();
+    
+    // No need to validate empty fields here since save button is already disabled
     setSaving(true);
 
     try {
@@ -386,13 +451,13 @@ const EditProfile = () => {
             <Text className="text-xl font-bold text-black">My Profile</Text>
             <TouchableOpacity
               onPress={handleSave}
-              disabled={!isDataChanged || saving}
-              className={`p-2 ${isDataChanged ? 'opacity-100' : 'opacity-50'}`}
+              disabled={!canSave} // CHANGED: Use canSave instead of isDataChanged
+              className={`p-2 ${canSave ? 'opacity-100' : 'opacity-50'}`} // CHANGED: Use canSave for opacity
             >
               {saving ? (
                  <ActivityIndicator size="small" color="#2563EB" />
               ) : (
-                 <Text className={`text-base font-semibold ${isDataChanged ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text>
+                 <Text className={`text-base font-semibold ${canSave ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text> // CHANGED: Use canSave for text color
               )}
             </TouchableOpacity>
           </View>
@@ -435,39 +500,63 @@ const EditProfile = () => {
               <View className="bg-white p-6 mx-4 rounded-xl shadow-sm border border-gray-100">
                 
                 {/* Username */}
-                <View className="mb-4 border-b border-gray-300">
+                <View className={`mb-4 border-b ${errors.username ? 'border-red-500' : 'border-gray-300'}`}>
                   <Text className="text-sm text-gray-500">Username:</Text>
                   <TextInput
                     className="text-base text-black pb-1 font-semibold h-10"
                     value={username}
-                    onChangeText={setUsername}
+                    onChangeText={(text) => {
+                      setUsername(text);
+                      clearError('username');
+                    }}
                     returnKeyType="next"
                     style={webInputStyle}
+                    placeholder="Enter username"
+                    placeholderTextColor="#A0A0A0"
                   />
+                  {errors.username ? (
+                    <Text className="text-red-500 text-xs mt-1">{errors.username}</Text>
+                  ) : null}
                 </View>
 
                 {/* First Name */}
-                <View className="mb-4 border-b border-gray-300">
+                <View className={`mb-4 border-b ${errors.firstname ? 'border-red-500' : 'border-gray-300'}`}>
                   <Text className="text-sm text-gray-500">First Name:</Text>
                   <TextInput
-                    className=" capitalize text-base text-black pb-1 font-semibold h-10"
+                    className="capitalize text-base text-black pb-1 font-semibold h-10"
                     value={firstname}
-                    onChangeText={setFirstname}
+                    onChangeText={(text) => {
+                      setFirstname(text);
+                      clearError('firstname');
+                    }}
                     returnKeyType="next"
                     style={webInputStyle}
+                    placeholder="Enter first name"
+                    placeholderTextColor="#A0A0A0"
                   />
+                  {errors.firstname ? (
+                    <Text className="text-red-500 text-xs mt-1">{errors.firstname}</Text>
+                  ) : null}
                 </View>
 
                 {/* Last Name */}
-                <View className="mb-4 border-b border-gray-300">
+                <View className={`mb-4 border-b ${errors.lastname ? 'border-red-500' : 'border-gray-300'}`}>
                   <Text className="text-sm text-gray-500">Last Name:</Text>
                   <TextInput
-                    className=" capitalize text-base text-black pb-1 font-semibold h-10"
+                    className="capitalize text-base text-black pb-1 font-semibold h-10"
                     value={lastname}
-                    onChangeText={setLastname}
+                    onChangeText={(text) => {
+                      setLastname(text);
+                      clearError('lastname');
+                    }}
                     returnKeyType="next"
                     style={webInputStyle}
+                    placeholder="Enter last name"
+                    placeholderTextColor="#A0A0A0"
                   />
+                  {errors.lastname ? (
+                    <Text className="text-red-500 text-xs mt-1">{errors.lastname}</Text>
+                  ) : null}
                 </View>
                 
                 {/* Email (Read Only) */}
@@ -482,7 +571,7 @@ const EditProfile = () => {
                 </View>
                 
                 {/* Phone Number */}
-                <View className="mb-4 border-b border-gray-300">
+                <View className={`mb-4 border-b ${errors.phone ? 'border-red-500' : 'border-gray-300'}`}>
                   <Text className="text-sm text-gray-500">Phone#:</Text>
                   <TextInput
                     className="text-base text-black pb-1 font-semibold h-10"
@@ -495,6 +584,9 @@ const EditProfile = () => {
                     placeholder="0917-123-4567"
                     placeholderTextColor="#A0A0A0"
                   />
+                  {errors.phone ? (
+                    <Text className="text-red-500 text-xs mt-1">{errors.phone}</Text>
+                  ) : null}
                 </View>
                 
                 {/* Password (Link) */}
