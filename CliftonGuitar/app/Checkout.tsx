@@ -197,7 +197,7 @@ const Checkout = () => {
         router.replace('/(tabs)/home'); 
     };
 
-    // ⭐️ MAIN ORDER LOGIC ⭐️
+    // MAIN ORDER LOGIC 
     const placeOrder = async () => {
         setPlacingOrder(true);
         try {
@@ -296,7 +296,9 @@ const Checkout = () => {
         if (selectedPayment === 'Gcash') {
             router.push({
                 pathname: "/PaymentGcash", 
-                params: { total: total.toString() }  
+                params: { total: total.toString(),
+                          selectedItems: JSON.stringify(checkoutItems)
+                 }  
             });
         } else if (selectedPayment === 'Cash on Delivery') {
             placeOrder(); 

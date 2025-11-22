@@ -185,12 +185,15 @@ export type Database = {
       }
       orders: {
         Row: {
+          cancellation_proof_url: string | null
           cancellation_reason: string | null
           cancellation_status: string | null
           created_at: string | null
           id: number
           payment_method: string
+          payment_phone_no: string | null
           payment_proof_url: string | null
+          payment_ref_no: string | null
           shipping_address: string
           status: Database["public"]["Enums"]["order_status_type"] | null
           total_amount: number
@@ -198,12 +201,15 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          cancellation_proof_url?: string | null
           cancellation_reason?: string | null
           cancellation_status?: string | null
           created_at?: string | null
           id?: number
           payment_method: string
+          payment_phone_no?: string | null
           payment_proof_url?: string | null
+          payment_ref_no?: string | null
           shipping_address: string
           status?: Database["public"]["Enums"]["order_status_type"] | null
           total_amount: number
@@ -211,12 +217,15 @@ export type Database = {
           user_id: string
         }
         Update: {
+          cancellation_proof_url?: string | null
           cancellation_reason?: string | null
           cancellation_status?: string | null
           created_at?: string | null
           id?: number
           payment_method?: string
+          payment_phone_no?: string | null
           payment_proof_url?: string | null
+          payment_ref_no?: string | null
           shipping_address?: string
           status?: Database["public"]["Enums"]["order_status_type"] | null
           total_amount?: number
@@ -276,6 +285,7 @@ export type Database = {
           processed_by_employee_id: string | null
           refund_amount: number
           refund_date: string | null
+          refund_proof_url: string | null
           refund_reason: string | null
         }
         Insert: {
@@ -284,6 +294,7 @@ export type Database = {
           processed_by_employee_id?: string | null
           refund_amount: number
           refund_date?: string | null
+          refund_proof_url?: string | null
           refund_reason?: string | null
         }
         Update: {
@@ -292,6 +303,7 @@ export type Database = {
           processed_by_employee_id?: string | null
           refund_amount?: number
           refund_date?: string | null
+          refund_proof_url?: string | null
           refund_reason?: string | null
         }
         Relationships: [
@@ -301,13 +313,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "orders"
             referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "refunds_processed_by_employee_id_fkey"
-            columns: ["processed_by_employee_id"]
-            isOneToOne: false
-            referencedRelation: "employees"
-            referencedColumns: ["employee_id"]
           },
         ]
       }

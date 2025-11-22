@@ -56,8 +56,8 @@ export default function MyOrders() {
   const [loading, setLoading] = useState(true);
   
   // Popup States
-  const [showConfirmPopup, setShowConfirmPopup] = useState(false); // ⭐️ Confirmation Modal
-  const [showSuccessPopup, setShowSuccessPopup] = useState(false); // ⭐️ Success Modal
+  const [showConfirmPopup, setShowConfirmPopup] = useState(false);
+  const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   
   const [fadeAnim] = useState(new Animated.Value(0));
@@ -129,7 +129,7 @@ export default function MyOrders() {
     router.push(`/OrderDetails?id=${orderId}&status=${currentStatus || ''}`);
   };
 
-  // ⭐️ ACTION: Click "Order Received"
+  // ACTION: Click "Order Received"
   const handleOrderReceivedPress = (orderId: number, event: any) => {
     event.stopPropagation();
     setSelectedOrderId(orderId);
@@ -137,7 +137,7 @@ export default function MyOrders() {
     Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
   };
 
-  // ⭐️ ACTION: Confirm Receipt (Updates Database)
+  // ACTION: Confirm Receipt (Updates Database)
   const confirmReceipt = async () => {
     if (!selectedOrderId) return;
 
