@@ -55,7 +55,7 @@ const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, on
             visible={visible}
         >
             <View className="flex-1 items-center justify-center bg-gray-600/60 p-6">
-                <View className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+                <View className="bg-white rounded-xl w-full max-w-sm p-6">
                     <Text className="text-xl font-extrabold text-gray-800 text-center mb-6">
                         Order Placed Successfully
                     </Text>
@@ -316,7 +316,7 @@ const Checkout = () => {
             <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
             <View className="flex-1 bg-gray-100">
                 {/* Header */}
-                <View className="bg-white border-b border-gray-200 shadow-sm pt-6 pb-5 px-4 flex-row items-center">
+                <View className="bg-white border-b border-gray-200 pt-6 pb-5 px-4 flex-row items-center">
                     <TouchableOpacity className="pr-3" onPress={() => router.back()}>
                         <MaterialCommunityIcons name="chevron-left" size={30} color="#1a1a1a" />
                     </TouchableOpacity>
@@ -428,7 +428,7 @@ const Checkout = () => {
                             onPress={handleFinalCheckout} 
                             className={`mt-6 p-4 rounded-xl items-center ${
                                 total === 0 || selectedPayment === '' || placingOrder 
-                                ? 'bg-gray-300' : 'bg-[#2E2F2A] shadow-lg'
+                                ? 'bg-gray-300' : 'bg-[#2E2F2A]'
                             }`}
                             disabled={total === 0 || selectedPayment === '' || placingOrder}
                         >

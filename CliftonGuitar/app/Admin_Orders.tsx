@@ -584,29 +584,69 @@ export default function Admin_Orders() {
         </View>
       </Modal>
 
-      <Modal visible={showShipmentModal} transparent animationType="slide" onRequestClose={() => setShowShipmentModal(false)}>
-         <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
-                <Text className="text-xl font-bold text-gray-900 mb-4">{isShipmentReadOnly ? "Shipment Details" : "Edit Shipment"}</Text>
-                <View className="mb-4">
-                    <Text className="text-sm font-medium text-gray-700 mb-1">Carrier Name</Text>
-                    <TextInput value={carrier} onChangeText={setCarrier} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} />
-                </View>
-                <View className="mb-4">
-                    <Text className="text-sm font-medium text-gray-700 mb-1">Tracking Number</Text>
-                    <TextInput value={trackingNumber} onChangeText={setTrackingNumber} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} />
-                </View>
-                <View className="mb-6">
-                    <Text className="text-sm font-medium text-gray-700 mb-1">Estimated Delivery</Text>
-                    <TextInput value={estimatedDate} onChangeText={setEstimatedDate} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} />
-                </View>
-                <View className="flex-row gap-3">
-                     <TouchableOpacity onPress={() => setShowShipmentModal(false)} className="flex-1 bg-gray-200 py-3 rounded-xl items-center"><Text className="text-gray-700 font-bold">Close</Text></TouchableOpacity>
-                     {!isShipmentReadOnly && <TouchableOpacity onPress={saveShipment} className="flex-1 bg-blue-600 py-3 rounded-xl items-center"><Text className="text-white font-bold">Save</Text></TouchableOpacity>}
-                </View>
-            </View>
-         </View>
-      </Modal>
+        <Modal visible={showShipmentModal} transparent animationType="slide" onRequestClose={() => setShowShipmentModal(false)}>
+    <View className="flex-1 bg-black/50 justify-center items-center p-4">
+        <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+        <Text className="text-xl font-bold text-gray-900 mb-4">
+            {isShipmentReadOnly ? "Shipment Details" : "Edit Shipment"}
+        </Text>
+        
+        <View className="mb-4">
+            <Text className="text-sm font-medium text-gray-700 mb-1">Carrier Name</Text>
+            <TextInput 
+            value={carrier} 
+            onChangeText={setCarrier}
+            placeholder="J&T Express, LBC, Ninja Van, Lalamove"
+            placeholderTextColor="#9CA3AF"
+            className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`}
+            editable={!isShipmentReadOnly} 
+            />
+        </View>
+        
+        <View className="mb-4">
+            <Text className="text-sm font-medium text-gray-700 mb-1">Tracking Number</Text>
+            <TextInput 
+            value={trackingNumber} 
+            onChangeText={setTrackingNumber}
+            placeholder="Enter tracking number"
+            placeholderTextColor="#9CA3AF"
+            className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`}
+            editable={!isShipmentReadOnly} 
+            />
+        </View>
+        
+        <View className="mb-6">
+            <Text className="text-sm font-medium text-gray-700 mb-1">Estimated Delivery</Text>
+            <TextInput 
+            value={estimatedDate} 
+            onChangeText={setEstimatedDate}
+            placeholder="YYYY-MM-DD or Nov 25, 2025"
+            placeholderTextColor="#9CA3AF"
+            className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`}
+            editable={!isShipmentReadOnly} 
+            />
+        </View>
+        
+        <View className="flex-row gap-3">
+            <TouchableOpacity 
+            onPress={() => setShowShipmentModal(false)} 
+            className="flex-1 bg-gray-200 py-3 rounded-xl items-center"
+            >
+            <Text className="text-gray-700 font-bold">Close</Text>
+            </TouchableOpacity>
+            
+            {!isShipmentReadOnly && (
+            <TouchableOpacity 
+                onPress={saveShipment} 
+                className="flex-1 bg-blue-600 py-3 rounded-xl items-center"
+            >
+                <Text className="text-white font-bold">Save</Text>
+            </TouchableOpacity>
+            )}
+        </View>
+        </View>
+    </View>
+    </Modal>
 
       <Modal visible={!!viewImage} transparent={true} animationType="fade" onRequestClose={() => setViewImage(null)}>
         <View className="flex-1 bg-black/95 justify-center items-center p-4 relative">
