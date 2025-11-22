@@ -15,12 +15,12 @@ const Admin_DashBoard = () => {
   
   const showSidebar = isDesktop || isSidebarOpen;
 
-  // ⭐️ UPDATED: Added 'route' to Products
+  // UPDATED: Added 'route' to Products
   const menuItems = [
     { id: 'dashboard', name: 'Dashboard', icon: 'grid' },
     { id: 'messages', name: 'Messages', icon: 'message-square' },
-    { id: 'products', name: 'Products', icon: 'package', route: '/Admin_Products' }, // <--- ROUTE ADDED
-    { id: 'orders', name: 'Orders', icon: 'shopping-cart' },
+    { id: 'products', name: 'Products', icon: 'package', route: '/Admin_Products' },
+    { id: 'orders', name: 'Orders', icon: 'shopping-cart', route: '/Admin_Orders' },
     { id: 'customers', name: 'Customers', icon: 'users' },
     { id: 'finance', name: 'Finance', icon: 'dollar-sign' },
   ];

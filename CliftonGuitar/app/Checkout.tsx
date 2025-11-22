@@ -1,6 +1,6 @@
 import { Ionicons, MaterialIcons, FontAwesome5, FontAwesome, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter, useLocalSearchParams } from 'expo-router'; 
-import React, { useState, useEffect, useRef } from 'react';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router'; 
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
     View,
     Text,
@@ -10,31 +10,33 @@ import {
     Modal,
     ScrollView,
     Platform,
+    ActivityIndicator,
+    Alert
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { supabase } from '../lib/supabase';
 
-// ⭐️ START: Interface Definition moved to the global scope
+// START: Interface Definition
 interface CartItem {
-    id: number;
+    id: number; 
     name: string;
     price: number;
     quantity: number;
     image: string;
     selected: boolean;
+    cart_item_id?: number; 
 }
 
 interface OrderDetails {
     orderNumber: string;
-    totalAmount: string; // Formatted total
+    totalAmount: string;
     paymentMethod: string;
     estimatedDelivery: string;
 }
-// ⭐️ END: Interface Definition
+// END: Interface Definition
 
-// ⭐️ START: OrderSuccessModal Component (Defined globally)
+// START: OrderSuccessModal Component
 const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, onClose: () => void, details: OrderDetails }) => {
-    
-    // Automatically close and navigate after 4 seconds
     useEffect(() => {
         if (visible) {
             const timer = setTimeout(() => {
@@ -52,13 +54,8 @@ const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, on
             transparent={true}
             visible={visible}
         >
-            {/* Backdrop: Semi-transparent gray covering the whole screen */}
             <View className="flex-1 items-center justify-center bg-gray-600/60 p-6">
-                
-                {/* The Order Placed Success Card */}
                 <View className="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
-                    
-                    {/* Title and Header Text */}
                     <Text className="text-xl font-extrabold text-gray-800 text-center mb-6">
                         Order Placed Successfully
                     </Text>
@@ -66,32 +63,26 @@ const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, on
                     <Text className="text-sm text-gray-700 mb-2">
                         Your order has been received and is now being processed.
                     </Text>
-                    <Text className="text-sm text-gray-700 mb-6">
-                        You will receive a confirmation email shortly with your order details.
-                    </Text>
 
-                    {/* Order Details Summary Block */}
-                    <View className="bg-gray-100 p-4 rounded-lg mb-4">
-                        
-                        {/* Order Number */}
+                    <View className="bg-gray-100 p-4 rounded-lg mb-4 mt-4">
                         <View className="flex-row justify-between py-0.5">
                             <Text className="text-sm text-gray-600">Order Number:</Text>
                             <Text className="text-sm font-bold text-gray-800">{details.orderNumber}</Text>
                         </View>
                         
-                        {/* Total Amount */}
                         <View className="flex-row justify-between py-0.5">
                             <Text className="text-sm text-gray-600">Total Amount:</Text>
                             <Text className="text-sm font-bold text-gray-800">₱{details.totalAmount}</Text>
                         </View>
                         
-                        {/* Payment Method */}
                         <View className="flex-row justify-between py-0.5">
-                            <Text className="text-sm text-gray-600">Payment Method:</Text>
-                            <Text className="text-sm font-bold text-gray-800">{details.paymentMethod}</Text>
+                            <Text className="text-sm text-gray-600">Payment:</Text>
+                            {/* Dynamic Payment Status Text */}
+                            <Text className={`text-sm font-bold ${details.paymentMethod.includes('Paid') ? 'text-green-600' : 'text-orange-600'}`}>
+                                {details.paymentMethod}
+                            </Text>
                         </View>
 
-                        {/* Estimated Delivery */}
                         <View className="flex-row justify-between py-0.5 mt-1">
                             <Text className="text-sm text-gray-600">Estimated Delivery:</Text>
                             <Text className="text-sm font-bold text-gray-800">{details.estimatedDelivery}</Text>
@@ -101,13 +92,12 @@ const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, on
                     <Text className="text-xs text-center text-gray-500 mt-2">
                         Redirecting to home screen shortly...
                     </Text>
-
                 </View>
             </View>
         </Modal>
     );
 };
-// --- END: OrderSuccessModal Component ---
+// END: OrderSuccessModal Component
 
 
 // --- START: Helper Component (RadioButton) ---
@@ -118,18 +108,13 @@ interface RadioButtonProps {
     onPress: () => void;
 }
 
-const RadioButton: React.FC<RadioButtonProps> = ({
-    name,
-    icon,
-    isSelected,
-    onPress,
-}) => (
+const RadioButton: React.FC<RadioButtonProps> = ({ name, icon, isSelected, onPress }) => (
     <TouchableOpacity
         onPress={onPress}
-        className="flex-row items-center py-3 px-2 rounded-lg border border-gray-200 mb-2"
+        className={`flex-row items-center py-3 px-3 rounded-lg border mb-2 ${isSelected ? 'border-[#FFC700] bg-yellow-50' : 'border-gray-200 bg-white'}`}
     >
         {icon && <View className="mr-3">{icon}</View>}
-        <Text className="flex-1 text-base text-black">{name}</Text>
+        <Text className="flex-1 text-base text-black font-medium">{name}</Text>
         <MaterialIcons
             name={isSelected ? 'radio-button-checked' : 'radio-button-unchecked'}
             size={22}
@@ -144,41 +129,157 @@ const Checkout = () => {
     const [selectedPayment, setSelectedPayment] = useState('');
     const router = useRouter();
     const isMounted = useRef(true);
-    // ⭐️ New state for COD success modal
-    const [showOrderSuccess, setShowOrderSuccess] = useState(false); 
-
-    // GET DATA FROM ROUTE PARAMS
-    const params = useLocalSearchParams();
     
-    // Safely parse the complex object (selectedItems) and number data from the router params
+    const [showOrderSuccess, setShowOrderSuccess] = useState(false); 
+    const [placingOrder, setPlacingOrder] = useState(false);
+    
+    const [recipientName, setRecipientName] = useState("Loading...");
+    const [recipientPhone, setRecipientPhone] = useState("");
+    const [recipientAddress, setRecipientAddress] = useState("Fetching address...");
+    const [loadingAddress, setLoadingAddress] = useState(true);
+
+    const params = useLocalSearchParams();
     const checkoutItems: CartItem[] = params.selectedItems ? JSON.parse(params.selectedItems as string) : [];
     const subtotal = Number(params.subtotal || 0);
     const shippingFee = Number(params.shippingFee || 0);
     const total = Number(params.total || 0);
 
-    // ⭐️ Order details state for the COD success modal
-    const orderDetails: OrderDetails = {
-        orderNumber: '#2002', // Mock order number
-        totalAmount: total.toFixed(2), 
-        paymentMethod: 'Cash on Delivery', // Initial value, overridden for Gcash route
-        estimatedDelivery: 'Oct 26–28, 2025', 
-    };
+    const [finalOrderDetails, setFinalOrderDetails] = useState<OrderDetails>({
+        orderNumber: '...',
+        totalAmount: total.toLocaleString('en-PH'), 
+        paymentMethod: 'Cash on Delivery',
+        estimatedDelivery: '3-5 Days', 
+    });
+
+    useFocusEffect(
+        useCallback(() => {
+            const fetchUserAddress = async () => {
+                setLoadingAddress(true);
+                try {
+                    const { data: { user } } = await supabase.auth.getUser();
+                    if (!user) return;
+
+                    const { data, error } = await supabase
+                        .from('customers')
+                        .select('first_name, last_name, contact_num, address')
+                        .eq('user_id', user.id)
+                        .single();
+
+                    if (error) throw error;
+
+                    if (data) {
+                        setRecipientName(`${data.first_name} ${data.last_name}`);
+                        setRecipientPhone(data.contact_num || "No phone number");
+                        setRecipientAddress(data.address || "No address set");
+                    }
+                } catch (error) {
+                    console.log("Error fetching address:", error);
+                    setRecipientAddress("Could not load address. Please click Change.");
+                } finally {
+                    setLoadingAddress(false);
+                }
+            };
+            fetchUserAddress();
+        }, [])
+    );
 
     useEffect(() => {
         isMounted.current = true;
-        return () => {
-            isMounted.current = false;
-        };
+        return () => { isMounted.current = false; };
     }, []);
 
     const safeSetPayment = (payment: string) => {
         if (isMounted.current) setSelectedPayment(payment);
     };
 
-    // Function that runs when the modal timer finishes
     const handleModalCloseAndNavigate = () => {
         setShowOrderSuccess(false);
-        router.replace('/(tabs)/home'); // Go back to a non-payment screen
+        router.replace('/(tabs)/home'); 
+    };
+
+    // ⭐️ MAIN ORDER LOGIC ⭐️
+    const placeOrder = async () => {
+        setPlacingOrder(true);
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) throw new Error("User not authenticated");
+
+            // 1. Create Order Record
+            const status = 'To Ship';
+
+            const { data: orderData, error: orderError } = await supabase
+                .from('orders')
+                .insert({
+                    user_id: user.id,
+                    total_amount: total,
+                    payment_method: selectedPayment,
+                    shipping_address: recipientAddress,
+                    status: status
+                })
+                .select()
+                .single();
+
+            if (orderError) throw orderError;
+
+            // 2. Create Order Items
+            const orderItemsData = checkoutItems.map(item => ({
+                order_id: orderData.id,
+                product_id: item.id,
+                quantity: item.quantity,
+                price_at_purchase: item.price
+            }));
+
+            const { error: itemsError } = await supabase
+                .from('order_items')
+                .insert(orderItemsData);
+
+            if (itemsError) throw itemsError;
+
+            // 3. DEDUCT STOCK (Using RPC with 'as any' to bypass TS check)
+            for (const item of checkoutItems) {
+                // Cast function name to 'any'
+                const { error: stockError } = await supabase.rpc('decrease_stock' as any, {
+                    product_id_input: item.id,
+                    quantity_input: item.quantity
+                });
+                
+                if (stockError) console.error("Stock deduction failed for", item.name, stockError);
+            }
+
+            // 4. Clean up Cart
+            const cartIdsToDelete = checkoutItems
+                .map(item => item.cart_item_id)
+                .filter(id => id !== undefined && id !== null);
+
+            if (cartIdsToDelete.length > 0) {
+                await supabase
+                    .from('cart_items')
+                    .delete()
+                    .in('id', cartIdsToDelete);
+            }
+
+            // 5. Show Success
+            let statusText = selectedPayment;
+            if (selectedPayment === 'Cash on Delivery') {
+                statusText = 'To Pay - Cash on Delivery';
+            } else if (selectedPayment === 'Gcash') {
+                statusText = 'Paid - GCash';
+            }
+
+            setFinalOrderDetails({
+                orderNumber: `#${orderData.id}`,
+                totalAmount: total.toLocaleString('en-PH'), 
+                paymentMethod: statusText,
+                estimatedDelivery: '3-5 Days', 
+            });
+            setShowOrderSuccess(true);
+
+        } catch (error: any) {
+            console.error("Order failed:", error);
+            Alert.alert("Order Failed", "Something went wrong. Please try again.");
+        } finally {
+            setPlacingOrder(false);
+        }
     };
 
     const handleFinalCheckout = () => {
@@ -186,24 +287,24 @@ const Checkout = () => {
             alert('Cart is empty.');
             return;
         }
+        
+        if (!recipientAddress || recipientAddress === "No address set") {
+             alert('Please add a delivery address first.');
+             return;
+        }
 
         if (selectedPayment === 'Gcash') {
-            // 1. ROUTE PUSH FOR GCASH PAYMENT
             router.push({
                 pathname: "/PaymentGcash", 
-                params: { 
-                    total: total.toString(),
-                }  
+                params: { total: total.toString() }  
             });
         } else if (selectedPayment === 'Cash on Delivery') {
-            // 2. SHOW MODAL FOR COD PAYMENT
-            setShowOrderSuccess(true);
+            placeOrder(); 
         } else {
             alert('Please select a payment method.');
         }
     };
     
-    // ⭐️ Handler for 'Change' Address button
     const handleAddressChange = () => {
         router.push('/Address');
     }
@@ -231,43 +332,51 @@ const Checkout = () => {
                 >
                     {/* Delivery Address */}
                     <View className="flex-row p-4 bg-white mb-1 items-start">
-                        <View className="p-2 mr-4 bg-[#FFC700] rounded-lg self-stretch">
+                        <View className="p-2 mr-4 bg-[#FFC700] rounded-lg self-stretch justify-center">
                             <MaterialIcons name="location-on" size={30} color="#FFFFFF" />
                         </View>
 
-                        <View className="flex-1 pr-3">
-                            <Text className="text-sm text-gray-600 mb-1">Delivery Address</Text>
-                            <Text className="text-sm font-bold text-black">
-                                Aldous Gusion (+63) 945 527 0831
-                            </Text>
-                            <Text className="text-sm text-gray-700">
-                                299 Varona st, Barangay 97, Tondo I / II, Metro Manila
-                            </Text>
+                        <View className="flex-1 pr-3 justify-center">
+                            <Text className="text-xs text-gray-500 mb-1 uppercase font-bold tracking-wider">Delivery Address</Text>
+                            {loadingAddress ? (
+                                <ActivityIndicator size="small" color="#FFC700" />
+                            ) : (
+                                <>
+                                    <Text className="text-sm font-bold text-black mb-0.5">
+                                        {recipientName} 
+                                        <Text className="font-normal text-gray-600"> | {recipientPhone}</Text>
+                                    </Text>
+                                    <Text className="text-sm text-gray-700 leading-5">
+                                        {recipientAddress}
+                                    </Text>
+                                </>
+                            )}
                         </View>
-                        {/* ⭐️ ADDRESS CHANGE BUTTON MODIFIED ⭐️ */}
-                        <TouchableOpacity onPress={handleAddressChange}>
-                            <Text className="text-blue-500 font-semibold pt-1">Change</Text>
+                        
+                        <TouchableOpacity onPress={handleAddressChange} className="justify-center">
+                            <Text className="text-blue-600 font-semibold pt-1">Edit</Text>
                         </TouchableOpacity>
                     </View>
 
-                    {/* Product Items (Dynamically mapped) */}
+                    {/* Product Items */}
                     <View className="mt-1">
                         {checkoutItems.map(item => (
                             <View key={item.id} className="flex-row items-center p-4 bg-white border-b border-gray-100 last:border-b-0">
                                 <Image
                                     source={{ uri: item.image }}
-                                    className="w-20 h-20 rounded mr-4"
+                                    className="w-20 h-20 rounded mr-4 bg-gray-100"
+                                    resizeMode="cover"
                                 />
                                 <View className="flex-1">
-                                    <Text className="text-base font-semibold text-black">
+                                    <Text className="text-base font-semibold text-black mb-1" numberOfLines={2}>
                                         {item.name}
                                     </Text>
+                                    <Text className="text-xs text-gray-500">Qty: {item.quantity}</Text>
                                 </View>
                                 <View className="items-end ml-4">
                                     <Text className="text-base font-bold text-red-600">
                                         ₱{(item.price * item.quantity).toLocaleString('en-PH')}
                                     </Text>
-                                    <Text className="text-sm text-gray-500 mt-1">x{item.quantity}</Text>
                                 </View>
                             </View>
                         ))}
@@ -275,11 +384,11 @@ const Checkout = () => {
                     </View>
                 </ScrollView>
 
-                {/* Fixed Bottom Section - Payment Method & Payment Details */}
+                {/* Fixed Bottom Section */}
                 <View className="bg-white border-t border-gray-200">
                     {/* Payment Methods */}
-                    <View className="p-2 pt-3 bg-white border-b border-gray-100">
-                        <Text className="text-l text-gray-600 mb-3 font-bold">Payment Methods</Text>
+                    <View className="p-4 bg-white border-b border-gray-100">
+                        <Text className="text-base text-gray-800 mb-3 font-bold">Payment Methods</Text>
 
                         <RadioButton
                             name="Cash on Delivery"
@@ -297,39 +406,44 @@ const Checkout = () => {
                     </View>
 
                     {/* Payment Details */}
-                    <View className="bg-white pt-2 pb-4 pr-5 pl-5">
-                        <Text className="text-sm text-gray-600 mb-1 font-bold">Payment Details</Text>
+                    <View className="bg-white pt-4 pb-6 px-5">
+                        <Text className="text-sm text-gray-500 mb-2 font-bold uppercase tracking-wider">Payment Summary</Text>
                         <View className="flex-row justify-between py-1">
-                            <Text className="text-sm text-gray-700">Product Subtotal:</Text>
-                            <Text className="text-sm text-black">₱{subtotal.toLocaleString('en-PH')}</Text>
+                            <Text className="text-sm text-gray-600">Subtotal</Text>
+                            <Text className="text-sm text-black font-medium">₱{subtotal.toLocaleString('en-PH')}</Text>
                         </View>
                         <View className="flex-row justify-between py-1">
-                            <Text className="text-sm text-gray-700">Shipping Subtotal:</Text>
-                            <Text className="text-sm text-black">₱{shippingFee.toLocaleString('en-PH')}</Text>
+                            <Text className="text-sm text-gray-600">Shipping Fee</Text>
+                            <Text className="text-sm text-black font-medium">₱{shippingFee.toLocaleString('en-PH')}</Text>
                         </View>
-                        <View className="flex-row justify-between pt-3 mt-3 border-t border-gray-200">
+                        <View className="flex-row justify-between pt-3 mt-2 border-t border-gray-100">
                             <Text className="text-lg font-bold text-black">Total Payment</Text>
-                            <Text className="text-lg font-bold text-red-600">₱{total.toLocaleString('en-PH')}</Text>
+                            <Text className="text-xl font-extrabold text-[#FF9500]">₱{total.toLocaleString('en-PH')}</Text>
                         </View>
-                    </View>
-
-                    {/* Check Out Button */}
-                    <View className="bg-white border-t border-gray-200 p-4">
+                        
+                        {/* Check Out Button */}
                         <TouchableOpacity 
                             onPress={handleFinalCheckout} 
-                            className={`p-4 rounded-md items-center mx-1 ${total === 0 || selectedPayment === '' ? 'bg-gray-400' : 'bg-[#2E2F2A]'}`}
-                            disabled={total === 0 || selectedPayment === ''}
+                            className={`mt-6 p-4 rounded-xl items-center ${
+                                total === 0 || selectedPayment === '' || placingOrder 
+                                ? 'bg-gray-300' : 'bg-[#2E2F2A] shadow-lg'
+                            }`}
+                            disabled={total === 0 || selectedPayment === '' || placingOrder}
                         >
-                            <Text className="text-white text-lg font-bold">Check Out</Text>
+                            {placingOrder ? (
+                                <ActivityIndicator color="#FFF" />
+                            ) : (
+                                <Text className="text-white text-lg font-bold">Place Order</Text>
+                            )}
                         </TouchableOpacity>
                     </View>
                 </View>
 
-                {/* ⭐️ Render the Order Success Modal */}
+                {/* Render the Order Success Modal */}
                 <OrderSuccessModal
                     visible={showOrderSuccess}
                     onClose={handleModalCloseAndNavigate}
-                    details={orderDetails}
+                    details={finalOrderDetails}
                 />
             </View>
         </SafeAreaView>

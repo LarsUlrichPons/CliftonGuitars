@@ -70,7 +70,7 @@ const ProductDetailScreen = () => {
     const [showWishRemovedToast, setShowRemovedToast] = useState(false);
     const [addingToCart, setAddingToCart] = useState(false); 
     
-    // ⭐️ NEW: Stock State
+    // NEW: Stock State
     const [currentStock, setCurrentStock] = useState<number>(0);
 
     const rawPrice = Number(resolveParamToString(params.price, "0").replace(/[^0-9.]/g, ''));
@@ -96,7 +96,7 @@ const ProductDetailScreen = () => {
             setIsInWishlist(isWishlisted);
         };
         
-        // ⭐️ Fetch Stock from Inventory
+        // Fetch Stock from Inventory
         const fetchStock = async () => {
             const { data, error } = await supabase
                 .from('inventory')
@@ -184,7 +184,8 @@ const ProductDetailScreen = () => {
             setShowModal(false);
             setShowConfirmation(true);
             setTimeout(() => setShowConfirmation(false), 3000);
-            setSelectedQuantity(1); 
+            setSelectedQuantity(1);
+            router.push('/(tabs)/cart'); 
 
         } catch (error: any) {
             Alert.alert("Error", error.message);

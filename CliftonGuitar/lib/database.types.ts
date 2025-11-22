@@ -141,6 +141,98 @@ export type Database = {
           },
         ]
       }
+      order_items: {
+        Row: {
+          id: number
+          is_rated: boolean | null
+          order_id: number
+          price_at_purchase: number
+          product_id: number | null
+          quantity: number
+        }
+        Insert: {
+          id?: number
+          is_rated?: boolean | null
+          order_id: number
+          price_at_purchase: number
+          product_id?: number | null
+          quantity: number
+        }
+        Update: {
+          id?: number
+          is_rated?: boolean | null
+          order_id?: number
+          price_at_purchase?: number
+          product_id?: number | null
+          quantity?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["product_id"]
+          },
+        ]
+      }
+      orders: {
+        Row: {
+          cancellation_reason: string | null
+          cancellation_status: string | null
+          created_at: string | null
+          id: number
+          payment_method: string
+          payment_proof_url: string | null
+          shipping_address: string
+          status: Database["public"]["Enums"]["order_status_type"] | null
+          total_amount: number
+          updated_at: string | null
+          user_id: string
+        }
+        Insert: {
+          cancellation_reason?: string | null
+          cancellation_status?: string | null
+          created_at?: string | null
+          id?: number
+          payment_method: string
+          payment_proof_url?: string | null
+          shipping_address: string
+          status?: Database["public"]["Enums"]["order_status_type"] | null
+          total_amount: number
+          updated_at?: string | null
+          user_id: string
+        }
+        Update: {
+          cancellation_reason?: string | null
+          cancellation_status?: string | null
+          created_at?: string | null
+          id?: number
+          payment_method?: string
+          payment_proof_url?: string | null
+          shipping_address?: string
+          status?: Database["public"]["Enums"]["order_status_type"] | null
+          total_amount?: number
+          updated_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_orders_customers"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       products: {
         Row: {
           category: string | null
@@ -177,15 +269,115 @@ export type Database = {
         }
         Relationships: []
       }
+      refunds: {
+        Row: {
+          id: number
+          order_id: number
+          processed_by_employee_id: string | null
+          refund_amount: number
+          refund_date: string | null
+          refund_reason: string | null
+        }
+        Insert: {
+          id?: number
+          order_id: number
+          processed_by_employee_id?: string | null
+          refund_amount: number
+          refund_date?: string | null
+          refund_reason?: string | null
+        }
+        Update: {
+          id?: number
+          order_id?: number
+          processed_by_employee_id?: string | null
+          refund_amount?: number
+          refund_date?: string | null
+          refund_reason?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "refunds_processed_by_employee_id_fkey"
+            columns: ["processed_by_employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
+        ]
+      }
+      shipments: {
+        Row: {
+          actual_delivery_date: string | null
+          carrier: string | null
+          created_at: string | null
+          estimated_delivery_date: string | null
+          id: number
+          order_id: number
+          status: Database["public"]["Enums"]["shipment_status_type"] | null
+          tracking_number: string | null
+        }
+        Insert: {
+          actual_delivery_date?: string | null
+          carrier?: string | null
+          created_at?: string | null
+          estimated_delivery_date?: string | null
+          id?: number
+          order_id: number
+          status?: Database["public"]["Enums"]["shipment_status_type"] | null
+          tracking_number?: string | null
+        }
+        Update: {
+          actual_delivery_date?: string | null
+          carrier?: string | null
+          created_at?: string | null
+          estimated_delivery_date?: string | null
+          id?: number
+          order_id?: number
+          status?: Database["public"]["Enums"]["shipment_status_type"] | null
+          tracking_number?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "shipments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      decrease_stock: {
+        Args: { product_id_input: number; quantity_input: number }
+        Returns: undefined
+      }
     }
     Enums: {
       employee_status: "Active" | "Suspended" | "Inactive"
+      order_status_type:
+        | "To Pay"
+        | "To Ship"
+        | "To Receive"
+        | "Completed"
+        | "Return/Refunded"
+        | "Cancelled"
+      shipment_status_type:
+        | "Pending"
+        | "In Transit"
+        | "Out for Delivery"
+        | "Delivered"
+        | "Failed Attempt"
+        | "Returned"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -314,6 +506,22 @@ export const Constants = {
   public: {
     Enums: {
       employee_status: ["Active", "Suspended", "Inactive"],
+      order_status_type: [
+        "To Pay",
+        "To Ship",
+        "To Receive",
+        "Completed",
+        "Return/Refunded",
+        "Cancelled",
+      ],
+      shipment_status_type: [
+        "Pending",
+        "In Transit",
+        "Out for Delivery",
+        "Delivered",
+        "Failed Attempt",
+        "Returned",
+      ],
     },
   },
 } as const

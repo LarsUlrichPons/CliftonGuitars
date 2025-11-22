@@ -11,8 +11,11 @@ import {
   Image,
   Modal,
   Animated,
+  Alert,
+  ActivityIndicator
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { supabase } from "../lib/supabase";
 
 const CancelOrder = () => {
   const router = useRouter();
@@ -23,6 +26,7 @@ const CancelOrder = () => {
   const [showDropdown, setShowDropdown] = useState(false);
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [fadeAnim] = useState(new Animated.Value(0));
+  const [submitting, setSubmitting] = useState(false);
 
   const HEADER_TOP_PADDING =
     Platform.OS === "android" ? (StatusBar.currentHeight || 50) + 10 : 60;
@@ -38,13 +42,12 @@ const CancelOrder = () => {
   ];
 
   // Get order details from params
-  const orderDetails = {
-    id: params.orderId ? parseInt(params.orderId as string) : 0,
-    name: params.productName as string || "Product Name",
-    price: params.price ? parseInt(params.price as string) : 0,
-    imageUrl: params.imageUrl as string || "https://placehold.co/100x100/FFCC80/000000?text=PRODUCT",
-    status: params.status as string || "To Pay"
-  };
+  // We expect 'orderId' to be passed. Other details might not be fully passed or needed for display only.
+  const orderId = params.orderId ? parseInt(params.orderId as string) : 0;
+  const productName = params.productName as string || "Product";
+  const price = params.price ? parseFloat(params.price as string) : 0;
+  const imageUrl = params.imageUrl as string;
+  const status = params.status as string;
 
   const showSuccessPopupHandler = () => {
     setShowSuccessPopup(true);
@@ -62,24 +65,37 @@ const CancelOrder = () => {
       useNativeDriver: true,
     }).start(() => {
       setShowSuccessPopup(false);
-      // Navigate back to MyOrders with Cancelled tab active and pass cancellation data
-      router.push({
-        pathname: '/MyOrders',
-        params: { 
-          activeTab: 'Cancelled',
-          cancelledOrderId: orderDetails.id.toString(),
-          cancellationReason: selectedReason,
-          previousStatus: orderDetails.status
-        }
+      // Navigate back to MyOrders
+      router.replace({
+         pathname: "/(tabs)/profile", // Go back to profile/orders tab
       });
     });
   };
 
-  const handleSubmitCancellation = () => {
-    if (selectedReason && isConfirmed) {
-      // Here you would typically make an API call to submit the cancellation
-      console.log(`Cancelling order ${orderDetails.id} for reason: ${selectedReason}`);
-      showSuccessPopupHandler();
+  // MAIN UPDATE LOGIC 
+  const handleSubmitCancellation = async () => {
+    if (!selectedReason || !isConfirmed) return;
+
+    setSubmitting(true);
+
+    try {
+        const { error } = await supabase
+            .from('orders')
+            .update({
+                status: 'Cancelled',
+                cancellation_status: 'Cancelled',
+                cancellation_reason: selectedReason
+            })
+            .eq('id', orderId);
+
+        if (error) throw error;
+
+        showSuccessPopupHandler();
+
+    } catch (error: any) {
+        Alert.alert("Error", error.message || "Failed to cancel order");
+    } finally {
+        setSubmitting(false);
     }
   };
 
@@ -109,24 +125,21 @@ const CancelOrder = () => {
               <Feather name="check-circle" size={24} color="#10B981" />
             </View>
             <Text className="text-xl font-bold text-gray-800 text-center">
-              Cancel Request
+              Order Cancelled
             </Text>
           </View>
 
           {/* Message */}
           <View className="items-center mb-6">
             <Text className="text-base text-gray-600 text-center leading-6">
-              Your cancellation request has been submitted.
-            </Text>
-            <Text className="text-base text-gray-600 text-center leading-6 mt-2">
-              Please wait for confirmation from the seller.
+              Your order has been successfully cancelled.
             </Text>
           </View>
 
           {/* OK Button */}
           <TouchableOpacity
             onPress={hideSuccessPopup}
-            className="bg-green-500 py-3 rounded-xl mt-2"
+            className="bg-green-500 py-3 rounded-xl mt-2 w-full"
           >
             <Text className="text-white text-center font-bold text-base">
               OK
@@ -161,16 +174,16 @@ const CancelOrder = () => {
         <View className="bg-white mx-4 mt-4 rounded-xl shadow-sm border border-gray-100 p-4">
           <View className="flex-row items-center">
             <Image
-              source={{ uri: orderDetails.imageUrl }}
-              className="w-16 h-16 rounded mr-4"
+              source={{ uri: imageUrl || 'https://via.placeholder.com/100' }}
+              className="w-16 h-16 rounded mr-4 bg-gray-100"
               resizeMode="cover"
             />
             <View className="flex-1">
-              <Text className="text-base font-semibold text-black mb-1">
-                {orderDetails.name}
+              <Text className="text-base font-semibold text-black mb-1" numberOfLines={2}>
+                {productName}
               </Text>
               <Text className="text-xl font-bold text-red-600">
-                ₱{orderDetails.price.toLocaleString("en-PH")}
+                ₱{price.toLocaleString("en-PH")}
               </Text>
             </View>
           </View>
@@ -201,7 +214,7 @@ const CancelOrder = () => {
             {/* Dropdown Options */}
             {showDropdown && (
               <View className="border border-gray-300 border-t-0 rounded-b-lg bg-white mt-[-1] max-h-60">
-                <ScrollView>
+                <ScrollView nestedScrollEnabled>
                   {cancellationReasons.map((reason, index) => (
                     <TouchableOpacity
                       key={reason}
@@ -241,14 +254,18 @@ const CancelOrder = () => {
           {/* Submit Button */}
           <TouchableOpacity
             onPress={handleSubmitCancellation}
-            disabled={!selectedReason || !isConfirmed}
+            disabled={!selectedReason || !isConfirmed || submitting}
             className={`py-4 rounded-xl ${
-              selectedReason && isConfirmed ? 'bg-red-500' : 'bg-gray-400'
+              selectedReason && isConfirmed && !submitting ? 'bg-red-500' : 'bg-gray-400'
             }`}
           >
-            <Text className="text-white text-center font-bold text-base">
-              Submit Cancellation Request
-            </Text>
+            {submitting ? (
+                 <ActivityIndicator color="#fff" />
+            ) : (
+                 <Text className="text-white text-center font-bold text-base">
+                   Submit Cancellation Request
+                 </Text>
+            )}
           </TouchableOpacity>
         </View>
 
