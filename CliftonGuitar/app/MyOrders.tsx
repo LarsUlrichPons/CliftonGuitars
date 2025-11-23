@@ -115,9 +115,15 @@ export default function MyOrders() {
     }, [])
   );
 
+    useEffect(() => {
+  // Refresh orders whenever the active tab changes
+  fetchOrders();
+}, [activeTab]);
+
   const filteredOrders = orders.filter((order) => (order.status || 'To Pay') === activeTab);
 
   const scrollRef = React.useRef<ScrollView>(null);
+
   useEffect(() => {
     const index = TABS.findIndex(tab => tab === activeTab);
     if (scrollRef.current && index >= 0) {

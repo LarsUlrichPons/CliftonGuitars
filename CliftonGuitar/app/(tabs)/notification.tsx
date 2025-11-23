@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useMemo, useRef, useState } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
+import React, { useMemo, useRef, useState, useEffect, useCallback } from "react";
 import {
   Animated,
   LayoutChangeEvent,
@@ -9,27 +9,21 @@ import {
   Text,
   TouchableOpacity,
   View,
+  ActivityIndicator,
+  Alert
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { supabase } from "../../lib/supabase";
 
-// Notification type definition
+// Notification type definition matching DB
 interface NotificationItem {
   id: number;
   type: "sale" | "update" | "system";
   title: string;
   message: string;
-  time: string;
-  isNew: boolean;
+  created_at: string;
+  is_read: boolean;
 }
-
-// Mock notifications
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  { id: 1, type: "sale", title: "Flash Sale Alert!", message: "20% off all acoustic guitars ends tonight!", time: "1h ago", isNew: true },
-  { id: 2, type: "update", title: "Order Shipped", message: "Your order #39482 is now out for delivery.", time: "5h ago", isNew: true },
-  { id: 3, type: "system", title: "New Privacy Policy", message: "We updated our terms and conditions. Tap to review.", time: "1d ago", isNew: false },
-  { id: 4, type: "sale", title: "New Product Drop", message: 'Check out the limited edition "Midnight Burst" Strat.', time: "2d ago", isNew: false },
-  { id: 5, type: "update", title: "Inventory Update", message: "The vintage Gibson Les Paul is back in stock!", time: "3d ago", isNew: false },
-];
 
 // Helper for notification icon/dot
 const getNotificationStyles = (type: NotificationItem["type"]) => {
@@ -43,6 +37,25 @@ const getNotificationStyles = (type: NotificationItem["type"]) => {
     default:
       return { dot: "bg-gray-400", icon: "bell-outline" };
   }
+};
+
+// Helper for relative time (e.g. "2h ago")
+const getRelativeTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+    
+    let interval = seconds / 31536000;
+    if (interval > 1) return Math.floor(interval) + "y ago";
+    interval = seconds / 2592000;
+    if (interval > 1) return Math.floor(interval) + "mo ago";
+    interval = seconds / 86400;
+    if (interval > 1) return Math.floor(interval) + "d ago";
+    interval = seconds / 3600;
+    if (interval > 1) return Math.floor(interval) + "h ago";
+    interval = seconds / 60;
+    if (interval > 1) return Math.floor(interval) + "m ago";
+    return "Just now";
 };
 
 // --- Swipeable Notification Item ---
@@ -104,21 +117,21 @@ const SwipeableNotification = ({
       <Animated.View
         style={{ transform: [{ translateX }] }}
         {...panResponder.panHandlers}
-        className={`flex-row p-4 items-start ${notification.isNew ? "bg-blue-50" : "bg-white"}`}
+        className={`flex-row p-4 items-start ${!notification.is_read ? "bg-blue-50" : "bg-white"}`}
       >
         {/* Status Dot & Icon */}
         <View className="flex-col items-center mr-3 pt-1">
-          <View className={`w-2 h-2 rounded-full ${notification.isNew ? dot : "bg-transparent"} mb-2`} />
-          <MaterialCommunityIcons name={icon as any} size={26} color={notification.isNew ? dot.replace("bg-", "#") : "#6b7280"} />
+          <View className={`w-2 h-2 rounded-full ${!notification.is_read ? dot : "bg-transparent"} mb-2`} />
+          <MaterialCommunityIcons name={icon as any} size={26} color={!notification.is_read ? dot.replace("bg-", "#") : "#6b7280"} />
         </View>
 
         {/* Text Content */}
         <View className="flex-1">
-          <Text className={`text-base text-[#1a1a1a] ${notification.isNew ? "font-extrabold" : "font-semibold"}`}>
+          <Text className={`text-base text-[#1a1a1a] ${!notification.is_read ? "font-extrabold" : "font-semibold"}`}>
             {notification.title}
           </Text>
           <Text className="text-sm text-gray-600 mt-1">{notification.message}</Text>
-          <Text className="text-xs text-gray-400 mt-2">{notification.time}</Text>
+          <Text className="text-xs text-gray-400 mt-2">{getRelativeTime(notification.created_at)}</Text>
         </View>
       </Animated.View>
     </View>
@@ -128,12 +141,84 @@ const SwipeableNotification = ({
 // --- Main Notification Screen ---
 const Notification = () => {
   const router = useRouter();
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const handleDelete = (id: number) => setNotifications(prev => prev.filter(n => n.id !== id));
+  // 1. Fetch Initial Data
+  const fetchNotifications = async () => {
+      try {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (!user) return;
+
+          const { data, error } = await supabase
+            .from('notifications')
+            .select('*')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false });
+
+          if (error) throw error;
+          setNotifications((data as unknown) as NotificationItem[] || []);
+      } catch (error) {
+          console.error(error);
+      } finally {
+          setLoading(false);
+      }
+  };
+
+  // 2. Realtime Subscription
+  useEffect(() => {
+      fetchNotifications();
+
+      const subscription = supabase
+        .channel('public:notifications')
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'notifications' },
+          (payload) => {
+              // Add new notification to top of list instantly
+              const newNotif = payload.new as NotificationItem;
+              setNotifications(prev => [newNotif, ...prev]);
+          }
+        )
+        .subscribe();
+
+      return () => {
+          supabase.removeChannel(subscription);
+      };
+  }, []);
+
+  const handleDelete = async (id: number) => {
+      // Optimistic update
+      setNotifications(prev => prev.filter(n => n.id !== id));
+      // DB update
+      await supabase.from('notifications').delete().eq('id', id);
+  };
+
   const handleBack = () => router.back();
-  const handleReadAll = () => setNotifications(prev => prev.map(n => ({ ...n, isNew: false })));
-  const unreadCount = notifications.filter(n => n.isNew).length;
+
+  const handleReadAll = async () => {
+      // Optimistic update
+      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+      
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+          await supabase
+            .from('notifications')
+            .update({ is_read: true })
+            .eq('user_id', user.id)
+            .eq('is_read', false);
+      }
+  };
+
+  const unreadCount = notifications.filter(n => !n.is_read).length;
+
+  if (loading) {
+      return (
+          <View className="flex-1 justify-center items-center bg-white">
+              <ActivityIndicator size="large" color="#2E2F2A" />
+          </View>
+      );
+  }
 
   return (
     <View className="flex-1 bg-gray-100">

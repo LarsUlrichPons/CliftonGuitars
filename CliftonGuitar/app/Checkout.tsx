@@ -205,7 +205,7 @@ const Checkout = () => {
             if (!user) throw new Error("User not authenticated");
 
             // 1. Create Order Record
-            const status = 'To Ship';
+            const status = selectedPayment === 'Cash on Delivery' ? 'To Pay' : 'To Ship';
 
             const { data: orderData, error: orderError } = await supabase
                 .from('orders')

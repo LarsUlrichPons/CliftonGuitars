@@ -163,7 +163,7 @@ export default function ProductsScreen() {
                         className="w-full h-full"
                         resizeMode="cover"
                       />
-                      {/* ⭐️ OUT OF STOCK OVERLAY (RED) ⭐️ */}
+                      {/* OUT OF STOCK OVERLAY (RED) */}
                       {isOutOfStock && (
                           <View className="absolute inset-0 bg-red-600/80 justify-center items-center z-20">
                               <Text className="text-white font-extrabold text-sm tracking-widest border-2 border-white px-2 py-1">OUT OF STOCK</Text>
