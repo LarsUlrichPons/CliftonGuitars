@@ -1,12 +1,14 @@
 import Categories from "@/components/Categories";
 import BestSellerDropdown from "@/components/DropDown";
 import SearchBar from "@/components/searchbar";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ScrollView, Text, View } from "react-native";
+import { useCallback, useState } from "react";
 
 
 export default function HomeScreen() {
   const router = useRouter();
+  const [refreshKey, setRefreshKey] = useState(0);
 
 const handleCategoryPress = (category: string) => {
     // Navigate to the Products tab and pass the category as a parameter
@@ -15,6 +17,13 @@ const handleCategoryPress = (category: string) => {
       params: { category },
     });
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      // Force re-render of child components
+      setRefreshKey(prev => prev + 1);
+    }, [])
+  );
 
   return (
    <ScrollView className="flex-1 bg-white">

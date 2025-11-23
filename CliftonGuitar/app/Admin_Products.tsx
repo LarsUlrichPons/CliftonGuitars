@@ -20,7 +20,7 @@ import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../lib/supabase";
 import { decode } from 'base64-arraybuffer';
 
-// Updated Type Definition to include Inventory
+// Updated Type Definition
 type Product = {
   product_id: number;
   product_name: string;
@@ -30,8 +30,6 @@ type Product = {
   description: string | null;
   is_active: boolean | null;       
   discount_percent: number | null;
-  // We fetch inventory as an array because of the 1-to-many relationship structure,
-  // even though it's 1-to-1 logically.
   inventory: { stock_quantity: number | null }[];
 };
 
@@ -64,7 +62,7 @@ export default function Admin_Products() {
   const [base64Image, setBase64Image] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // 1.  Fetch Products with Inventory Join
+  // 1. Fetch Products
   const fetchProducts = async () => {
     setLoading(true);
     const { data, error } = await supabase
@@ -125,13 +123,33 @@ export default function Admin_Products() {
       setDiscount(item.discount_percent?.toString() || "0");
       setDescription(item.description || "");
       
-      // Extract stock from the nested array
       const currentStock = item.inventory?.[0]?.stock_quantity || 0;
       setStock(currentStock.toString());
 
       setImage(item.image_url); 
       setBase64Image(null); 
       setModalVisible(true);
+  };
+
+  // HELPER: Generic Notification Sender
+  const notifyWishlistUsers = async (productId: number, title: string, message: string, type: 'sale' | 'update' | 'system') => {
+      // Find all users who wishlisted this item
+      const { data: wishlists } = await supabase
+        .from('wishlist')
+        .select('user_id')
+        .eq('product_id', productId);
+
+      if (wishlists && wishlists.length > 0) {
+          const notifications = wishlists.map(w => ({
+              user_id: w.user_id,
+              type: type,
+              title: title,
+              message: message,
+              is_read: false
+          }));
+
+          await supabase.from('notifications').insert(notifications);
+      }
   };
 
   const handleSaveProduct = async () => {
@@ -159,7 +177,27 @@ export default function Admin_Products() {
 
       let productId = editingId;
 
-      // A. SAVE PRODUCT DATA
+      // State tracking for notifications
+      let prevStock = 0;
+      let prevPrice = 0;
+      let prevDiscount = 0;
+      let isEditMode = !!editingId;
+
+      // 1. PRE-FETCH OLD DATA (If Editing) to compare changes
+      if (isEditMode && editingId) {
+         const { data: oldProd } = await supabase.from('products').select('price, discount_percent').eq('product_id', editingId).single();
+         const { data: oldInv } = await supabase.from('inventory').select('stock_quantity').eq('product_id', editingId).single();
+         
+         if (oldProd) {
+             prevPrice = oldProd.price;
+             prevDiscount = oldProd.discount_percent || 0;
+         }
+         if (oldInv) {
+             prevStock = oldInv.stock_quantity || 0;
+         }
+      }
+
+      // 2. SAVE PRODUCT DATA
       if (editingId) {
           const { error } = await supabase.from("products").update(productData).eq("product_id", editingId);
           if (error) throw error;
@@ -169,16 +207,48 @@ export default function Admin_Products() {
           if (data) productId = data[0].product_id;
       }
 
-      // B. SAVE INVENTORY DATA
-      // We upsert (update if exists, insert if not) using the product_id
+      // 3. SAVE INVENTORY DATA
       if (productId) {
-          // First check if inventory row exists for this product
-          const { data: existingInv } = await supabase.from('inventory').select('inventory_id').eq('product_id', productId).single();
+          const newStock = parseInt(stock) || 0;
+          const newPrice = parseFloat(price) || 0;
+          const newDiscount = parseInt(discount) || 0;
+
+          const { data: existingInv } = await supabase.from('inventory').select('inventory_id').eq('product_id', productId).maybeSingle();
           
           if (existingInv) {
-             await supabase.from("inventory").update({ stock_quantity: parseInt(stock) || 0 }).eq('product_id', productId);
+             await supabase.from("inventory").update({ stock_quantity: newStock }).eq('product_id', productId);
           } else {
-             await supabase.from("inventory").insert({ product_id: productId, stock_quantity: parseInt(stock) || 0 });
+             await supabase.from("inventory").insert({ product_id: productId, stock_quantity: newStock });
+          }
+
+          // 4. TRIGGER NOTIFICATIONS (Only if Editing existing product)
+          if (isEditMode && productId) {
+             
+             // A. Back in Stock (0 -> >0)
+             if (prevStock === 0 && newStock > 0) {
+                 await notifyWishlistUsers(productId!, 'Back in Stock 🎸', `Good news ${name} is available again.`, 'update');
+             }
+             
+             // B. Stock Ran Out (>0 -> 0)
+             if (prevStock > 0 && newStock === 0) {
+                 await notifyWishlistUsers(productId!, 'Sold Out 😔', `${name} has just run out of stock.`, 'update');
+             }
+
+             // C. Price Drop (Old > New)
+             if (prevPrice > newPrice) {
+                 await notifyWishlistUsers(productId!, 'Price Drop 📉', `${name} is now only ₱${newPrice.toLocaleString()}`, 'sale');
+             }
+
+             // D. Discount Applied/Increased
+             if (newDiscount > prevDiscount && newDiscount > 0) {
+                 const finalPrice = newPrice * (1 - newDiscount / 100);
+                 await notifyWishlistUsers(
+                     productId!, 
+                     'Big Sale 🎉', 
+                     `${name} is now ${newDiscount}% OFF New price: ₱${finalPrice.toLocaleString(undefined, {maximumFractionDigits: 0})}`, 
+                     'sale'
+                 );
+             }
           }
       }
 

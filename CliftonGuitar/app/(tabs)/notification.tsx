@@ -187,6 +187,12 @@ const Notification = () => {
       };
   }, []);
 
+  useFocusEffect(
+  useCallback(() => {
+    fetchNotifications();
+  }, [])
+);
+
   const handleDelete = async (id: number) => {
       // Optimistic update
       setNotifications(prev => prev.filter(n => n.id !== id));
