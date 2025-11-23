@@ -66,7 +66,7 @@ export default function FeaturedProductScroll({ onCategoryPress }: CategoriesPro
     },
     {
        id: 108, 
-      name: "keyboard", 
+      name: "Keyboard", 
       bgColor: "bg-gray-200",
       source: require('../assets/images/catalogs/keyboard.png'), // REPLACE with your image path
     },
