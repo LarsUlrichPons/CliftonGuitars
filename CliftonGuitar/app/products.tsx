@@ -16,17 +16,16 @@ import { supabase } from "../lib/supabase";
 
 const CATEGORY_PILLS = [
   "All",
-  "Electric Guitar",
   "Acoustic Guitar",
+  "Electric Guitar",
   "Bass Guitar",
   "Ukulele",
   "Drums",
-  "Percussion",
-  "Piano",
+   "Piano",
   "Keyboards",
   "Amps",
   "Accessories",
-  "Other"
+  
 ];
 
 export default function ProductsScreen() {
