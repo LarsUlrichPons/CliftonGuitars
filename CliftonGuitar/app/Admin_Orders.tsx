@@ -13,7 +13,7 @@ import {
   TextInput
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { supabase } from "../lib/supabase";
 
 // Type Definitions
@@ -30,6 +30,7 @@ type Order = {
   cancellation_reason: string | null;
   cancellation_proof_url: string | null;
   created_at: string | null;
+  updated_at: string | null; // Important for rejection timestamp
   customers: {
     first_name: string | null;
     last_name: string | null;
@@ -77,13 +78,21 @@ export default function Admin_Orders() {
   // Modal States
   const [viewImage, setViewImage] = useState<string | null>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [showRefundModal, setShowRefundModal] = useState(false); 
-  const [showRefundDetailsModal, setShowRefundDetailsModal] = useState(false); 
+  const [showRefundModal, setShowRefundModal] = useState(false); // For reviewing PENDING requests
+  const [showRefundDetailsModal, setShowRefundDetailsModal] = useState(false); // For viewing PAST decisions
   const [showShipmentModal, setShowShipmentModal] = useState(false);
   
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [selectedRefund, setSelectedRefund] = useState<any>(null); 
   
+  // Unified State for the "View Refund Info" Modal
+  const [selectedRefundInfo, setSelectedRefundInfo] = useState<{
+      status: 'Approved' | 'Rejected';
+      amount: number;
+      reason: string | null;
+      date: string;
+      proofUrl: string | null;
+  } | null>(null);
+
   const [isShipmentReadOnly, setIsShipmentReadOnly] = useState(false);
   const [expandedOrderIds, setExpandedOrderIds] = useState<number[]>([]);
 
@@ -92,7 +101,7 @@ export default function Admin_Orders() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [estimatedDate, setEstimatedDate] = useState("");
 
-  // HELPER: Send Notification to User
+  // HELPER: Send Notification
   const notifyUser = async (userId: string, title: string, message: string, type: 'update' | 'system' | 'sale' = 'update') => {
       try {
           await supabase.from('notifications').insert({
@@ -110,7 +119,6 @@ export default function Admin_Orders() {
   // 1. Fetch Orders
   const fetchOrders = async () => {
     setLoading(true);
-    
     let query = supabase
       .from('orders')
       .select(`
@@ -144,8 +152,7 @@ export default function Admin_Orders() {
     fetchOrders();
   }, [activeTab]);
 
-  // ... (Logic functions: updateStatus, handleShipOrder, etc. remain same)
-
+  // 2. Update Status
   const updateStatus = async (orderId: number, newStatus: string) => {
     setProcessingId(orderId);
     try {
@@ -153,7 +160,6 @@ export default function Admin_Orders() {
         if (error) throw error;
 
         if (newStatus === 'To Ship') {
-            // Fetch the order details first to get user_id (if not passed directly)
             const order = orders.find(o => o.id === orderId);
             if (order) {
                 await notifyUser(
@@ -166,13 +172,12 @@ export default function Admin_Orders() {
 
         fetchOrders(); 
         if(Platform.OS !== 'web') Alert.alert("Success", `Order marked as ${newStatus}`);
-    } 
-    catch (error: any) {
+    } catch (error: any) {
         Alert.alert("Error", error.message);
-    } 
-    finally { setProcessingId(null); }
+    } finally { setProcessingId(null); }
   };
 
+  // 3. Ship Order Logic
   const handleShipOrder = (order: Order, readOnly: boolean = false) => {
       setSelectedOrder(order);
       setIsShipmentReadOnly(readOnly); 
@@ -194,61 +199,60 @@ export default function Admin_Orders() {
           
           if (selectedOrder.status === 'To Ship') {
              await supabase.from('orders').update({ status: 'To Receive' as any }).eq('id', selectedOrder.id);
-             
-             await notifyUser(
-                selectedOrder.user_id,
-                'Order Shipped 🚚',
-                `Your Order #${selectedOrder.id} is on the way Courier: ${carrier}, Tracking: ${trackingNumber}. Est. Delivery: ${estimatedDate}`
-             );
+             await notifyUser(selectedOrder.user_id, 'Order Shipped 🚚', `Your Order #${selectedOrder.id} is on the way! Courier: ${carrier}, Tracking: ${trackingNumber}.`);
           }
           
           setShowShipmentModal(false); fetchOrders(); Alert.alert("Success", "Shipment details updated.");
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
 
-  const handleCompleteOrder = async (orderId: number) => {
+  const handleCompleteOrder = async (orderId: number, userId: string) => {
       setProcessingId(orderId);
       try {
           await supabase.from('shipments').update({ status: 'Delivered' as any, actual_delivery_date: new Date().toISOString() }).eq('order_id', orderId);
           const { error } = await supabase.from('orders').update({ status: 'Completed' as any }).eq('id', orderId);
           if (error) throw error;
-
-        const order = orders.find(o => o.id === orderId);
-          if (order) {
-              await notifyUser(
-                order.user_id,
-                'Order Delivered 🎉',
-                `Order #${orderId} has been delivered successfully. Thank you for shopping.`
-              );
-          }
-
-          fetchOrders(); 
-          Alert.alert("Success", "Order completed.");
+          await notifyUser(userId, 'Order Delivered 🎉', `Order #${orderId} has been delivered successfully.`);
+          fetchOrders(); Alert.alert("Success", "Order completed.");
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
 
-  // OPEN REVIEW MODAL (Pending Requests)
+  // 4. Review Modal (Action)
   const openRefundModal = (order: Order) => {
       setSelectedOrder(order);
       setShowRefundModal(true);
   };
   
-  // OPEN DETAILS MODAL (Approved Refunds)
-  const openRefundDetails = (refund: any) => {
-      setSelectedRefund(refund);
+  // 5. View Details Modal (Read-Only History)
+  const openRefundDetails = (order: Order) => {
+      // Check if it was Approved (exists in refunds table) or Rejected (only in orders table)
+      const refundRecord = order.refunds && order.refunds.length > 0 ? order.refunds[0] : null;
+      const isApproved = order.cancellation_status === 'Approved';
+      
+      if (isApproved && refundRecord) {
+          // Show data from Refunds Table
+          setSelectedRefundInfo({
+              status: 'Approved',
+              amount: refundRecord.refund_amount,
+              reason: refundRecord.refund_reason,
+              date: refundRecord.refund_date,
+              proofUrl: refundRecord.refund_proof_url
+          });
+      } else {
+          // Show data from Orders Table (Rejected request)
+          // We use 'updated_at' as a proxy for decision date if available, otherwise created_at
+          setSelectedRefundInfo({
+              status: order.cancellation_status === 'Approved' ? 'Approved' : 'Rejected',
+              amount: order.total_amount,
+              reason: order.cancellation_reason,
+              date: order.updated_at || order.created_at || new Date().toISOString(),
+              proofUrl: order.cancellation_proof_url
+          });
+      }
       setShowRefundDetailsModal(true);
   };
 
-  // SAFE BACK NAVIGATION
-  const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      // Fallback if page was refreshed directly (no history)
-      router.replace('/Admin_DashBoard');
-    }
-  };
-
+  // 6. Handle Review Decision
   const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
      setProcessingId(order.id);
      try {
@@ -256,8 +260,11 @@ export default function Admin_Orders() {
         if (!user) throw new Error("Admin not logged in");
 
         const updatePayload: any = { cancellation_status: decision };
+        
         if (decision === 'Approved') {
             updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
+            
+            // Insert into Refunds Table
             const { error: refundError } = await supabase.from('refunds').insert({
                 order_id: order.id,
                 processed_by_employee_id: user.id, 
@@ -265,27 +272,26 @@ export default function Admin_Orders() {
                 refund_reason: order.cancellation_reason || "Request Approved",
                 refund_proof_url: order.cancellation_proof_url 
             });
-
-            await notifyUser(
-                order.user_id,
-                `${type} Approved ✅`,
-                `Your request for Order #${order.id} has been approved and processed.`
-            );
-
             if (refundError) throw refundError;
+            
+            await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved.`);
         } else {
              updatePayload.cancellation_status = 'Rejected';
-
-             await notifyUser(
-                order.user_id,
-                `${type} Update ❌`,
-                `Your request for Order #${order.id} was not approved. Please contact support for more details.`
-            );
+             await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
         }
+        
         const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
         if (error) throw error;
-        setShowRefundModal(false); fetchOrders(); Alert.alert("Success", `Request ${decision}`);
-     } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
+        
+        setShowRefundModal(false);
+        fetchOrders();
+        Alert.alert("Success", `Request ${decision}`);
+
+     } catch (error: any) {
+         Alert.alert("Error", error.message);
+     } finally {
+         setProcessingId(null);
+     }
   };
 
   const toggleExpand = (orderId: number) => {
@@ -295,9 +301,9 @@ export default function Admin_Orders() {
   
   const openPaymentModal = (order: Order) => { setSelectedOrder(order); setShowPaymentModal(true); };
 
+  // Helper Functions
   const getStatusColor = (status: string | null) => {
-      const s = status || '';
-      switch(s) {
+      switch(status) {
           case 'To Pay': return 'bg-gray-100 text-gray-600';
           case 'To Ship': return 'bg-blue-100 text-blue-600';
           case 'To Receive': return 'bg-orange-100 text-orange-600';
@@ -308,7 +314,6 @@ export default function Admin_Orders() {
       }
   };
   
-  // HELPER: Safely get product info
   const getProductInfo = (item: any) => {
       const raw = item?.products;
       return Array.isArray(raw) ? raw[0] : raw;
@@ -321,7 +326,7 @@ export default function Admin_Orders() {
       {/* Header */}
       <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center sticky top-0 z-10 shadow-sm pt-12">
         <View className="flex-row items-center">
-            <TouchableOpacity onPress={handleBack} className="p-2 rounded-full hover:bg-gray-100 mr-4">
+            <TouchableOpacity onPress={() => router.back()} className="p-2 rounded-full hover:bg-gray-100 mr-4">
                <Feather name="arrow-left" size={24} color="#374151" />
             </TouchableOpacity>
             <Text className="text-2xl font-bold text-gray-900">Client Orders</Text>
@@ -377,18 +382,22 @@ export default function Admin_Orders() {
             const orderDate = order.created_at ? new Date(order.created_at).toLocaleDateString() : 'N/A';
             const statusColor = getStatusColor(order.status);
             
-            const refundData = order.refunds && order.refunds.length > 0 ? order.refunds[0] : null;
+            // Logic to determine if we show "View Refund Info"
+            const isRejected = order.cancellation_status === 'Rejected';
+            const isApproved = order.cancellation_status === 'Approved';
+            const hasRefundData = order.refunds && order.refunds.length > 0;
+            const canViewInfo = isRejected || isApproved || hasRefundData;
 
             return (
                 <View 
                     key={order.id} 
                     className={`bg-white rounded-lg mb-3 border border-gray-200 transition-all hover:shadow-md 
-                        ${isDesktop ? 'flex-row items-start px-6 py-4' : 'p-4 flex-col items-start'}
+                        ${isDesktop ? 'flex-row items-center px-6 py-4' : 'p-4 flex-col items-start'}
                         ${hasCancelRequest ? 'border-orange-200 bg-orange-50/30' : ''}
                     `}
                 >
                     {/* ID */}
-                    <View className={`${isDesktop ? 'w-20 pt-2' : 'w-full mb-2 flex-row justify-between'}`}>
+                    <View className={`${isDesktop ? 'w-20' : 'w-full mb-2 flex-row justify-between'}`}>
                         <Text className="font-bold text-gray-500">#{order.id}</Text>
                         {!isDesktop && (
                              <View className={`px-2 py-1 rounded ${statusColor}`}>
@@ -398,7 +407,7 @@ export default function Admin_Orders() {
                     </View>
 
                     {/* Customer */}
-                    <View className={`${isDesktop ? 'flex-1 pt-2' : 'w-full mb-2'}`}>
+                    <View className={`${isDesktop ? 'flex-1' : 'w-full mb-2'}`}>
                         <Text className="font-bold text-gray-900">
                             {order.customers?.first_name || 'Guest'} {order.customers?.last_name || ''}
                         </Text>
@@ -408,7 +417,7 @@ export default function Admin_Orders() {
                     {/* Items Summary */}
                     <View className={`${isDesktop ? 'flex-1' : 'w-full mb-2'}`}>
                          {itemsToDisplay.map((item, idx) => {
-                             const product = getProductInfo(item); // ⭐️ Safe helper used here
+                             const product = getProductInfo(item);
                              return (
                                  <View key={idx} className="flex-row items-center mb-2">
                                     {product?.image_url && (
@@ -434,12 +443,12 @@ export default function Admin_Orders() {
                     </View>
 
                     {/* Total */}
-                    <View className={`${isDesktop ? 'w-24 pt-2' : 'w-full mb-2'}`}>
+                    <View className={`${isDesktop ? 'w-24' : 'w-full mb-2'}`}>
                         <Text className="font-bold text-gray-900">₱{order.total_amount.toLocaleString()}</Text>
                     </View>
 
-                    {/* Payment Method Column */}
-                    <View className={`${isDesktop ? 'w-32 pt-2' : 'w-full mb-4 flex-row justify-between items-center'}`}>
+                    {/* Payment Method */}
+                    <View className={`${isDesktop ? 'w-32' : 'w-full mb-4 flex-row justify-between items-center'}`}>
                         {!isDesktop && <Text className="text-xs text-gray-500 font-bold mr-2">Payment:</Text>}
                         <View className="flex-col items-start">
                             <Text className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
@@ -456,20 +465,25 @@ export default function Admin_Orders() {
 
                     {/* Status (Desktop) */}
                     {isDesktop && (
-                        <View className="w-28 items-center pt-1">
+                        <View className="w-28 items-center">
                             <View className={`px-3 py-1 rounded-full ${statusColor}`}>
                                 <Text className="text-xs font-bold">{order.status || 'Unknown'}</Text>
                             </View>
-                            {refundData && (
-                                <TouchableOpacity onPress={() => openRefundDetails(refundData)} className="mt-2">
-                                    <Text className="text-[10px] text-red-600 underline font-bold">View Refund Info</Text>
+
+                            {/* Show Decision Text & Link */}
+                            {isRejected && <Text className="text-[10px] text-red-500 font-bold mt-1 text-center">Request Rejected</Text>}
+                            {isApproved && <Text className="text-[10px] text-green-600 font-bold mt-1 text-center">Request Accepted</Text>}
+
+                            {canViewInfo && (
+                                <TouchableOpacity onPress={() => openRefundDetails(order)} className="mt-1">
+                                    <Text className="text-[10px] text-blue-600 underline font-bold text-center">View Refund Info</Text>
                                 </TouchableOpacity>
                             )}
                         </View>
                     )}
 
                     {/* ACTIONS */}
-                    <View className={`${isDesktop ? 'w-48 items-center flex-row justify-end gap-2 pt-1' : 'w-full flex-row justify-end gap-2 border-t border-gray-100 pt-3'}`}>
+                    <View className={`${isDesktop ? 'w-48 items-center flex-row justify-end gap-2' : 'w-full flex-row justify-end gap-2 border-t border-gray-100 pt-3'}`}>
                         {order.status === 'To Pay' && (
                              <TouchableOpacity 
                                 onPress={() => updateStatus(order.id, 'To Ship')}
@@ -492,7 +506,7 @@ export default function Admin_Orders() {
                                 <TouchableOpacity onPress={() => handleShipOrder(order, false)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200">
                                     <Feather name="edit-2" size={12} color="#666" />
                                 </TouchableOpacity>
-                                <TouchableOpacity onPress={() => handleCompleteOrder(order.id)} disabled={isProcessing} className="bg-green-600 px-3 py-1.5 rounded shadow-sm">
+                                <TouchableOpacity onPress={() => handleCompleteOrder(order.id, order.user_id)} disabled={isProcessing} className="bg-green-600 px-3 py-1.5 rounded shadow-sm">
                                     <Text className="text-white text-xs font-bold">Complete</Text>
                                 </TouchableOpacity>
                              </View>
@@ -505,7 +519,6 @@ export default function Admin_Orders() {
                              </TouchableOpacity>
                         )}
 
-                        {/* ⭐️ FIXED: Show Review Button for Pending Requests */}
                         {(order.cancellation_status === 'Processing') && (
                             <TouchableOpacity 
                                 onPress={() => openRefundModal(order)}
@@ -516,9 +529,9 @@ export default function Admin_Orders() {
                             </TouchableOpacity>
                         )}
                         
-                        {!isDesktop && refundData && (
-                             <TouchableOpacity onPress={() => openRefundDetails(refundData)} className="bg-red-50 px-3 py-2 rounded-lg border border-red-100">
-                                <Text className="text-red-600 text-xs font-bold">View Refund Details</Text>
+                        {!isDesktop && canViewInfo && (
+                             <TouchableOpacity onPress={() => openRefundDetails(order)} className="bg-red-50 px-3 py-2 rounded-lg border border-red-100">
+                                <Text className="text-red-600 text-xs font-bold">View Refund Info</Text>
                              </TouchableOpacity>
                         )}
                     </View>
@@ -528,7 +541,7 @@ export default function Admin_Orders() {
         )}
       </ScrollView>
       
-      {/* ... [MODALS remain same] ... */}
+      {/* === MODAL 1: REFUND DETAILS (READ ONLY) === */}
       <Modal visible={showRefundDetailsModal} transparent animationType="fade" onRequestClose={() => setShowRefundDetailsModal(false)}>
          <View className="flex-1 bg-black/50 justify-center items-center p-4">
             <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
@@ -536,28 +549,38 @@ export default function Admin_Orders() {
                     <Text className="text-xl font-bold text-gray-900">Refund Details</Text>
                     <TouchableOpacity onPress={() => setShowRefundDetailsModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
                 </View>
-                {selectedRefund && (
+                
+                {selectedRefundInfo && (
                     <ScrollView className="max-h-[500px]" showsVerticalScrollIndicator={false}>
                         <View className="space-y-4">
+                            
+                            {/* NEW: Status Banner */}
+                            <View className={`p-3 rounded-lg flex-row justify-center items-center mb-2 ${selectedRefundInfo.status === 'Approved' ? 'bg-green-100' : 'bg-red-100'}`}>
+                                <Feather name={selectedRefundInfo.status === 'Approved' ? "check-circle" : "x-circle"} size={18} color={selectedRefundInfo.status === 'Approved' ? "green" : "red"} style={{marginRight: 8}} />
+                                <Text className={`font-bold ${selectedRefundInfo.status === 'Approved' ? 'text-green-800' : 'text-red-800'}`}>
+                                    This request was {selectedRefundInfo.status}
+                                </Text>
+                            </View>
+
                             <View className="flex-row gap-4">
                                 <View className="flex-1 bg-gray-50 p-3 rounded-lg">
                                     <Text className="text-xs text-gray-500 font-bold uppercase">Date Processed</Text>
-                                    <Text className="text-gray-900 font-bold text-sm mt-1">{new Date(selectedRefund.refund_date).toLocaleDateString()}</Text>
+                                    <Text className="text-gray-900 font-bold text-sm mt-1">{new Date(selectedRefundInfo.date).toLocaleDateString()}</Text>
                                 </View>
                                 <View className="flex-1 bg-red-50 p-3 rounded-lg">
                                     <Text className="text-xs text-gray-500 font-bold uppercase">Amount</Text>
-                                    <Text className="text-red-700 font-bold text-sm mt-1">₱{selectedRefund.refund_amount.toLocaleString()}</Text>
+                                    <Text className="text-red-700 font-bold text-sm mt-1">₱{selectedRefundInfo.amount.toLocaleString()}</Text>
                                 </View>
                             </View>
                             <View className="bg-gray-50 p-3 rounded-lg border border-gray-100">
-                                <Text className="text-xs text-gray-500 font-bold uppercase mb-1">Refund Reason</Text>
-                                <Text className="text-gray-800 text-sm leading-5">{selectedRefund.refund_reason || "No reason recorded"}</Text>
+                                <Text className="text-xs text-gray-500 font-bold uppercase mb-1">Reason</Text>
+                                <Text className="text-gray-800 text-sm leading-5">{selectedRefundInfo.reason || "No reason recorded"}</Text>
                             </View>
                             <View>
                                 <Text className="text-xs text-gray-500 font-bold uppercase mb-2">Proof Image</Text>
-                                {selectedRefund.refund_proof_url ? (
-                                    <TouchableOpacity onPress={() => setViewImage(selectedRefund.refund_proof_url)}>
-                                        <Image source={{ uri: selectedRefund.refund_proof_url }} className="w-full h-56 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" />
+                                {selectedRefundInfo.proofUrl ? (
+                                    <TouchableOpacity onPress={() => setViewImage(selectedRefundInfo.proofUrl)}>
+                                        <Image source={{ uri: selectedRefundInfo.proofUrl }} className="w-full h-56 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" />
                                         <View className="absolute bottom-2 right-2 bg-black/50 px-2 py-1 rounded"><Text className="text-white text-xs">Tap to zoom</Text></View>
                                     </TouchableOpacity>
                                 ) : (
@@ -571,14 +594,13 @@ export default function Admin_Orders() {
          </View>
       </Modal>
       
+      {/* ... Other Modals (Payment, Review, Shipment) ... */}
       <Modal visible={showRefundModal} transparent animationType="fade" onRequestClose={() => setShowRefundModal(false)}>
         <View className="flex-1 bg-black/50 justify-center items-center p-4">
             <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
                 <View className="flex-row justify-between items-center mb-4">
                     <Text className="text-xl font-bold text-gray-900">Review Request</Text>
-                    <TouchableOpacity onPress={() => setShowRefundModal(false)}>
-                        <Feather name="x" size={24} color="#666" />
-                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => setShowRefundModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
                 </View>
                 {selectedOrder && (
                     <ScrollView className="max-h-[500px]" showsVerticalScrollIndicator={false}>
@@ -600,7 +622,7 @@ export default function Admin_Orders() {
                             </View>
                             <View className="flex-row gap-3 mt-4 border-t border-gray-100 pt-4">
                                  <TouchableOpacity onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Rejected', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} className="flex-1 bg-red-100 py-3 rounded-xl items-center border border-red-200"><Text className="text-red-700 font-bold">Reject</Text></TouchableOpacity>
-                                 <TouchableOpacity onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Approved', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md"><Text className="text-white font-bold">Approve & Refund</Text></TouchableOpacity>
+                                 <TouchableOpacity onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Approved', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md"><Text className="text-white font-bold">Approve</Text></TouchableOpacity>
                             </View>
                         </View>
                     </ScrollView>
@@ -608,15 +630,13 @@ export default function Admin_Orders() {
             </View>
          </View>
       </Modal>
-      
+
       <Modal visible={showPaymentModal} transparent animationType="fade" onRequestClose={() => setShowPaymentModal(false)}>
         <View className="flex-1 bg-black/50 justify-center items-center p-4">
             <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
                 <View className="flex-row justify-between items-center mb-4">
                     <Text className="text-xl font-bold text-gray-900">Payment Details</Text>
-                    <TouchableOpacity onPress={() => setShowPaymentModal(false)}>
-                        <Feather name="x" size={24} color="#666" />
-                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => setShowPaymentModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
                 </View>
                 {selectedOrder && (
                    <View className="space-y-4">
@@ -646,69 +666,29 @@ export default function Admin_Orders() {
         </View>
       </Modal>
 
-        <Modal visible={showShipmentModal} transparent animationType="slide" onRequestClose={() => setShowShipmentModal(false)}>
-    <View className="flex-1 bg-black/50 justify-center items-center p-4">
-        <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
-        <Text className="text-xl font-bold text-gray-900 mb-4">
-            {isShipmentReadOnly ? "Shipment Details" : "Edit Shipment"}
-        </Text>
-        
-        <View className="mb-4">
-            <Text className="text-sm font-medium text-gray-700 mb-1">Carrier Name</Text>
-            <TextInput 
-            value={carrier} 
-            onChangeText={setCarrier}
-            placeholder="J&T Express, LBC, Ninja Van, Lalamove"
-            placeholderTextColor="#9CA3AF"
-            className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`}
-            editable={!isShipmentReadOnly} 
-            />
-        </View>
-        
-        <View className="mb-4">
-            <Text className="text-sm font-medium text-gray-700 mb-1">Tracking Number</Text>
-            <TextInput 
-            value={trackingNumber} 
-            onChangeText={setTrackingNumber}
-            placeholder="Enter tracking number"
-            placeholderTextColor="#9CA3AF"
-            className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`}
-            editable={!isShipmentReadOnly} 
-            />
-        </View>
-        
-        <View className="mb-6">
-            <Text className="text-sm font-medium text-gray-700 mb-1">Estimated Delivery</Text>
-            <TextInput 
-            value={estimatedDate} 
-            onChangeText={setEstimatedDate}
-            placeholder="YYYY-MM-DD or Nov 25, 2025"
-            placeholderTextColor="#9CA3AF"
-            className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`}
-            editable={!isShipmentReadOnly} 
-            />
-        </View>
-        
-        <View className="flex-row gap-3">
-            <TouchableOpacity 
-            onPress={() => setShowShipmentModal(false)} 
-            className="flex-1 bg-gray-200 py-3 rounded-xl items-center"
-            >
-            <Text className="text-gray-700 font-bold">Close</Text>
-            </TouchableOpacity>
-            
-            {!isShipmentReadOnly && (
-            <TouchableOpacity 
-                onPress={saveShipment} 
-                className="flex-1 bg-blue-600 py-3 rounded-xl items-center"
-            >
-                <Text className="text-white font-bold">Save</Text>
-            </TouchableOpacity>
-            )}
-        </View>
-        </View>
-    </View>
-    </Modal>
+      <Modal visible={showShipmentModal} transparent animationType="slide" onRequestClose={() => setShowShipmentModal(false)}>
+         <View className="flex-1 bg-black/50 justify-center items-center p-4">
+            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+                <Text className="text-xl font-bold text-gray-900 mb-4">{isShipmentReadOnly ? "Shipment Details" : "Edit Shipment"}</Text>
+                <View className="mb-4">
+                    <Text className="text-sm font-medium text-gray-700 mb-1">Carrier Name</Text>
+                    <TextInput value={carrier} onChangeText={setCarrier} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="e.g. LBC, J&T" />
+                </View>
+                <View className="mb-4">
+                    <Text className="text-sm font-medium text-gray-700 mb-1">Tracking Number</Text>
+                    <TextInput value={trackingNumber} onChangeText={setTrackingNumber} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="TRACK-12345" />
+                </View>
+                <View className="mb-6">
+                    <Text className="text-sm font-medium text-gray-700 mb-1">Estimated Delivery</Text>
+                    <TextInput value={estimatedDate} onChangeText={setEstimatedDate} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="YYYY-MM-DD" />
+                </View>
+                <View className="flex-row gap-3">
+                     <TouchableOpacity onPress={() => setShowShipmentModal(false)} className="flex-1 bg-gray-200 py-3 rounded-xl items-center"><Text className="text-gray-700 font-bold">Close</Text></TouchableOpacity>
+                     {!isShipmentReadOnly && <TouchableOpacity onPress={saveShipment} className="flex-1 bg-blue-600 py-3 rounded-xl items-center"><Text className="text-white font-bold">Save</Text></TouchableOpacity>}
+                </View>
+            </View>
+         </View>
+      </Modal>
 
       <Modal visible={!!viewImage} transparent={true} animationType="fade" onRequestClose={() => setViewImage(null)}>
         <View className="flex-1 bg-black/95 justify-center items-center p-4 relative">

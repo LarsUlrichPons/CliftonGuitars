@@ -71,8 +71,36 @@ export default function Admin_Customers() {
     }
   };
 
+  // REALTIME SUBSCRIPTION
   useEffect(() => {
     fetchCustomers();
+
+    // Listen for changes in the 'customers' table
+    const subscription = supabase
+      .channel('admin_customers_list')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'customers' },
+        (payload) => {
+           if (payload.eventType === 'INSERT') {
+               // Add new customer to top of list
+               setCustomers(prev => [payload.new as Customer, ...prev]);
+           } else if (payload.eventType === 'UPDATE') {
+               // Update existing customer details
+               setCustomers(prev => prev.map(c => 
+                   c.user_id === payload.new.user_id ? (payload.new as Customer) : c
+               ));
+           } else if (payload.eventType === 'DELETE') {
+               // Remove deleted customer
+               setCustomers(prev => prev.filter(c => c.user_id !== payload.old.user_id));
+           }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(subscription);
+    };
   }, []);
 
   // --- Handlers ---
