@@ -1,41 +1,102 @@
-import { View, Text, ScrollView, TouchableOpacity, StatusBar, useWindowDimensions, Platform, Image } from 'react-native';
-import React, { useState } from 'react';
-import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
+import { View, Text, ScrollView, TouchableOpacity, StatusBar, useWindowDimensions, Platform, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { Feather } from '@expo/vector-icons';
 import { useRouter, Stack } from 'expo-router';
 import { supabase } from '../lib/supabase';
 
-const Admin_DashBoard = () => {
+export default function Admin_DashBoard() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const router = useRouter();
   
-  // Responsive Logic
+  // Stats State
+  const [stats, setStats] = useState({
+      revenue: 0,
+      orders: 0,
+      users: 0,
+      pendingShipments: 0
+  });
+  const [recentOrders, setRecentOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const { width } = useWindowDimensions();
   const isDesktop = width >= 1024; 
-  
   const showSidebar = isDesktop || isSidebarOpen;
 
-  // UPDATED: Added 'route' to Products
   const menuItems = [
     { id: 'dashboard', name: 'Dashboard', icon: 'grid' },
-    { id: 'messages', name: 'Messages', icon: 'message-square' },
+    { id: 'messages', name: 'Messages', icon: 'message-square', route: '/Admin_Messages' },
     { id: 'products', name: 'Products', icon: 'package', route: '/Admin_Products' },
     { id: 'orders', name: 'Orders', icon: 'shopping-cart', route: '/Admin_Orders' },
-    { id: 'customers', name: 'Customers', icon: 'users' },
+    { id: 'customers', name: 'Customers', icon: 'users', route: '/Admin_Customers' },
     { id: 'finance', name: 'Finance', icon: 'dollar-sign' },
   ];
 
-  const businessStats = [
-    { label: 'Total Revenue', value: '$128,430', change: '+12.5%', icon: 'trending-up', color: '#10B981', bg: 'bg-emerald-50' },
-    { label: 'Total Orders', value: '1,243', change: '+8.3%', icon: 'shopping-cart', color: '#3B82F6', bg: 'bg-blue-50' },
-    { label: 'Active Users', value: '12.5K', change: '+5.2%', icon: 'users', color: '#F59E0B', bg: 'bg-amber-50' },
-    { label: 'Pending Shipments', value: '45', change: '-2.1%', icon: 'package', color: '#EF4444', bg: 'bg-red-50' },
-  ];
+  // 1. Fetch Dashboard Data
+  useEffect(() => {
+      const fetchStats = async () => {
+          setLoading(true);
+          try {
+              // A. Revenue (Sum of Completed orders)
+              const { data: revenueData } = await supabase
+                .from('orders')
+                .select('total_amount')
+                .eq('status', 'Completed');
+              
+              const totalRevenue = revenueData?.reduce((sum, order) => sum + order.total_amount, 0) || 0;
 
-  const recentOrders = [
-    { id: '#ORD-001', customer: 'Sarah Connor', product: 'Fender Stratocaster', price: '$1,200', status: 'Completed' },
-    { id: '#ORD-002', customer: 'John Wick', product: 'Gibson Les Paul', price: '$2,400', status: 'Pending' },
-    { id: '#ORD-003', customer: 'Marty McFly', product: 'Ibanez Electric', price: '$450', status: 'Shipped' },
+              // B. Total Orders Count
+              const { count: ordersCount } = await supabase
+                .from('orders')
+                .select('*', { count: 'exact', head: true });
+
+              // C. Active Users Count
+              const { count: usersCount } = await supabase
+                .from('customers')
+                .select('*', { count: 'exact', head: true });
+
+              // D. Pending Shipments (Status 'To Ship')
+              const { count: pendingCount } = await supabase
+                .from('orders')
+                .select('*', { count: 'exact', head: true })
+                .eq('status', 'To Ship');
+
+              setStats({
+                  revenue: totalRevenue,
+                  orders: ordersCount || 0,
+                  users: usersCount || 0,
+                  pendingShipments: pendingCount || 0
+              });
+
+              // E. Recent Orders List
+              const { data: recentData } = await supabase
+                .from('orders')
+                .select(`
+                    id, 
+                    total_amount, 
+                    status, 
+                    customers ( first_name, last_name )
+                `)
+                .order('created_at', { ascending: false })
+                .limit(5);
+              
+              setRecentOrders(recentData || []);
+
+          } catch (error) {
+              console.error("Dashboard Error:", error);
+          } finally {
+              setLoading(false);
+          }
+      };
+
+      fetchStats();
+  }, []);
+
+  const businessStats = [
+    { label: 'Total Revenue', value: `₱${stats.revenue.toLocaleString()}`, icon: 'trending-up', color: '#10B981', bg: 'bg-emerald-50' },
+    { label: 'Total Orders', value: stats.orders.toString(), icon: 'shopping-cart', color: '#3B82F6', bg: 'bg-blue-50' },
+    { label: 'Active Users', value: stats.users.toString(), icon: 'users', color: '#F59E0B', bg: 'bg-amber-50' },
+    { label: 'Pending Shipments', value: stats.pendingShipments.toString(), icon: 'package', color: '#EF4444', bg: 'bg-red-50' },
   ];
 
   const handleLogout = async () => {
@@ -43,12 +104,11 @@ const Admin_DashBoard = () => {
     router.replace('/login');
   };
 
-  // ⭐️ NEW: Navigation Handler
   const handleMenuPress = (item: any) => {
     if (item.route) {
-        router.push(item.route as any); // Navigate if route exists
+        router.push(item.route as any); 
     } else {
-        setActiveTab(item.id); // Otherwise just switch tab
+        setActiveTab(item.id); 
     }
     if (!isDesktop) setIsSidebarOpen(false);
   };
@@ -58,10 +118,9 @@ const Admin_DashBoard = () => {
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar barStyle="dark-content" />
       
-      {/* ================= SIDEBAR ================= */}
+      {/* SIDEBAR */}
       {showSidebar && (
         <View className={`h-full bg-white border-r border-gray-200 z-50 ${isDesktop ? 'w-64' : 'absolute w-64 shadow-2xl'}`}>
-          
           <View className="p-6 border-b border-gray-100 flex-row items-center justify-between">
             <View className="flex-row items-center">
                 <View className="w-8 h-8 bg-yellow-400 rounded-lg items-center justify-center mr-3">
@@ -76,11 +135,8 @@ const Admin_DashBoard = () => {
             )}
           </View>
 
-          <View className="p-6 pb-2">
-             <Text className="text-xs font-bold text-gray-400 uppercase mb-4">Admin Menu</Text>
-          </View>
-
-          <ScrollView className="flex-1 px-3">
+          <ScrollView className="flex-1 px-3 pt-6">
+            <Text className="text-xs font-bold text-gray-400 uppercase mb-4 ml-3">Admin Menu</Text>
             {menuItems.map((item) => (
               <TouchableOpacity 
                 key={item.id}
@@ -95,7 +151,7 @@ const Admin_DashBoard = () => {
                   color={activeTab === item.id ? '#F59E0B' : '#6B7280'} 
                 />
                 <Text className={`ml-3 font-medium ${
-                    activeTab === item.id ? 'text-yellow-600' : 'text-gray-600'
+                  activeTab === item.id ? 'text-yellow-600' : 'text-gray-600'
                 }`}>
                     {item.name}
                 </Text>
@@ -112,9 +168,10 @@ const Admin_DashBoard = () => {
         </View>
       )}
 
-      {/* ================= MAIN CONTENT ================= */}
+      {/* MAIN CONTENT */}
       <View className="flex-1 h-full">
         
+        {/* Top Bar */}
         <View className="bg-white h-16 border-b border-gray-200 flex-row items-center justify-between px-6 shadow-sm">
            <View className="flex-row items-center">
               {!isDesktop && (
@@ -125,111 +182,108 @@ const Admin_DashBoard = () => {
               <Text className="text-xl font-bold text-gray-800 capitalize">{activeTab}</Text>
            </View>
 
-           <View className="flex-row items-center gap-4">
-              <View className="hidden md:flex bg-gray-100 rounded-full px-4 py-2 flex-row items-center w-64">
-                 <Feather name="search" size={18} color="#9CA3AF" />
-                 <Text className="text-gray-400 ml-2 text-sm">Search anything...</Text>
-              </View>
-              <View className="w-8 h-8 bg-indigo-600 rounded-full items-center justify-center">
-                  <Text className="text-white font-bold">A</Text>
-              </View>
+           <View className="w-8 h-8 bg-indigo-600 rounded-full items-center justify-center">
+               <Text className="text-white font-bold">A</Text>
            </View>
         </View>
 
         <ScrollView className="flex-1 p-6" showsVerticalScrollIndicator={false}>
-           
-           {/* Stats Grid */}
-           <View className={`flex-row flex-wrap gap-6 mb-8 ${isDesktop ? 'justify-between' : 'justify-center'}`}>
-              {businessStats.map((stat, index) => (
-                <View key={index} className={`bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[240px]`}>
-                   <View className="flex-row justify-between items-start mb-4">
-                      <View className={`p-3 rounded-lg ${stat.bg}`}>
-                         <Feather name={stat.icon as any} size={22} color={stat.color} />
-                      </View>
-                      <View className={`px-2 py-1 rounded-full ${stat.change.startsWith('+') ? 'bg-green-100' : 'bg-red-100'}`}>
-                         <Text className={`text-xs font-bold ${stat.change.startsWith('+') ? 'text-green-700' : 'text-red-700'}`}>
-                            {stat.change}
-                         </Text>
+           {loading ? (
+               <ActivityIndicator size="large" color="#F59E0B" className="mt-20" />
+           ) : (
+               <>
+                   {/* Stats Grid */}
+                   <View className={`flex-row flex-wrap gap-6 mb-8 ${isDesktop ? 'justify-between' : 'justify-center'}`}>
+                      {businessStats.map((stat, index) => (
+                        <View key={index} className={`bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[240px]`}>
+                           <View className="flex-row justify-between items-start mb-4">
+                              <View className={`p-3 rounded-lg ${stat.bg}`}>
+                                 <Feather name={stat.icon as any} size={22} color={stat.color} />
+                              </View>
+                           </View>
+                           <Text className="text-3xl font-bold text-gray-900 mb-1">{stat.value}</Text>
+                           <Text className="text-gray-500 font-medium">{stat.label}</Text>
+                        </View>
+                      ))}
+                   </View>
+
+                   {/* Quick Actions */}
+                   <View className="mb-8">
+                      <Text className="text-lg font-bold text-gray-900 mb-4">Quick Actions</Text>
+                      <View className="flex-row flex-wrap gap-4">
+                         {[
+                            { icon: 'plus', color: '#3B82F6', label: 'Add Product', route: '/Admin_Products' },
+                            { icon: 'message-square', color: '#10B981', label: 'Messages', route: '/Admin_Messages' },
+                            { icon: 'shopping-cart', color: '#8B5CF6', label: 'View Orders', route: '/Admin_Orders' },
+                            { icon: 'users', color: '#F59E0B', label: 'Customers', route: '/Admin_Customers' },
+                         ].map((action, index) => (
+                            <TouchableOpacity 
+                                key={index} 
+                                onPress={() => { if(action.route) router.push(action.route as any) }} 
+                                className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[150px] items-center hover:bg-gray-50"
+                            >
+                                <View className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center mb-2">
+                                    <Feather name={action.icon as any} size={20} color={action.color} />
+                                </View>
+                                <Text className="font-medium text-gray-700">{action.label}</Text>
+                            </TouchableOpacity>
+                         ))}
                       </View>
                    </View>
-                   <Text className="text-3xl font-bold text-gray-900 mb-1">{stat.value}</Text>
-                   <Text className="text-gray-500 font-medium">{stat.label}</Text>
-                </View>
-              ))}
-           </View>
 
-           {/* Quick Actions */}
-           <View className="mb-8">
-              <Text className="text-lg font-bold text-gray-900 mb-4">Quick Actions</Text>
-              <View className="flex-row flex-wrap gap-4">
-                 {[
-                    // UPDATED: Added route to 'Add Product'
-                    { icon: 'plus', color: '#3B82F6', label: 'Add Product', route: '/Admin_Products' },
-                    { icon: 'bar-chart', color: '#10B981', label: 'Reports' },
-                    { icon: 'shopping-cart', color: '#8B5CF6', label: 'Orders' },
-                    { icon: 'users', color: '#F59E0B', label: 'Customers' },
-                 ].map((action, index) => (
-                    <TouchableOpacity 
-                        key={index} 
-                        onPress={() => { if(action.route) router.push(action.route as any) }} // Check for route
-                        className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[150px] items-center hover:bg-gray-50"
-                    >
-                        <View className="w-10 h-10 rounded-full bg-gray-100 items-center justify-center mb-2">
-                            <Feather name={action.icon as any} size={20} color={action.color} />
-                        </View>
-                        <Text className="font-medium text-gray-700">{action.label}</Text>
-                    </TouchableOpacity>
-                 ))}
-              </View>
-           </View>
+                   {/* Recent Orders Table */}
+                   <View className="bg-white rounded-xl border border-gray-200 shadow-sm mb-10 overflow-hidden">
+                      <View className="p-6 border-b border-gray-100 flex-row justify-between items-center">
+                         <Text className="text-lg font-bold text-gray-900">Recent Orders</Text>
+                         <TouchableOpacity onPress={() => router.push('/Admin_Orders')}>
+                            <Text className="text-blue-600 font-medium">View All</Text>
+                         </TouchableOpacity>
+                      </View>
+                      
+                      {/* Table Headers */}
+                      <View className="flex-row bg-gray-50 px-6 py-3 border-b border-gray-100">
+                         <Text className="flex-1 font-semibold text-gray-500 text-xs uppercase">Order ID</Text>
+                         <Text className="flex-2 font-semibold text-gray-500 text-xs uppercase">Customer</Text>
+                         <Text className="flex-1 font-semibold text-gray-500 text-xs uppercase text-right">Amount</Text>
+                         <Text className="flex-1 font-semibold text-gray-500 text-xs uppercase text-right">Status</Text>
+                      </View>
 
-           {/* Recent Orders Table */}
-           <View className="bg-white rounded-xl border border-gray-200 shadow-sm mb-10 overflow-hidden">
-              <View className="p-6 border-b border-gray-100 flex-row justify-between items-center">
-                 <Text className="text-lg font-bold text-gray-900">Recent Orders</Text>
-                 <TouchableOpacity>
-                    <Text className="text-blue-600 font-medium">View All</Text>
-                 </TouchableOpacity>
-              </View>
-              
-              <View className="flex-row bg-gray-50 px-6 py-3 border-b border-gray-100">
-                 <Text className="flex-1 font-semibold text-gray-500 text-xs uppercase">Order ID</Text>
-                 <Text className="flex-2 font-semibold text-gray-500 text-xs uppercase">Customer</Text>
-                 <Text className="flex-2 font-semibold text-gray-500 text-xs uppercase hidden md:flex">Product</Text>
-                 <Text className="flex-1 font-semibold text-gray-500 text-xs uppercase text-right">Amount</Text>
-                 <Text className="flex-1 font-semibold text-gray-500 text-xs uppercase text-right">Status</Text>
-              </View>
-
-              {recentOrders.map((order, i) => (
-                 <View key={i} className="flex-row px-6 py-4 border-b border-gray-50 hover:bg-gray-50 items-center">
-                    <Text className="flex-1 font-medium text-gray-900">{order.id}</Text>
-                    <View className="flex-2 flex-row items-center">
-                        <View className="w-6 h-6 bg-gray-200 rounded-full mr-2" />
-                        <Text className="text-gray-600">{order.customer}</Text>
-                    </View>
-                    <Text className="flex-2 text-gray-500 hidden md:flex">{order.product}</Text>
-                    <Text className="flex-1 font-bold text-gray-900 text-right">{order.price}</Text>
-                    <View className="flex-1 items-end">
-                        <View className={`px-3 py-1 rounded-full ${
-                            order.status === 'Completed' ? 'bg-green-100' : 
-                            order.status === 'Pending' ? 'bg-yellow-100' : 'bg-blue-100'
-                        }`}>
-                            <Text className={`text-xs font-bold ${
-                                order.status === 'Completed' ? 'text-green-700' : 
-                                order.status === 'Pending' ? 'text-yellow-700' : 'text-blue-700'
-                            }`}>
-                                {order.status}
-                            </Text>
-                        </View>
-                    </View>
-                 </View>
-              ))}
-           </View>
-
+                      {/* Table Rows */}
+                      {recentOrders.map((order) => (
+                         <View key={order.id} className="flex-row px-6 py-4 border-b border-gray-50 hover:bg-gray-50 items-center">
+                            <Text className="flex-1 font-medium text-gray-900">#{order.id}</Text>
+                            <View className="flex-2 flex-row items-center">
+                                <View className="w-6 h-6 bg-gray-200 rounded-full mr-2 items-center justify-center">
+                                    <Text className="text-[10px] font-bold text-gray-500">{order.customers?.first_name?.[0] || "?"}</Text>
+                                </View>
+                                <Text className="text-gray-600">{order.customers?.first_name || "Guest"} {order.customers?.last_name || ""}</Text>
+                            </View>
+                            <Text className="flex-1 font-bold text-gray-900 text-right">₱{order.total_amount.toLocaleString()}</Text>
+                            <View className="flex-1 items-end">
+                                <View className={`px-3 py-1 rounded-full ${
+                                    order.status === 'Completed' ? 'bg-green-100' : 
+                                    order.status === 'To Pay' ? 'bg-gray-100' : 
+                                    order.status === 'To Ship' ? 'bg-blue-100' : 'bg-orange-100'
+                                }`}>
+                                    <Text className={`text-xs font-bold ${
+                                        order.status === 'Completed' ? 'text-green-700' : 
+                                        order.status === 'To Pay' ? 'text-gray-700' : 
+                                        order.status === 'To Ship' ? 'text-blue-700' : 'text-orange-700'
+                                    }`}>
+                                        {order.status}
+                                    </Text>
+                                </View>
+                            </View>
+                         </View>
+                      ))}
+                      {recentOrders.length === 0 && (
+                          <View className="p-6 items-center"><Text className="text-gray-400">No recent orders</Text></View>
+                      )}
+                   </View>
+               </>
+           )}
         </ScrollView>
       </View>
     </View>
   );
-};
-
-export default Admin_DashBoard;
+}

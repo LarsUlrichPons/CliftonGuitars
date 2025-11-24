@@ -46,6 +46,36 @@ export type Database = {
           },
         ]
       }
+      conversation_log: {
+        Row: {
+          created_at: string | null
+          id: number
+          is_read: boolean | null
+          message_text: string
+          sender_id: string
+          sender_type: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: number
+          is_read?: boolean | null
+          message_text: string
+          sender_id: string
+          sender_type: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: number
+          is_read?: boolean | null
+          message_text?: string
+          sender_id?: string
+          sender_type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       customers: {
         Row: {
           address: string | null
@@ -421,7 +451,17 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      admin_chat_list: {
+        Row: {
+          avatar_url: string | null
+          first_name: string | null
+          last_message: string | null
+          last_message_at: string | null
+          last_name: string | null
+          user_id: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       decrease_stock: {

@@ -92,6 +92,21 @@ export default function Admin_Orders() {
   const [trackingNumber, setTrackingNumber] = useState("");
   const [estimatedDate, setEstimatedDate] = useState("");
 
+  // HELPER: Send Notification to User
+  const notifyUser = async (userId: string, title: string, message: string, type: 'update' | 'system' | 'sale' = 'update') => {
+      try {
+          await supabase.from('notifications').insert({
+              user_id: userId,
+              type: type,
+              title: title,
+              message: message,
+              is_read: false
+          });
+      } catch (error) {
+          console.error("Notification failed:", error);
+      }
+  };
+
   // 1. Fetch Orders
   const fetchOrders = async () => {
     setLoading(true);
@@ -136,11 +151,26 @@ export default function Admin_Orders() {
     try {
         const { error } = await supabase.from('orders').update({ status: newStatus as any }).eq('id', orderId);
         if (error) throw error;
+
+        if (newStatus === 'To Ship') {
+            // Fetch the order details first to get user_id (if not passed directly)
+            const order = orders.find(o => o.id === orderId);
+            if (order) {
+                await notifyUser(
+                    order.user_id, 
+                    'Payment Confirmed ✅', 
+                    `Your payment for Order #${order.id} has been verified. We are now preparing your item.`
+                );
+            }
+        }
+
         fetchOrders(); 
         if(Platform.OS !== 'web') Alert.alert("Success", `Order marked as ${newStatus}`);
-    } catch (error: any) {
+    } 
+    catch (error: any) {
         Alert.alert("Error", error.message);
-    } finally { setProcessingId(null); }
+    } 
+    finally { setProcessingId(null); }
   };
 
   const handleShipOrder = (order: Order, readOnly: boolean = false) => {
@@ -162,7 +192,15 @@ export default function Admin_Orders() {
           if (existing) await supabase.from('shipments').update(shipmentData).eq('order_id', selectedOrder.id);
           else await supabase.from('shipments').insert(shipmentData);
           
-          if (selectedOrder.status === 'To Ship') await supabase.from('orders').update({ status: 'To Receive' as any }).eq('id', selectedOrder.id);
+          if (selectedOrder.status === 'To Ship') {
+             await supabase.from('orders').update({ status: 'To Receive' as any }).eq('id', selectedOrder.id);
+             
+             await notifyUser(
+                selectedOrder.user_id,
+                'Order Shipped 🚚',
+                `Your Order #${selectedOrder.id} is on the way Courier: ${carrier}, Tracking: ${trackingNumber}. Est. Delivery: ${estimatedDate}`
+             );
+          }
           
           setShowShipmentModal(false); fetchOrders(); Alert.alert("Success", "Shipment details updated.");
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
@@ -174,7 +212,18 @@ export default function Admin_Orders() {
           await supabase.from('shipments').update({ status: 'Delivered' as any, actual_delivery_date: new Date().toISOString() }).eq('order_id', orderId);
           const { error } = await supabase.from('orders').update({ status: 'Completed' as any }).eq('id', orderId);
           if (error) throw error;
-          fetchOrders(); Alert.alert("Success", "Order completed.");
+
+        const order = orders.find(o => o.id === orderId);
+          if (order) {
+              await notifyUser(
+                order.user_id,
+                'Order Delivered 🎉',
+                `Order #${orderId} has been delivered successfully. Thank you for shopping.`
+              );
+          }
+
+          fetchOrders(); 
+          Alert.alert("Success", "Order completed.");
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
 
@@ -216,9 +265,22 @@ export default function Admin_Orders() {
                 refund_reason: order.cancellation_reason || "Request Approved",
                 refund_proof_url: order.cancellation_proof_url 
             });
+
+            await notifyUser(
+                order.user_id,
+                `${type} Approved ✅`,
+                `Your request for Order #${order.id} has been approved and processed.`
+            );
+
             if (refundError) throw refundError;
         } else {
              updatePayload.cancellation_status = 'Rejected';
+
+             await notifyUser(
+                order.user_id,
+                `${type} Update ❌`,
+                `Your request for Order #${order.id} was not approved. Please contact support for more details.`
+            );
         }
         const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
         if (error) throw error;
@@ -246,7 +308,7 @@ export default function Admin_Orders() {
       }
   };
   
-  // ⭐️ HELPER: Safely get product info
+  // HELPER: Safely get product info
   const getProductInfo = (item: any) => {
       const raw = item?.products;
       return Array.isArray(raw) ? raw[0] : raw;

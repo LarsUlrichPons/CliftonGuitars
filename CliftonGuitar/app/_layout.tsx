@@ -101,6 +101,8 @@ function AnimatedStack() {
         <Stack.Screen name="Admin_DashBoard" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="Admin_Products" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="Admin_Login" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
+        <Stack.Screen name="Admin_Messages" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
+        <Stack.Screen name="Admin_Customers" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         <Stack.Screen name="products_detail" options={{ headerShown: false, animation: 'slide_from_bottom', animationDuration: 350 }} />
         <Stack.Screen name="Checkout" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="PaymentGcash" options={{ headerShown: false, animation: 'slide_from_bottom' }} />
