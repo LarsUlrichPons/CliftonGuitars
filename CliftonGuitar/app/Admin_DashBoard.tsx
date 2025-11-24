@@ -1,7 +1,7 @@
 import { View, Text, ScrollView, TouchableOpacity, StatusBar, useWindowDimensions, Platform, ActivityIndicator } from 'react-native';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Feather } from '@expo/vector-icons';
-import { useRouter, Stack } from 'expo-router';
+import { useRouter, Stack, useFocusEffect } from 'expo-router';
 import { supabase } from '../lib/supabase';
 
 export default function Admin_DashBoard() {
@@ -29,13 +29,18 @@ export default function Admin_DashBoard() {
     { id: 'products', name: 'Products', icon: 'package', route: '/Admin_Products' },
     { id: 'orders', name: 'Orders', icon: 'shopping-cart', route: '/Admin_Orders' },
     { id: 'customers', name: 'Customers', icon: 'users', route: '/Admin_Customers' },
-    { id: 'finance', name: 'Finance', icon: 'dollar-sign' },
+    { id: 'reports', name: 'Reports', icon: 'bar-chart-2', route: '/Admin_Reports' },
   ];
 
-  // 1. Fetch Dashboard Data
-  useEffect(() => {
+  // 1. Fetch & Subscribe using useFocusEffect
+  // This ensures data is fresh every time you navigate to this screen
+  useFocusEffect(
+    useCallback(() => {
+      let subscription: any;
+
       const fetchStats = async () => {
-          setLoading(true);
+          // Show loading only if we don't have data yet (optional preference)
+          // setLoading(true); 
           try {
               // A. Revenue (Sum of Completed orders)
               const { data: revenueData } = await supabase
@@ -89,8 +94,22 @@ export default function Admin_DashBoard() {
           }
       };
 
+      // Initial Fetch on Focus
       fetchStats();
-  }, []);
+
+      // Realtime Subscription
+      subscription = supabase
+        .channel('admin_dashboard_realtime')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, fetchStats)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'customers' }, fetchStats)
+        .subscribe();
+
+      // Cleanup: Unsubscribe when screen loses focus
+      return () => {
+          if (subscription) supabase.removeChannel(subscription);
+      };
+    }, [])
+  );
 
   const businessStats = [
     { label: 'Total Revenue', value: `₱${stats.revenue.toLocaleString()}`, icon: 'trending-up', color: '#10B981', bg: 'bg-emerald-50' },

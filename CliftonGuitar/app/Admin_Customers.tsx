@@ -1,5 +1,5 @@
 /// <reference types="nativewind/types" />
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -13,7 +13,7 @@ import {
   StatusBar
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, Stack } from "expo-router";
+import { useRouter, Stack, useFocusEffect } from "expo-router";
 import { supabase } from "../lib/supabase";
 
 // --- Types ---
@@ -50,58 +50,61 @@ export default function Admin_Customers() {
     { id: 'products', name: 'Products', icon: 'package', route: '/Admin_Products' },
     { id: 'orders', name: 'Orders', icon: 'shopping-cart', route: '/Admin_Orders' },
     { id: 'customers', name: 'Customers', icon: 'users', route: '/Admin_Customers' },
-    { id: 'finance', name: 'Finance', icon: 'dollar-sign' },
+    { id: 'reports', name: 'Reports', icon: 'bar-chart-2', route: '/Admin_Reports' },
   ];
 
   // --- Fetch Data ---
-  const fetchCustomers = async () => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('customers')
-        .select('*')
-        .order('created_at', { ascending: false });
+  useFocusEffect(
+    useCallback(() => {
+      let subscription: any;
 
-      if (error) throw error;
-      setCustomers(data as Customer[]); 
-    } catch (error) {
-      console.error("Error fetching customers:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+      const fetchCustomers = async () => {
+        // Only show loading spinner on initial mount, not background refreshes
+        if (customers.length === 0) setLoading(true);
+        try {
+          const { data, error } = await supabase
+            .from('customers')
+            .select('*')
+            .order('created_at', { ascending: false });
 
-  // REALTIME SUBSCRIPTION
-  useEffect(() => {
-    fetchCustomers();
-
-    // Listen for changes in the 'customers' table
-    const subscription = supabase
-      .channel('admin_customers_list')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'customers' },
-        (payload) => {
-           if (payload.eventType === 'INSERT') {
-               // Add new customer to top of list
-               setCustomers(prev => [payload.new as Customer, ...prev]);
-           } else if (payload.eventType === 'UPDATE') {
-               // Update existing customer details
-               setCustomers(prev => prev.map(c => 
-                   c.user_id === payload.new.user_id ? (payload.new as Customer) : c
-               ));
-           } else if (payload.eventType === 'DELETE') {
-               // Remove deleted customer
-               setCustomers(prev => prev.filter(c => c.user_id !== payload.old.user_id));
-           }
+          if (error) throw error;
+          setCustomers(data as Customer[]); 
+        } catch (error) {
+          console.error("Error fetching customers:", error);
+        } finally {
+          setLoading(false);
         }
-      )
-      .subscribe();
+      };
 
-    return () => {
-      supabase.removeChannel(subscription);
-    };
-  }, []);
+      // Initial Fetch
+      fetchCustomers();
+
+      // Realtime Subscription
+      subscription = supabase
+        .channel('admin_customers_list')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'customers' },
+          (payload) => {
+             if (payload.eventType === 'INSERT') {
+                 setCustomers(prev => [payload.new as Customer, ...prev]);
+             } else if (payload.eventType === 'UPDATE') {
+                 setCustomers(prev => prev.map(c => 
+                     c.user_id === payload.new.user_id ? (payload.new as Customer) : c
+                 ));
+             } else if (payload.eventType === 'DELETE') {
+                 setCustomers(prev => prev.filter(c => c.user_id !== payload.old.user_id));
+             }
+          }
+        )
+        .subscribe();
+
+      // Cleanup on unfocus
+      return () => {
+        if (subscription) supabase.removeChannel(subscription);
+      };
+    }, [])
+  );
 
   // --- Handlers ---
   const handleLogout = async () => {
@@ -198,7 +201,7 @@ export default function Admin_Customers() {
            <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200 w-64">
              <Feather name="search" size={18} color="#9CA3AF" style={{marginRight: 8}} />
              <TextInput 
-                placeholder="Search customers..." 
+                placeholder="Search customers" 
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 className="flex-1 text-sm text-gray-700"

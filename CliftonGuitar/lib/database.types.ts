@@ -376,6 +376,38 @@ export type Database = {
           },
         ]
       }
+      reports: {
+        Row: {
+          employee_id: string
+          file_path: string
+          generated_date: string | null
+          id: number
+          report_type: string
+        }
+        Insert: {
+          employee_id: string
+          file_path: string
+          generated_date?: string | null
+          id?: number
+          report_type: string
+        }
+        Update: {
+          employee_id?: string
+          file_path?: string
+          generated_date?: string | null
+          id?: number
+          report_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reports_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["employee_id"]
+          },
+        ]
+      }
       shipments: {
         Row: {
           actual_delivery_date: string | null
