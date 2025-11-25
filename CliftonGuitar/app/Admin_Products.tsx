@@ -309,7 +309,7 @@ export default function Admin_Products() {
             <View className="flex-1 flex-row items-center bg-gray-100 rounded-full px-4 py-2 border border-gray-200 max-w-md">
                 <Feather name="search" size={18} color="#9CA3AF" style={{marginRight: 8}} />
                 <TextInput 
-                    placeholder="Search products..."
+                    placeholder="Search products"
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                     className="flex-1 text-sm text-gray-700"
