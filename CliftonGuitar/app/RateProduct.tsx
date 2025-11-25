@@ -29,7 +29,7 @@ const RateProduct = () => {
 
   // State to hold product details fetched from DB
   const [productData, setProductData] = useState({
-    name: "Loading Product...",
+    name: "Loading Product",
     price: 0,
     imageUrl: '',
   });
@@ -45,7 +45,7 @@ const RateProduct = () => {
   const [fadeAnim] = useState(new Animated.Value(0));
   const [errorFadeAnim] = useState(new Animated.Value(0));
 
-  // NEW: Fetch Product Details from DB
+  // Fetch Product Details from DB
   useEffect(() => {
     const fetchProductDetails = async () => {
       if (!productId) return;
@@ -98,6 +98,7 @@ const RateProduct = () => {
         if (!user) throw new Error("You must be logged in.");
 
         // 2. Insert Rating into Database (product_ratings)
+        // Note: The unique constraint (user_id, product_id, order_id) will prevent duplicates automatically
         const { error: ratingError } = await supabase
             .from('product_ratings')
             .insert({
@@ -117,6 +118,7 @@ const RateProduct = () => {
         }
 
         // 3. Mark Order Item as Rated (order_items)
+        // This is for UI convenience in the Orders list
         const { error: updateError } = await supabase
             .from('order_items')
             .update({ is_rated: true })
@@ -125,7 +127,7 @@ const RateProduct = () => {
 
         if (updateError) {
             console.error("Could not update order item status:", updateError);
-            // Don't throw - the rating was saved successfully
+            // We don't throw here because the rating itself was successful
         }
 
         // 4. Show Success
@@ -136,7 +138,7 @@ const RateProduct = () => {
     } finally {
         setIsSubmitting(false);
     }
-};
+  };
 
   const showSuccessPopupAnimation = () => {
     setShowSuccessPopup(true);
@@ -154,7 +156,7 @@ const RateProduct = () => {
       useNativeDriver: true,
     }).start(() => {
       setShowSuccessPopup(false);
-      // This should trigger a refresh in MyOrders
+      // Navigate back to MyOrders, refreshing the 'Completed' tab
       router.replace({
         pathname: '/MyOrders',
         params: { activeTab: 'Completed' }
@@ -272,7 +274,7 @@ const RateProduct = () => {
               <View className="bg-white mx-4 mt-4 p-4 rounded-xl border border-gray-100">
                 <View className="flex-row items-center">
                   <Image
-                    source={{ uri: productData.imageUrl || 'https://placehold.co/150x150/e5e7eb/9ca3af?text=Loading' }}
+                    source={{ uri: productData.imageUrl }}
                     className="w-16 h-16 rounded-lg mr-4 bg-gray-100"
                     resizeMode="cover"
                   />
