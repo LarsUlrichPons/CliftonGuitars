@@ -1,9 +1,11 @@
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StatusBar, Platform, KeyboardAvoidingView } from 'react-native'
-import React, { useState, useRef, useEffect, useCallback } from 'react'
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StatusBar, Platform, KeyboardAvoidingView, Image, Alert, ActivityIndicator } from 'react-native'
+import React, { useState, useRef, useEffect } from 'react'
 import { MaterialCommunityIcons, Feather } from '@expo/vector-icons'
-import { useRouter, useFocusEffect } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import * as ImagePicker from "expo-image-picker";
 import { supabase } from '../lib/supabase'
+import { decode } from 'base64-arraybuffer';
 
 export default function CustomerSupport() {
   const router = useRouter()
@@ -11,71 +13,49 @@ export default function CustomerSupport() {
   const [messages, setMessages] = useState<any[]>([])
   const scrollViewRef = useRef<ScrollView>(null)
   const [userId, setUserId] = useState<string | null>(null)
+  const [sending, setSending] = useState(false);
 
-  // 1. Initialize User & Realtime
+  // 1. Get User ID First
   useEffect(() => {
-      let activeChannel: any = null;
-
-      const initChat = async () => {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (!user) return;
-
-          setUserId(user.id);
-          await fetchMessages(user.id);
-
-          console.log('Setting up realtime for user:', user.id);
-
-          // Subscribe to Realtime Changes
-          activeChannel = supabase
-            .channel(`client_chat:${user.id}`) // User-specific channel
-            .on(
-              'postgres_changes', 
-              { 
-                event: 'INSERT', 
-                schema: 'public', 
-                table: 'conversation_log', 
-                filter: `user_id=eq.${user.id}` 
-              }, 
-              (payload) => {
-                 console.log('📬 New message received:', payload.new);
-                 
-                 // Check if we already have this message to avoid dups
-                 setMessages(current => {
-                    const exists = current.some(m => 
-                        m.message_text === payload.new.message_text && 
-                        m.sender_id === payload.new.sender_id &&
-                        Math.abs(new Date(m.created_at).getTime() - new Date(payload.new.created_at).getTime()) < 2000
-                    );
-                    if (exists) return current; 
-                    return [...current, payload.new];
-                 });
-                 scrollToBottom();
-              }
-            )
-            .subscribe((status) => {
-                console.log('📡 Subscription status:', status);
-            });
-      };
-
-      initChat();
-
-      return () => {
-          if (activeChannel) {
-              console.log('🔌 Unsubscribing from chat');
-              supabase.removeChannel(activeChannel);
+      const getUser = async () => {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user) {
+              setUserId(session.user.id);
+              fetchMessages(session.user.id);
           }
       };
+      getUser();
   }, []);
 
-  // 2. Refresh messages when screen is focused
-  useFocusEffect(
-    useCallback(() => {
-      if (userId) {
-        console.log('🔄 Screen focused, refreshing messages');
-        fetchMessages(userId);
-      }
-    }, [userId])
-  );
+  // 2. Subscribe
+  useEffect(() => {
+      if (!userId) return;
+
+      const channel = supabase.channel('client_support_chat')
+        .on(
+          'postgres_changes', 
+          { 
+            event: 'INSERT', 
+            schema: 'public', 
+            table: 'conversation_log', 
+            filter: `user_id=eq.${userId}` 
+          }, 
+          (payload) => {
+             const newMsg = payload.new;
+             setMessages(current => {
+                const exists = current.some(m => m.id === newMsg.id);
+                if (exists) return current;
+                return [...current, newMsg];
+             });
+             scrollToBottom();
+          }
+        )
+        .subscribe();
+
+      return () => {
+          supabase.removeChannel(channel);
+      };
+  }, [userId]);
 
   const fetchMessages = async (uid: string) => {
       const { data } = await supabase
@@ -90,40 +70,68 @@ export default function CustomerSupport() {
       }
   };
 
-  const handleSendMessage = async () => {
-      if (!message.trim() || !userId) return;
-      
-      const text = message.trim();
-      setMessage(''); // Clear UI
+  const pickImage = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.5,
+      base64: true,
+    });
 
-      // 1. Optimistic Update (Show it instantly)
-      const tempId = Date.now();
-      const optimisticMsg = {
-          id: tempId,
-          user_id: userId,
-          sender_id: userId,
-          sender_type: 'Customer',
-          message_text: text,
-          created_at: new Date().toISOString()
-      };
-      
-      setMessages(prev => [...prev, optimisticMsg]);
-      scrollToBottom();
+    if (!result.canceled && result.assets[0].base64) {
+        await handleSendMessage(result.assets[0].base64, true);
+    }
+  };
 
-      // 2. Send to Database
+  const uploadImage = async (base64: string) => {
+      try {
+          const fileName = `${userId}/${Date.now()}_msg.jpg`;
+          const { error } = await supabase.storage
+            .from('chat_attachments')
+            .upload(fileName, decode(base64), { contentType: 'image/jpeg' });
+          
+          if (error) throw error;
+          const { data } = supabase.storage.from('chat_attachments').getPublicUrl(fileName);
+          return data.publicUrl;
+      } catch (error) {
+          console.error("Upload failed:", error);
+          return null;
+      }
+  };
+
+  const handleSendMessage = async (content: string = message, isImage: boolean = false) => {
+      if ((!content.trim() && !isImage) || !userId) return;
+      
+      setSending(true);
+      let imageUrl = null;
+      let messageText = "";
+
+      if (isImage) {
+          imageUrl = await uploadImage(content); 
+          messageText = "Sent an image";
+      } else {
+          messageText = content.trim();
+          setMessage(''); 
+      }
+
+      if (isImage && !imageUrl) {
+          Alert.alert("Error", "Failed to upload image");
+          setSending(false);
+          return;
+      }
+
       const { error } = await supabase.from('conversation_log').insert({
           user_id: userId,
           sender_id: userId,
           sender_type: 'Customer',
-          message_text: text
+          message_text: messageText,
+          image_url: imageUrl
       });
 
       if (error) {
-          console.error("Send failed:", error);
-          // Remove the optimistic message if failed
-          setMessages(prev => prev.filter(m => m.id !== tempId));
           alert("Failed to send message");
       }
+      setSending(false);
   };
 
   const scrollToBottom = () => {
@@ -167,12 +175,17 @@ export default function CustomerSupport() {
               return (
                 <View key={msg.id} className={`mb-4 ${isMe ? 'items-end' : 'items-start'}`}>
                     <View className={`max-w-[80%] rounded-2xl p-3 ${isMe ? 'bg-sky-400' : 'bg-white border border-gray-200'}`}>
-                    <Text className={`text-sm font-medium mb-1 ${isMe ? 'text-blue-100' : 'text-gray-600'}`}>
-                        {isMe ? 'You' : 'Support Team'}
-                    </Text>
-                    <Text className={`text-base ${isMe ? 'text-white' : 'text-gray-800'}`}>
-                        {msg.message_text}
-                    </Text>
+                    {msg.image_url ? (
+                        <Image 
+                            source={{ uri: msg.image_url }} 
+                            className="w-48 h-48 rounded-lg mb-1" 
+                            resizeMode="cover" 
+                        />
+                    ) : (
+                        <Text className={`text-base ${isMe ? 'text-white' : 'text-gray-800'}`}>
+                            {msg.message_text}
+                        </Text>
+                    )}
                     <Text className={`text-xs mt-1 ${isMe ? 'text-blue-200' : 'text-gray-500'}`}>
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </Text>
@@ -185,6 +198,9 @@ export default function CustomerSupport() {
 
         <View className="bg-white border-t border-gray-200 pt-4 px-4 pb-7">
           <View className="flex-row items-center">
+            <TouchableOpacity onPress={pickImage} className="p-2 mr-2 bg-gray-100 rounded-full">
+                <Feather name="image" size={20} color="#666" />
+            </TouchableOpacity>
             <TextInput
               className="flex-1 border border-gray-300 rounded-full px-4 py-3 mr-2 text-base text-gray-800 bg-white"
               placeholder="Type your message..."
@@ -197,10 +213,10 @@ export default function CustomerSupport() {
             />
             <TouchableOpacity 
               className={`w-12 h-12 rounded-full items-center justify-center ${message.trim() ? 'bg-blue-500' : 'bg-gray-300'}`}
-              onPress={handleSendMessage}
-              disabled={!message.trim()}
+              onPress={() => handleSendMessage(message, false)}
+              disabled={!message.trim() && !sending}
             >
-              <Feather name="send" size={20} color="white" />
+              {sending ? <ActivityIndicator color="#fff" size="small" /> : <Feather name="send" size={20} color="white" />}
             </TouchableOpacity>
           </View>
         </View>

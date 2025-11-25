@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   View,
   Text,
@@ -9,11 +9,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
-  Image
+  Image,
+  Alert
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, useFocusEffect } from "expo-router";
+import { useRouter } from "expo-router";
+import * as ImagePicker from "expo-image-picker";
 import { supabase } from "../lib/supabase";
+import { decode } from 'base64-arraybuffer';
 
 type ChatThread = {
   user_id: string;
@@ -28,6 +31,7 @@ type Message = {
   id: number;
   sender_type: 'Customer' | 'Employee';
   message_text: string;
+  image_url: string | null;
   created_at: string;
   sender_id?: string;
 };
@@ -39,6 +43,7 @@ export default function Admin_Messages() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [replyText, setReplyText] = useState("");
   const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
 
   // 1. Fetch Threads
@@ -66,83 +71,98 @@ export default function Admin_Messages() {
       }
   };
 
-  // 3. Refresh on screen focus
-  useFocusEffect(
-    useCallback(() => {
-      fetchThreads();
-      if (selectedUser) {
-        fetchMessages(selectedUser.user_id);
-      }
-    }, [selectedUser])
-  );
-
-  // 4. Realtime Subscription
+  // 3. Listeners
   useEffect(() => {
-      console.log('🔔 Setting up realtime subscription');
+      fetchThreads();
 
-      const globalChannel = supabase
-        .channel('admin_global_chat')
-        .on(
-          'postgres_changes', 
-          { event: 'INSERT', schema: 'public', table: 'conversation_log' }, 
-          (payload) => {
-            console.log('📬 New message received:', payload.new);
+      const globalChannel = supabase.channel('admin_global_chat')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_log' }, (payload) => {
+            fetchThreads(); 
             
-            fetchThreads(); //Update sidebar immediately
-            
-            // Update active chat if open
+            // If we are chatting with the user who just sent/received a message
             if (selectedUser && payload.new.user_id === selectedUser.user_id) {
                 const newMsg = payload.new as Message;
-                
                 setMessages(current => {
-                    // Dedupe logic for admin self-sent messages
-                    const exists = current.some(m => 
-                        m.message_text === newMsg.message_text && 
-                        m.sender_type === newMsg.sender_type &&
-                        Math.abs(new Date(m.created_at).getTime() - new Date(newMsg.created_at).getTime()) < 2000
-                    );
+                    // Prevent duplicates from re-renders or duplicate events
+                    const exists = current.some(m => m.id === newMsg.id);
                     if (exists) return current;
                     return [...current, newMsg];
                 });
                 scrollToBottom();
             }
         })
-        .subscribe((status) => {
-            console.log('📡 Subscription status:', status);
-        });
+        .subscribe();
 
-      return () => { 
-        console.log('🔌 Unsubscribing from chat');
-        supabase.removeChannel(globalChannel); 
-      };
+      return () => { supabase.removeChannel(globalChannel); };
   }, [selectedUser]);
 
-  // 5. Send Reply
-  const handleSend = async () => {
-      if (!replyText.trim() || !selectedUser) return;
+  // 4. Image Picker & Upload
+  const pickImage = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      quality: 0.5,
+      base64: true,
+    });
+
+    if (!result.canceled && result.assets[0].base64) {
+        await handleSend(result.assets[0].base64, true);
+    }
+  };
+
+  const uploadImage = async (base64: string) => {
+      try {
+          const fileName = `${Date.now()}_chat.jpg`;
+          const { error } = await supabase.storage
+            .from('chat_attachments')
+            .upload(fileName, decode(base64), { contentType: 'image/jpeg' });
+          
+          if (error) throw error;
+          const { data } = supabase.storage.from('chat_attachments').getPublicUrl(fileName);
+          return data.publicUrl;
+      } catch (error) {
+          console.error("Upload failed:", error);
+          return null;
+      }
+  };
+
+  // 5. Send Reply (Text or Image)
+  const handleSend = async (content: string = replyText, isImage: boolean = false) => {
+      if ((!content.trim() && !isImage) || !selectedUser) return;
       
+      setSending(true);
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const text = replyText.trim();
-      setReplyText(""); 
+      let imageUrl = null;
+      let messageText = "";
 
-      // Optimistic Update
-      const tempMsg: Message = {
-          id: Date.now(),
-          sender_type: 'Employee',
-          message_text: text,
-          created_at: new Date().toISOString()
-      };
-      setMessages(prev => [...prev, tempMsg]);
-      scrollToBottom();
+      if (isImage) {
+          imageUrl = await uploadImage(content); // content is base64
+          messageText = "Sent an image";
+      } else {
+          messageText = content.trim();
+          setReplyText(""); 
+      }
+
+      if (isImage && !imageUrl) {
+          Alert.alert("Error", "Failed to upload image");
+          setSending(false);
+          return;
+      }
+
+      // REMOVED OPTIMISTIC UPDATE HERE TO PREVENT DUPLICATES
+      // The message will appear automatically via the Realtime Listener above
 
       await supabase.from('conversation_log').insert({
           user_id: selectedUser.user_id, 
           sender_id: user.id,            
           sender_type: 'Employee',
-          message_text: text
+          message_text: messageText,
+          image_url: imageUrl
       });
+      
+      setSending(false);
   };
 
   const scrollToBottom = () => {
@@ -186,7 +206,9 @@ export default function Admin_Messages() {
                                     <Text className="font-bold text-gray-900">{item.first_name} {item.last_name}</Text>
                                     <Text className="text-xs text-gray-400">{new Date(item.last_message_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</Text>
                                 </View>
-                                <Text className="text-gray-500 text-sm" numberOfLines={1}>{item.last_message}</Text>
+                                <Text className="text-gray-500 text-sm" numberOfLines={1}>
+                                    {item.last_message}
+                                </Text>
                             </View>
                         </TouchableOpacity>
                     )}
@@ -225,7 +247,15 @@ export default function Admin_Messages() {
                         return (
                             <View key={msg.id} className={`mb-3 flex-row ${isMe ? 'justify-end' : 'justify-start'}`}>
                                 <View className={`max-w-[80%] p-3 rounded-2xl ${isMe ? 'bg-blue-600 rounded-tr-none' : 'bg-white border border-gray-200 rounded-tl-none'}`}>
-                                    <Text className={`text-sm ${isMe ? 'text-white' : 'text-gray-800'}`}>{msg.message_text}</Text>
+                                    {msg.image_url ? (
+                                        <Image 
+                                            source={{ uri: msg.image_url }} 
+                                            className="w-48 h-48 rounded-lg mb-1" 
+                                            resizeMode="cover" 
+                                        />
+                                    ) : (
+                                        <Text className={`text-sm ${isMe ? 'text-white' : 'text-gray-800'}`}>{msg.message_text}</Text>
+                                    )}
                                     <Text className={`text-[10px] mt-1 text-right ${isMe ? 'text-blue-200' : 'text-gray-400'}`}>
                                         {new Date(msg.created_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
                                     </Text>
@@ -236,6 +266,9 @@ export default function Admin_Messages() {
                 </ScrollView>
 
                 <View className="p-4 bg-white border-t border-gray-200 flex-row items-center">
+                    <TouchableOpacity onPress={pickImage} className="p-2 bg-gray-100 rounded-full mr-2">
+                        <Feather name="image" size={20} color="#666" />
+                    </TouchableOpacity>
                     <TextInput
                         value={replyText}
                         onChangeText={setReplyText}
@@ -243,11 +276,11 @@ export default function Admin_Messages() {
                         className="flex-1 bg-gray-100 rounded-full px-4 py-3 mr-3 text-base"
                     />
                     <TouchableOpacity 
-                        onPress={handleSend} 
-                        disabled={!replyText.trim()}
+                        onPress={() => handleSend(replyText, false)} 
+                        disabled={!replyText.trim() && !sending}
                         className={`w-12 h-12 rounded-full items-center justify-center ${replyText.trim() ? 'bg-blue-600' : 'bg-gray-300'}`}
                     >
-                        <Feather name="send" size={20} color="white" />
+                        {sending ? <ActivityIndicator size="small" color="#fff" /> : <Feather name="send" size={20} color="white" />}
                     </TouchableOpacity>
                 </View>
             </KeyboardAvoidingView>
