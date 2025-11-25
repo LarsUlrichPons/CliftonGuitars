@@ -62,6 +62,9 @@ export default function Admin_Products() {
   const [base64Image, setBase64Image] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
+  // Search State
+  const [searchQuery, setSearchQuery] = useState("");
+
   // 1. Fetch Products
   const fetchProducts = async () => {
     setLoading(true);
@@ -81,6 +84,11 @@ export default function Admin_Products() {
   useEffect(() => {
     fetchProducts();
   }, []);
+
+  // Filter logic
+  const filteredProducts = products.filter(product => 
+    product.product_name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -226,24 +234,24 @@ export default function Admin_Products() {
              
              // A. Back in Stock (0 -> >0)
              if (prevStock === 0 && newStock > 0) {
-                 await notifyWishlistUsers(productId!, 'Back in Stock 🎸', `Good news ${name} is available again.`, 'update');
+                 await notifyWishlistUsers(productId, 'Back in Stock 🎸', `Good news ${name} is available again.`, 'update');
              }
              
              // B. Stock Ran Out (>0 -> 0)
              if (prevStock > 0 && newStock === 0) {
-                 await notifyWishlistUsers(productId!, 'Sold Out 😔', `${name} has just run out of stock.`, 'update');
+                 await notifyWishlistUsers(productId, 'Sold Out 😔', `${name} has just run out of stock.`, 'update');
              }
 
              // C. Price Drop (Old > New)
              if (prevPrice > newPrice) {
-                 await notifyWishlistUsers(productId!, 'Price Drop 📉', `${name} is now only ₱${newPrice.toLocaleString()}`, 'sale');
+                 await notifyWishlistUsers(productId, 'Price Drop 📉', `${name} is now only ₱${newPrice.toLocaleString()}`, 'sale');
              }
 
              // D. Discount Applied/Increased
              if (newDiscount > prevDiscount && newDiscount > 0) {
                  const finalPrice = newPrice * (1 - newDiscount / 100);
                  await notifyWishlistUsers(
-                     productId!, 
+                     productId, 
                      'Big Sale 🎉', 
                      `${name} is now ${newDiscount}% OFF New price: ₱${finalPrice.toLocaleString(undefined, {maximumFractionDigits: 0})}`, 
                      'sale'
@@ -291,12 +299,31 @@ export default function Admin_Products() {
       
       {/* === HEADER === */}
       <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center sticky top-0 z-10 shadow-sm">
-        <View className="flex-row items-center">
+        <View className="flex-row items-center flex-1 mr-4">
             <TouchableOpacity onPress={() => router.back()} className="p-2 rounded-full hover:bg-gray-100 mr-4">
                <Feather name="arrow-left" size={24} color="#374151" />
             </TouchableOpacity>
-            <Text className="text-2xl font-bold text-gray-900">Products</Text>
+            <Text className="text-2xl font-bold text-gray-900 mr-8">Products</Text>
+            
+            {/* SEARCH BAR */}
+            <View className="flex-1 flex-row items-center bg-gray-100 rounded-full px-4 py-2 border border-gray-200 max-w-md">
+                <Feather name="search" size={18} color="#9CA3AF" style={{marginRight: 8}} />
+                <TextInput 
+                    placeholder="Search products..."
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    className="flex-1 text-sm text-gray-700"
+                    placeholderTextColor="#9CA3AF"
+                    style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
+                />
+                {searchQuery.length > 0 && (
+                    <TouchableOpacity onPress={() => setSearchQuery("")}>
+                        <Feather name="x" size={16} color="#9CA3AF" />
+                    </TouchableOpacity>
+                )}
+            </View>
         </View>
+
         <TouchableOpacity 
             onPress={() => { resetForm(); setModalVisible(true); }} 
             className="flex-row items-center bg-blue-600 hover:bg-blue-700 px-5 py-2.5 rounded-lg shadow-sm transition-all"
@@ -323,13 +350,13 @@ export default function Admin_Products() {
 
         {loading ? (
           <ActivityIndicator size="large" color="#3B82F6" className="mt-20" />
-        ) : products.length === 0 ? (
+        ) : filteredProducts.length === 0 ? (
             <View className="items-center justify-center mt-20 opacity-50">
                 <Feather name="package" size={64} color="#9CA3AF" />
                 <Text className="text-gray-500 mt-4 text-lg">No products found.</Text>
             </View>
         ) : (
-          products.map((item) => (
+          filteredProducts.map((item) => (
             <View 
                 key={item.product_id} 
                 className={`bg-white rounded-lg mb-2 border transition-all hover:shadow-md 
