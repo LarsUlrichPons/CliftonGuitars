@@ -29,9 +29,12 @@ type Order = {
   created_at: string | null;
   order_items: {
     quantity: number | null;
+    product_id: number;
     products: {
+      product_id: number; 
       product_name: string | null;
       image_url: string | null;
+      price: number;
     } | null;
     is_rated: boolean | null;
   }[];
@@ -84,9 +87,12 @@ export default function MyOrders() {
           order_items (
             quantity,
             is_rated,
+            product_id,
             products (
+              product_id,
               product_name,
-              image_url
+              image_url,
+              price
             )
           )
         `)
@@ -136,8 +142,7 @@ export default function MyOrders() {
   };
 
   // ACTION: Click "Order Received"
-  const handleOrderReceivedPress = (orderId: number, event: any) => {
-    event.stopPropagation();
+  const handleOrderReceivedPress = (orderId: number) => {
     setSelectedOrderId(orderId);
     setShowConfirmPopup(true); // Show "Are you sure?" modal
     Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
@@ -177,18 +182,21 @@ export default function MyOrders() {
       setActiveTab('Completed'); // Switch tabs to show the completed order
   };
   
-  const handleCancelOrder = (orderId: number, event: any) => {
-      event.stopPropagation();
-      router.push(`/CancelOrder?orderId=${orderId}`);
-  };
+  const handleCancelOrder = (orderId: number) => {
+    router.push(`/CancelOrder?orderId=${orderId}`);
+};
 
-  const handleRateProduct = (orderId: number, event: any) => {
-      event.stopPropagation();
-      router.push(`/RateProduct?orderId=${orderId}`);
-  };
+  const handleRateProduct = (orderId: number, productId: number) => {
+    router.push({
+      pathname: "/RateProduct",
+      params: { 
+          orderId: orderId.toString(),
+          productId: productId.toString()
+      }
+    });
+};
 
-  const handleRequestRefundReturn = (orderId: number, event: any) => {
-      event.stopPropagation();
+  const handleRequestRefundReturn = (orderId: number) => {
       router.push(`/Return_Refunded?orderId=${orderId}`);
   };
 
@@ -273,18 +281,24 @@ export default function MyOrders() {
 
         {/* Actions */}
         <View className="flex-row justify-end p-4 border-t border-gray-100">
-            {canCancel && (
-              <TouchableOpacity
-                onPress={(e) => handleCancelOrder(order.id, e)}
-                className="bg-red-500 px-4 py-2 rounded-lg mr-3"
-              >
-                <Text className="text-white font-medium">Cancel</Text>
-              </TouchableOpacity>
-            )}
+          {canCancel && (
+            <TouchableOpacity
+              onPress={(e) => {
+                e.stopPropagation();
+                handleCancelOrder(order.id);
+              }}
+              className="bg-red-500 px-4 py-2 rounded-lg mr-3"
+            >
+              <Text className="text-white font-medium">Cancel</Text>
+            </TouchableOpacity>
+          )}
 
             {isToReceive && (
               <TouchableOpacity
-                onPress={(e) => handleOrderReceivedPress(order.id, e)}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  handleOrderReceivedPress(order.id);
+                }}
                 className="bg-[#2E2F2A] px-4 py-2 rounded-lg mr-3"
               >
                 <Text className="text-white font-medium">Order Received</Text>
@@ -294,17 +308,35 @@ export default function MyOrders() {
             {isCompleted && (
               <>
                 <TouchableOpacity
-                  onPress={(e) => handleRateProduct(order.id, e)}
-                  disabled={isRated || false}
-                  className={`px-4 py-2 rounded-lg mr-3 ${isRated ? 'bg-gray-300' : 'bg-yellow-400'}`}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleRateProduct(order.id, firstItem?.product_id || 0);
+                  }}
+                  disabled={isRated || !firstItem}
+                  className={`px-4 py-2 rounded-lg mr-3 ${
+                    isRated 
+                      ? 'bg-green-100 border border-green-300' 
+                      : !firstItem 
+                        ? 'bg-gray-300' 
+                        : 'bg-yellow-400'
+                  }`}
                 >
-                  <Text className={`font-medium ${isRated ? 'text-gray-500' : 'text-black'}`}>
-                    {isRated ? 'Already Rated' : 'Rate Product'}
+                  <Text className={`font-medium ${
+                    isRated 
+                      ? 'text-green-700' 
+                      : !firstItem 
+                        ? 'text-gray-500' 
+                        : 'text-black'
+                  }`}>
+                    {isRated ? '✓ Product Rated' : 'Rate Product'}
                   </Text>
                 </TouchableOpacity>
                 
                 <TouchableOpacity
-                  onPress={(e) => handleRequestRefundReturn(order.id, e)}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleRequestRefundReturn(order.id);
+                  }}
                   className="bg-gray-600 px-4 py-2 rounded-lg"
                 >
                   <Text className="text-white font-medium">Refund/Return</Text>

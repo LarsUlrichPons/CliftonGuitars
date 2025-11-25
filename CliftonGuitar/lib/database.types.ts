@@ -50,6 +50,7 @@ export type Database = {
         Row: {
           created_at: string | null
           id: number
+          image_url: string | null
           is_read: boolean | null
           message_text: string
           sender_id: string
@@ -59,6 +60,7 @@ export type Database = {
         Insert: {
           created_at?: string | null
           id?: number
+          image_url?: string | null
           is_read?: boolean | null
           message_text: string
           sender_id: string
@@ -68,6 +70,7 @@ export type Database = {
         Update: {
           created_at?: string | null
           id?: number
+          image_url?: string | null
           is_read?: boolean | null
           message_text?: string
           sender_id?: string
@@ -302,8 +305,54 @@ export type Database = {
           },
         ]
       }
+      product_ratings: {
+        Row: {
+          created_at: string | null
+          id: number
+          order_id: number
+          product_id: number
+          rating: number
+          review: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: number
+          order_id: number
+          product_id: number
+          rating: number
+          review?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: number
+          order_id?: number
+          product_id?: number
+          rating?: number
+          review?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_ratings_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_ratings_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["product_id"]
+          },
+        ]
+      }
       products: {
         Row: {
+          average_rating: number | null
           category: string | null
           date_added: string | null
           description: string | null
@@ -313,8 +362,10 @@ export type Database = {
           price: number
           product_id: number
           product_name: string
+          total_ratings: number | null
         }
         Insert: {
+          average_rating?: number | null
           category?: string | null
           date_added?: string | null
           description?: string | null
@@ -324,8 +375,10 @@ export type Database = {
           price: number
           product_id?: number
           product_name: string
+          total_ratings?: number | null
         }
         Update: {
+          average_rating?: number | null
           category?: string | null
           date_added?: string | null
           description?: string | null
@@ -335,6 +388,7 @@ export type Database = {
           price?: number
           product_id?: number
           product_name?: string
+          total_ratings?: number | null
         }
         Relationships: []
       }
