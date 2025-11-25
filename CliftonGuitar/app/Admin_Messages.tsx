@@ -46,6 +46,9 @@ export default function Admin_Messages() {
   const [sending, setSending] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
 
+  // Search State
+  const [searchQuery, setSearchQuery] = useState("");
+
   // 1. Fetch Threads
   const fetchThreads = async () => {
     const { data, error } = await supabase
@@ -56,6 +59,16 @@ export default function Admin_Messages() {
     if (!error && data) setThreads(data as any);
     setLoading(false);
   };
+
+  // ⭐️ Filter Logic for Threads
+  const filteredThreads = threads.filter(t => {
+      const query = searchQuery.toLowerCase();
+      return (
+          t.first_name?.toLowerCase().includes(query) || 
+          t.last_name?.toLowerCase().includes(query) ||
+          t.last_message?.toLowerCase().includes(query)
+      );
+  });
 
   // 2. Fetch Messages
   const fetchMessages = async (userId: string) => {
@@ -79,11 +92,9 @@ export default function Admin_Messages() {
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_log' }, (payload) => {
             fetchThreads(); 
             
-            // If we are chatting with the user who just sent/received a message
             if (selectedUser && payload.new.user_id === selectedUser.user_id) {
                 const newMsg = payload.new as Message;
                 setMessages(current => {
-                    // Prevent duplicates from re-renders or duplicate events
                     const exists = current.some(m => m.id === newMsg.id);
                     if (exists) return current;
                     return [...current, newMsg];
@@ -126,7 +137,7 @@ export default function Admin_Messages() {
       }
   };
 
-  // 5. Send Reply (Text or Image)
+  // 5. Send Reply
   const handleSend = async (content: string = replyText, isImage: boolean = false) => {
       if ((!content.trim() && !isImage) || !selectedUser) return;
       
@@ -138,7 +149,7 @@ export default function Admin_Messages() {
       let messageText = "";
 
       if (isImage) {
-          imageUrl = await uploadImage(content); // content is base64
+          imageUrl = await uploadImage(content);
           messageText = "Sent an image";
       } else {
           messageText = content.trim();
@@ -151,8 +162,7 @@ export default function Admin_Messages() {
           return;
       }
 
-      // REMOVED OPTIMISTIC UPDATE HERE TO PREVENT DUPLICATES
-      // The message will appear automatically via the Realtime Listener above
+      // REMOVED OPTIMISTIC UPDATE (Fixed Double Message Issue)
 
       await supabase.from('conversation_log').insert({
           user_id: selectedUser.user_id, 
@@ -169,7 +179,6 @@ export default function Admin_Messages() {
     setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
-  // --- RENDER ---
   return (
     <View className="flex-1 bg-gray-100 flex-row">
       
@@ -180,14 +189,26 @@ export default function Admin_Messages() {
                 <TouchableOpacity onPress={() => router.back()} className="mr-3">
                     <Feather name="arrow-left" size={24} color="#333" />
                 </TouchableOpacity>
-                <Text className="text-xl font-bold text-gray-800">Inbox</Text>
+                <Text className="text-xl font-bold text-gray-800 mr-4">Inbox</Text>
+                
+                {/* ⭐️ SEARCH BAR ADDED HERE */}
+                <View className="flex-1 bg-gray-100 rounded-full px-3 py-1.5 flex-row items-center">
+                    <Feather name="search" size={16} color="#999" style={{ marginRight: 6 }} />
+                    <TextInput 
+                        placeholder="Search users" 
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        className="flex-1 text-sm"
+                        style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
+                    />
+                </View>
              </View>
 
              {loading ? (
                  <ActivityIndicator size="large" color="#2E2F2A" className="mt-10" />
              ) : (
                  <FlatList 
-                    data={threads}
+                    data={filteredThreads} // ⭐️ Use filtered list
                     keyExtractor={(item) => item.user_id}
                     renderItem={({ item }) => (
                         <TouchableOpacity 
@@ -221,7 +242,7 @@ export default function Admin_Messages() {
              )}
         </View>
       ) : (
-        /* RIGHT COLUMN: CHAT VIEW */
+        /* RIGHT COLUMN: CHAT VIEW (Unchanged logic) */
         <View className="flex-1 bg-gray-50">
             <View className="bg-white p-4 border-b border-gray-200 pt-12 flex-row items-center shadow-sm">
                 <TouchableOpacity onPress={() => setSelectedUser(null)} className="mr-3">
