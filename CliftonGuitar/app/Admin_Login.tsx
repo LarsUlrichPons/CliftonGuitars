@@ -88,9 +88,7 @@ const Admin_Login = () => {
 
       if (authError) throw new Error("Invalid credentials.");
 
-      // 3. 🛡️ SECURITY CHECK: Verify Role 🛡️
-      // Just because they logged in doesn't mean they are an Admin.
-      // We must check the database role.
+     
       if (authData.user) {
         const { data: employeeData, error: roleError } = await supabase
           .from('employees')
@@ -223,10 +221,7 @@ const Admin_Login = () => {
                 </TouchableOpacity>
               </Animated.View>
 
-              {/* Back to Shop */}
-              <TouchableOpacity onPress={() => router.replace("/login")} className="mt-8 items-center">
-                <Text className="text-white/60 text-sm underline">Back to Customer Login</Text>
-              </TouchableOpacity>
+          
               
             </View>
           </View>
