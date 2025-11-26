@@ -294,7 +294,7 @@ const Checkout = () => {
         }
 
         if (selectedPayment === 'Gcash') {
-            router.push({
+            router.replace({
                 pathname: "/PaymentGcash", 
                 params: { total: total.toString(),
                           selectedItems: JSON.stringify(checkoutItems)
@@ -308,7 +308,7 @@ const Checkout = () => {
     };
     
     const handleAddressChange = () => {
-        router.push('/Address');
+        router.replace('/Address');
     }
 
     return (

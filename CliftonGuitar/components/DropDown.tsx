@@ -13,7 +13,7 @@ export default function BestSellerDropdown({ onSelect }: DropdownProps) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(-10)).current;
 
-  const options = ["Best Seller", "Price: Low to High", "Price: High to Low"];
+  const options = ["Best Seller", "Price: Low to High", "Price: High to Low","Newest"];
 
   const handleSelect = (option: string) => {
     setSelected(option);

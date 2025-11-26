@@ -123,7 +123,7 @@ function AnimatedStack() {
         <Stack.Screen name="modal" options={{ presentation: 'modal', animation: 'fade', animationDuration: 400 }} />
       </Stack>
 
-      {/* JUST ADD THIS ONE LINE - Global back handler will work everywhere in your app */}
+     
       <GlobalBackHandler />
     </Animated.View>
   );

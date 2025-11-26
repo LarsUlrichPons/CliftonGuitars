@@ -10,7 +10,8 @@ import {
   TouchableOpacity,
   View,
   ActivityIndicator,
-  Alert
+  Alert,
+  RefreshControl
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../lib/supabase";
@@ -25,22 +26,157 @@ interface NotificationItem {
   is_read: boolean;
 }
 
+// Custom Alert Component
+interface CustomAlertProps {
+  visible: boolean;
+  title: string;
+  message: string;
+  type?: "success" | "error" | "info";
+  confirmText?: string;
+  onConfirm?: () => void;
+  onClose?: () => void;
+}
+
+const CustomAlert: React.FC<CustomAlertProps> = ({
+  visible,
+  title,
+  message,
+  type = "info",
+  confirmText = "OK",
+  onConfirm,
+  onClose
+}) => {
+  const [fadeAnim] = useState(new Animated.Value(0));
+
+  useEffect(() => {
+    if (visible) {
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [visible]);
+
+  if (!visible) return null;
+
+  const getAlertStyles = () => {
+    switch (type) {
+      case "success":
+        return {
+          bgColor: "bg-green-50",
+          borderColor: "border-green-200",
+          iconColor: "#10B981",
+          iconName: "check-circle",
+          buttonBg: "bg-green-500",
+          textColor: "text-green-800"
+        };
+      case "error":
+        return {
+          bgColor: "bg-red-50",
+          borderColor: "border-red-200",
+          iconColor: "#EF4444",
+          iconName: "alert-circle",
+          buttonBg: "bg-red-500",
+          textColor: "text-red-800"
+        };
+      default:
+        return {
+          bgColor: "bg-blue-50",
+          borderColor: "border-blue-200",
+          iconColor: "#3B82F6",
+          iconName: "information",
+          buttonBg: "bg-blue-500",
+          textColor: "text-blue-800"
+        };
+    }
+  };
+
+  const styles = getAlertStyles();
+
+  const handleConfirm = () => {
+    if (onConfirm) {
+      onConfirm();
+    } else if (onClose) {
+      onClose();
+    }
+  };
+
+  return (
+    <View className="absolute inset-0 justify-center items-center bg-black/50 z-50">
+      <Animated.View 
+        style={{ 
+          opacity: fadeAnim,
+          transform: [{ 
+            scale: fadeAnim.interpolate({ 
+              inputRange: [0, 1], 
+              outputRange: [0.8, 1] 
+            }) 
+          }] 
+        }}
+        className={`bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg border ${styles.borderColor}`}
+      >
+        <View className="items-center mb-4">
+          <View className={`w-12 h-12 ${styles.bgColor} rounded-full items-center justify-center mb-3`}>
+            <MaterialCommunityIcons 
+              name={styles.iconName as any} 
+              size={24} 
+              color={styles.iconColor} 
+            />
+          </View>
+          <Text className="text-xl font-bold text-gray-800">{title}</Text>
+        </View>
+        
+        <View className="items-center mb-6">
+          <Text className={`text-base text-center leading-6 ${styles.textColor}`}>
+            {message}
+          </Text>
+        </View>
+        
+        <View className="flex-row gap-3">
+          {onClose && (
+            <TouchableOpacity 
+              onPress={onClose}
+              className="flex-1 bg-gray-200 py-3 rounded-xl"
+            >
+              <Text className="text-gray-700 text-center font-bold text-base">Cancel</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity 
+            onPress={handleConfirm}
+            className={`flex-1 ${styles.buttonBg} py-3 rounded-xl`}
+          >
+            <Text className="text-white text-center font-bold text-base">{confirmText}</Text>
+          </TouchableOpacity>
+        </View>
+      </Animated.View>
+    </View>
+  );
+};
+
 // Helper for notification icon/dot
 const getNotificationStyles = (type: NotificationItem["type"]) => {
   switch (type) {
     case "sale":
-      return { dot: "bg-red-500", icon: "sale-outline" };
+      return { dot: "bg-red-500", icon: "sale-outline", color: "#ef4444" };
     case "update":
-      return { dot: "bg-blue-500", icon: "truck-check-outline" };
+      return { dot: "bg-blue-500", icon: "truck-check-outline", color: "#3b82f6" };
     case "system":
-      return { dot: "bg-gray-400", icon: "cog-outline" };
+      return { dot: "bg-gray-400", icon: "cog-outline", color: "#9ca3af" };
     default:
-      return { dot: "bg-gray-400", icon: "bell-outline" };
+      return { dot: "bg-gray-400", icon: "bell-outline", color: "#9ca3af" };
   }
 };
 
 // Helper for relative time (e.g. "2h ago")
 const getRelativeTime = (dateString: string) => {
+    if (!dateString) return "";
     const date = new Date(dateString);
     const now = new Date();
     const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
@@ -58,71 +194,42 @@ const getRelativeTime = (dateString: string) => {
     return "Just now";
 };
 
-// --- Swipeable Notification Item ---
-const SwipeableNotification = ({
+// --- Notification Item Component ---
+const NotificationItem = ({
   notification,
-  onDelete,
+  onMarkAsRead,
 }: {
   notification: NotificationItem;
-  onDelete: () => void;
+  onMarkAsRead: (id: number) => void;
 }) => {
-  const translateX = useRef(new Animated.Value(0)).current;
-  const [layoutWidth, setLayoutWidth] = useState(0);
+  const [isPressed, setIsPressed] = useState(false);
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_, gestureState) =>
-          Math.abs(gestureState.dx) > Math.abs(gestureState.dy * 2),
-        onPanResponderMove: (_, gestureState) => {
-          if (gestureState.dx < 0) translateX.setValue(gestureState.dx);
-        },
-        onPanResponderRelease: (_, gestureState) => {
-          const swipeThreshold = -80;
-          if (gestureState.dx < swipeThreshold) {
-            Animated.timing(translateX, {
-              toValue: -layoutWidth,
-              duration: 200,
-              useNativeDriver: true,
-            }).start(onDelete);
-          } else {
-            Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
-          }
-        },
-        onPanResponderTerminate: () => {
-          Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start();
-        },
-      }),
-    [translateX, layoutWidth]
-  );
-
-  const { dot, icon } = getNotificationStyles(notification.type);
-
-  const handleLayout = (event: LayoutChangeEvent) => {
-    setLayoutWidth(event.nativeEvent.layout.width);
+  const handlePress = () => {
+    if (!notification.is_read) {
+      setIsPressed(true);
+      onMarkAsRead(notification.id);
+      // Reset pressed state after animation
+      setTimeout(() => setIsPressed(false), 200);
+    }
   };
 
-  return (
-    <View
-      onLayout={handleLayout}
-      className="bg-white border-b border-gray-100 overflow-hidden"
-    >
-      {/* Delete Background */}
-      <View className="absolute right-0 top-0 bottom-0 w-20 bg-red-500 items-center justify-center">
-        <Text className="text-white font-bold">DELETE</Text>
-      </View>
+  const { dot, icon, color } = getNotificationStyles(notification.type);
 
-      {/* Notification Content */}
-      <Animated.View
-        style={{ transform: [{ translateX }] }}
-        {...panResponder.panHandlers}
-        className={`flex-row p-4 items-start ${!notification.is_read ? "bg-blue-50" : "bg-white"}`}
-      >
+  return (
+    <TouchableOpacity
+      onPress={handlePress}
+      activeOpacity={0.7}
+      className={`bg-white border-b border-gray-100 ${isPressed ? "bg-blue-50" : ""}`}
+    >
+      <View className={`flex-row p-4 items-start ${!notification.is_read ? "bg-blue-50" : "bg-white"}`}>
         {/* Status Dot & Icon */}
         <View className="flex-col items-center mr-3 pt-1">
           <View className={`w-2 h-2 rounded-full ${!notification.is_read ? dot : "bg-transparent"} mb-2`} />
-          <MaterialCommunityIcons name={icon as any} size={26} color={!notification.is_read ? dot.replace("bg-", "#") : "#6b7280"} />
+          <MaterialCommunityIcons 
+            name={icon as any} 
+            size={26} 
+            color={!notification.is_read ? color : "#9ca3af"} 
+          />
         </View>
 
         {/* Text Content */}
@@ -130,11 +237,22 @@ const SwipeableNotification = ({
           <Text className={`text-base text-[#1a1a1a] ${!notification.is_read ? "font-extrabold" : "font-semibold"}`}>
             {notification.title}
           </Text>
-          <Text className="text-sm text-gray-600 mt-1">{notification.message}</Text>
-          <Text className="text-xs text-gray-400 mt-2">{getRelativeTime(notification.created_at)}</Text>
+          <Text className={`text-sm mt-1 ${!notification.is_read ? "text-gray-800" : "text-gray-600"}`}>
+            {notification.message}
+          </Text>
+          <Text className="text-xs text-gray-400 mt-2">
+            {getRelativeTime(notification.created_at)}
+          </Text>
         </View>
-      </Animated.View>
-    </View>
+
+        {/* Read Status Indicator */}
+        {!notification.is_read && (
+          <View className="ml-2 pt-1">
+            <View className="w-3 h-3 rounded-full bg-blue-500" />
+          </View>
+        )}
+      </View>
+    </TouchableOpacity>
   );
 };
 
@@ -143,6 +261,26 @@ const Notification = () => {
   const router = useRouter();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Custom Alert States
+  const [showErrorAlert, setShowErrorAlert] = useState(false);
+  const [showSuccessAlert, setShowSuccessAlert] = useState(false);
+  const [alertConfig, setAlertConfig] = useState({
+    title: "",
+    message: "",
+    type: "info" as "success" | "error" | "info"
+  });
+
+  // Show custom alert
+  const showAlert = (title: string, message: string, type: "success" | "error" | "info" = "info") => {
+    setAlertConfig({ title, message, type });
+    if (type === "error") {
+      setShowErrorAlert(true);
+    } else {
+      setShowSuccessAlert(true);
+    }
+  };
 
   // 1. Fetch Initial Data
   const fetchNotifications = async () => {
@@ -157,11 +295,15 @@ const Notification = () => {
             .order('created_at', { ascending: false });
 
           if (error) throw error;
+          
           setNotifications((data as unknown) as NotificationItem[] || []);
+
       } catch (error) {
-          console.error(error);
+          console.error("Error fetching notifications:", error);
+          showAlert("Error", "Failed to load notifications", "error");
       } finally {
           setLoading(false);
+          setRefreshing(false);
       }
   };
 
@@ -173,11 +315,23 @@ const Notification = () => {
         .channel('public:notifications')
         .on(
           'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'notifications' },
+          { 
+            event: '*', // Listen to all changes
+            schema: 'public', 
+            table: 'notifications' 
+          },
           (payload) => {
+            if (payload.eventType === 'INSERT') {
               // Add new notification to top of list instantly
               const newNotif = payload.new as NotificationItem;
               setNotifications(prev => [newNotif, ...prev]);
+            } else if (payload.eventType === 'UPDATE') {
+              // Update existing notification
+              const updatedNotif = payload.new as NotificationItem;
+              setNotifications(prev => 
+                prev.map(n => n.id === updatedNotif.id ? updatedNotif : n)
+              );
+            }
           }
         )
         .subscribe();
@@ -187,33 +341,62 @@ const Notification = () => {
       };
   }, []);
 
-  useFocusEffect(
-  useCallback(() => {
-    fetchNotifications();
-  }, [])
-);
+  // Mark single notification as read
+  const handleMarkAsRead = async (id: number) => {
+    // Optimistic update
+    setNotifications(prev => 
+      prev.map(n => n.id === id ? { ...n, is_read: true } : n)
+    );
+    
+    try {
+      const { error } = await supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('id', id);
 
-  const handleDelete = async (id: number) => {
-      // Optimistic update
-      setNotifications(prev => prev.filter(n => n.id !== id));
-      // DB update
-      await supabase.from('notifications').delete().eq('id', id);
+      if (error) throw error;
+    } catch (error) {
+      console.error("Error marking notification as read:", error);
+      // Revert optimistic update on error
+      setNotifications(prev => 
+        prev.map(n => n.id === id ? { ...n, is_read: false } : n)
+      );
+      showAlert("Error", "Failed to mark notification as read", "error");
+    }
   };
 
   const handleBack = () => router.back();
 
   const handleReadAll = async () => {
-      // Optimistic update
-      setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-      
+    if (unreadCount === 0) return;
+
+    // Optimistic update
+    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
+    
+    try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-          await supabase
-            .from('notifications')
-            .update({ is_read: true })
-            .eq('user_id', user.id)
-            .eq('is_read', false);
+        const { error } = await supabase
+          .from('notifications')
+          .update({ is_read: true })
+          .eq('user_id', user.id)
+          .eq('is_read', false);
+
+        if (error) throw error;
+        
+        showAlert("Success", "All notifications marked as read", "success");
       }
+    } catch (error) {
+      console.error("Error marking all as read:", error);
+      // Revert optimistic update on error
+      fetchNotifications(); // Reload original state
+      showAlert("Error", "Failed to mark all notifications as read", "error");
+    }
+  };
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchNotifications();
   };
 
   const unreadCount = notifications.filter(n => !n.is_read).length;
@@ -228,6 +411,25 @@ const Notification = () => {
 
   return (
     <View className="flex-1 bg-gray-100">
+      {/* Custom Alerts */}
+      <CustomAlert
+        visible={showErrorAlert}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        type="error"
+        confirmText="OK"
+        onClose={() => setShowErrorAlert(false)}
+      />
+
+      <CustomAlert
+        visible={showSuccessAlert}
+        title={alertConfig.title}
+        message={alertConfig.message}
+        type="success"
+        confirmText="OK"
+        onClose={() => setShowSuccessAlert(false)}
+      />
+
       {/* Header matches Cart layout */}
       <SafeAreaView edges={["top"]} className="bg-white border-b border-gray-200 z-10">
         <View className="flex-row items-center justify-center py-5 px-4">
@@ -240,37 +442,49 @@ const Notification = () => {
           </TouchableOpacity>
 
           <Text className="text-xl font-semibold text-[#1a1a1a]">
-            Notifications ({unreadCount})
+            Notifications {unreadCount > 0 && `(${unreadCount})`}
           </Text>
 
-          <TouchableOpacity
-            onPress={handleReadAll}
-            className="absolute right-4 p-2"
-            disabled={unreadCount === 0}
-          >
-            <MaterialCommunityIcons
-              name="check-all"
-              size={22}
-              color={unreadCount > 0 ? "#2563eb" : "#9ca3af"}
-            />
-          </TouchableOpacity>
+          {unreadCount > 0 && (
+            <TouchableOpacity
+              onPress={handleReadAll}
+              className="absolute right-4 p-2"
+            >
+              <MaterialCommunityIcons
+                name="check-all"
+                size={22}
+                color="#2563eb"
+              />
+            </TouchableOpacity>
+          )}
         </View>
       </SafeAreaView>
 
       {/* Notifications List */}
-      <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+      <ScrollView 
+        className="flex-1" 
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            colors={["#2563eb"]}
+            tintColor="#2563eb"
+          />
+        }
+      >
         {notifications.length > 0 ? (
           notifications.map(n => (
-            <SwipeableNotification
+            <NotificationItem
               key={n.id}
               notification={n}
-              onDelete={() => handleDelete(n.id)}
+              onMarkAsRead={handleMarkAsRead}
             />
           ))
         ) : (
           <View className="p-8 items-center justify-center bg-white m-4 rounded-xl shadow-md">
             <MaterialCommunityIcons name="bell-off-outline" size={50} color="#9ca3af" />
-            <Text className="text-lg font-medium text-gray-500 mt-3">You’re all caught up!</Text>
+            <Text className="text-lg font-medium text-gray-500 mt-3">You re all caught up!</Text>
             <Text className="text-sm text-gray-400 mt-1">No new notifications.</Text>
           </View>
         )}

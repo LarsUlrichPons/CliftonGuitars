@@ -16,6 +16,27 @@ export const hideGlobalExitModal = () => {
   exitModalRef.hide();
 };
 
+// Routes where back navigation should be COMPLETELY BLOCKED
+const BLOCKED_BACK_NAVIGATION = [
+ 'User_Setup',
+ 'Rate_Product',
+ 'Return_Refunded',
+ 'PaymentGcash',
+ 'EditProfile',
+ 'ChangePassword',
+ 'Address',
+ 'Checkout',
+ 'CancelOrder'
+];
+
+// Tabs where we want custom back behavior (double-press to exit)
+const TABS_WITH_EXIT_BEHAVIOR = [
+  '(tabs)/home',      // Home tab - double press to exit
+  '(tabs)/cart',      // Cart tab - double press to exit  
+  '(tabs)/notification', // Notification tab - double press to exit
+  '(tabs)/profile',   // Profile tab - double press to exit
+];
+
 const GlobalBackHandler = () => {
   const router = useRouter();
   const segments = useSegments();
@@ -26,7 +47,21 @@ const GlobalBackHandler = () => {
 
   const isInApp = segments[0] === '(tabs)' || segments[0] === 'User_Setup';
 
-  // ✅ Connect the ref to component functions
+  // Check if current route should have back navigation BLOCKED
+  const shouldBlockBackNavigation = () => {
+    return BLOCKED_BACK_NAVIGATION.some(route => 
+      pathname.includes(route) || segments.join('/').includes(route)
+    );
+  };
+
+  // Check if we're on a root tab screen (where double-press to exit should work)
+  const isOnRootTabScreen = () => {
+    return TABS_WITH_EXIT_BEHAVIOR.some(tab => 
+      pathname === tab || pathname.includes(tab)
+    );
+  };
+
+  // Connect the ref to component functions
   useEffect(() => {
     exitModalRef.show = () => {
       setShowExitModal(true);
@@ -44,7 +79,7 @@ const GlobalBackHandler = () => {
         useNativeDriver: true,
       }).start(() => {
         setShowExitModal(false);
-        backPressRef.current = 0; // Reset counter
+        backPressRef.current = 0;
       });
     };
   }, [fadeAnim]);
@@ -53,35 +88,44 @@ const GlobalBackHandler = () => {
     if (!isInApp) return;
 
     const onBackPress = () => {
-      // First, try normal back navigation
-      if (router.canGoBack()) {
-        router.back(); // Allow normal back navigation
-        return true;
+      // BLOCK back navigation completely for specific routes
+      if (shouldBlockBackNavigation()) {
+        console.log('Back navigation blocked for:', pathname);
+        return true; // Prevent default back behavior
       }
 
-      // If can't go back (on root screen), then show exit behavior
-      const now = Date.now();
+      // If we're on a root tab screen, show exit behavior instead of going back
+      if (isOnRootTabScreen() && !router.canGoBack()) {
+        const now = Date.now();
 
-      if (backPressRef.current && now - backPressRef.current < 2000) {
-        // Second back press - show exit modal
-        exitModalRef.show();
-        return true;
-      } else {
-        // First back press - show toast
-        backPressRef.current = now;
-        if (Platform.OS === 'android') {
-          ToastAndroid.show('Press back again to exit app', ToastAndroid.SHORT);
+        if (backPressRef.current && now - backPressRef.current < 2000) {
+          // Second back press - show exit modal
+          exitModalRef.show();
+          return true;
+        } else {
+          // First back press - show toast
+          backPressRef.current = now;
+          if (Platform.OS === 'android') {
+            ToastAndroid.show('Press back again to exit app', ToastAndroid.SHORT);
+          }
+          return true;
         }
+      }
+
+      // For other routes, use normal back navigation
+      if (router.canGoBack()) {
+        router.back();
         return true;
       }
+
+      return false;
     };
 
     const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => backHandler.remove();
-  }, [isInApp, router]);
+  }, [isInApp, router, pathname, segments]);
 
   const handleExitApp = () => {
-    // Exit the app
     BackHandler.exitApp();
   };
 
@@ -94,7 +138,6 @@ const GlobalBackHandler = () => {
     handleExitApp();
   };
 
-  // Don't render anything if not in app
   if (!isInApp) return null;
 
   return (

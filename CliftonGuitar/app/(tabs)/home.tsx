@@ -48,7 +48,7 @@ export default function HomeScreen() {
       switch (sortBy) {
         case "Newest":
           // Make sure 'created_at' exists in your DB, otherwise use 'product_id'
-          query = query.order('created_at', { ascending: false });
+          query = query.order('date_added', { ascending: false });
           break;
         case "Price: Low to High":
           query = query.order('price', { ascending: true });
@@ -57,6 +57,8 @@ export default function HomeScreen() {
           query = query.order('price', { ascending: false });
           break;
         case "Best Seller":
+          query =query.order('total_ratings',{ascending: false});
+          break;
         default:
           query = query.order('product_id', { ascending: true });
           break;
