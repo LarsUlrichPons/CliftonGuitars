@@ -262,102 +262,111 @@ const RateProduct = () => {
         <View style={{ width: 40 }} />
       </View>
 
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
-      >
-        <View className="flex-1">
+      {/* Main Content - Simplified structure */}
+      <View className="flex-1">
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1 }}
+          keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+        >
           <TouchableWithoutFeedback onPress={dismissKeyboard}>
-            <ScrollView contentContainerStyle={{ flexGrow: 1, paddingBottom: 20 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              {/* Product Card */}
-              <View className="bg-white mx-4 mt-4 p-4 rounded-xl border border-gray-100">
-                <View className="flex-row items-center">
-                  <Image
-                    source={{ uri: productData.imageUrl }}
-                    className="w-16 h-16 rounded-lg mr-4 bg-gray-100"
-                    resizeMode="cover"
-                  />
-                  <View className="flex-1">
-                    <Text className="text-lg font-semibold text-black" numberOfLines={2}>{productData.name}</Text>
-                    <Text className="text-xl font-bold text-red-600 mt-1">₱{productData.price.toLocaleString('en-PH')}</Text>
+            <View className="flex-1">
+              <ScrollView 
+                contentContainerStyle={{ flexGrow: 1, paddingBottom: 100 }} 
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={true}
+                bounces={true}
+              >
+                {/* Product Card */}
+                <View className="bg-white mx-4 mt-4 p-4 rounded-xl border border-gray-100">
+                  <View className="flex-row items-center">
+                    <Image
+                      source={{ uri: productData.imageUrl }}
+                      className="w-16 h-16 rounded-lg mr-4 bg-gray-100"
+                      resizeMode="cover"
+                    />
+                    <View className="flex-1">
+                      <Text className="text-lg font-semibold text-black" numberOfLines={2}>{productData.name}</Text>
+                      <Text className="text-xl font-bold text-red-600 mt-1">₱{productData.price.toLocaleString('en-PH')}</Text>
+                    </View>
                   </View>
                 </View>
-              </View>
 
-              {/* Rating Section */}
-              <View className="bg-white mx-4 mt-4 p-6 rounded-xl border border-gray-100">
-                <Text className="text-2xl font-bold text-center text-black">How would you rate this product?</Text>
-                
-                {/* Star Rating */}
-                <View className="items-center my-6">
-                  <View className="flex-row justify-center mb-2">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <RatingStar
-                        key={star}
-                        filled={star <= rating}
-                        onPress={() => setRating(star)}
-                        size={42}
-                      />
-                    ))}
+                {/* Rating Section */}
+                <View className="bg-white mx-4 mt-4 p-6 rounded-xl border border-gray-100">
+                  <Text className="text-2xl font-bold text-center text-black">How would you rate this product?</Text>
+                  
+                  {/* Star Rating */}
+                  <View className="items-center my-6">
+                    <View className="flex-row justify-center mb-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <RatingStar
+                          key={star}
+                          filled={star <= rating}
+                          onPress={() => setRating(star)}
+                          size={42}
+                        />
+                      ))}
+                    </View>
+                    <Text className="text-lg font-semibold text-gray-700">
+                      {rating === 0 ? 'Tap to rate' : rating === 1 ? 'Poor' : rating === 2 ? 'Fair' : rating === 3 ? 'Good' : rating === 4 ? 'Very Good' : 'Excellent'}
+                    </Text>
                   </View>
-                  <Text className="text-lg font-semibold text-gray-700">
-                    {rating === 0 ? 'Tap to rate' : rating === 1 ? 'Poor' : rating === 2 ? 'Fair' : rating === 3 ? 'Good' : rating === 4 ? 'Very Good' : 'Excellent'}
-                  </Text>
-                </View>
 
-                {/* Review Input */}
-                <View className="mt-4">
-                  <Text className="text-lg font-semibold text-black mb-3">Write your review</Text>
-                  <TextInput
-                    value={review}
-                    onChangeText={setReview}
-                    placeholder="Share your experience with this product..."
-                    placeholderTextColor="#9CA3AF"
-                    multiline
-                    numberOfLines={6}
-                    textAlignVertical="top"
-                    className="border border-gray-300 rounded-xl p-4 text-base text-black bg-white min-h-[120px]"
-                    maxLength={500}
-                    style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
-                  />
-                  <Text className="text-right text-sm text-gray-500 mt-2">{review.length}/500 characters</Text>
-                </View>
+                  {/* Review Input */}
+                  <View className="mt-4">
+                    <Text className="text-lg font-semibold text-black mb-3">Write your review</Text>
+                    <TextInput
+                      value={review}
+                      onChangeText={setReview}
+                      placeholder="Share your experience with this product..."
+                      placeholderTextColor="#9CA3AF"
+                      multiline
+                      numberOfLines={6}
+                      textAlignVertical="top"
+                      className="border border-gray-300 rounded-xl p-4 text-base text-black bg-white "
+                      maxLength={500}
+                      style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
+                    />
+                    <Text className="text-right text-sm text-gray-500 mt-2">{review.length}/500 charcters</Text>
+                  </View>
 
-                {/* Review Tips */}
-                <View className="mt-6 bg-blue-50 p-4 rounded-lg">
-                  <Text className="text-sm font-semibold text-blue-800 mb-3">Writing a good review:</Text>
-                  <View className="space-y-2">
-                    {['Be specific about what you liked or did not like', 'Mention product quality, features, and value', 'Help other buyers make informed decisions', 'Keep it honest and respectful'].map((tip, i) => (
-                        <View key={i} className="flex-row items-start">
-                          <Text className="text-blue-700 mr-2">•</Text>
-                          <Text className="text-sm text-blue-700 flex-1">{tip}</Text>
-                        </View>
-                    ))}
+                  {/* Review Tips */}
+                  <View className="mt-6 bg-blue-50 p-4 rounded-lg">
+                    <Text className="text-sm font-semibold text-blue-800 mb-3">Writing a good review:</Text>
+                    <View className="space-y-2">
+                      {['Be specific about what you liked or did not like', 'Mention product quality, features, and value', 'Help other buyers make informed decisions', 'Keep it honest and respectful'].map((tip, i) => (
+                          <View key={i} className="flex-row items-start">
+                            <Text className="text-blue-700 mr-2">•</Text>
+                            <Text className="text-sm text-blue-700 flex-1">{tip}</Text>
+                          </View>
+                      ))}
+                    </View>
                   </View>
                 </View>
-              </View>
 
-              <View className="h-40" />
-            </ScrollView>
+                {/* Extra space at bottom for scrolling */}
+                <View className="h-32" />
+              </ScrollView>
+            </View>
           </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
 
-          {/* Submit Button */}
-          <View className="bg-white border-t border-gray-200 p-4 pb-6">
-            <TouchableOpacity
-              onPress={handleSubmitReview}
-              disabled={isSubmitting}
-              className={`py-4 rounded-xl ${isSubmitting ? 'bg-gray-400' : 'bg-[#FF9500]'} shadow-lg`}
-            >
-                {isSubmitting ? (
-                    <ActivityIndicator color="#fff" />
-                ) : (
-                    <Text className="text-white text-center font-bold text-lg">Submit Review</Text>
-                )}
-            </TouchableOpacity>
-          </View>
+        {/* Submit Button - Fixed at bottom */}
+        <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4">
+          <TouchableOpacity
+            onPress={handleSubmitReview}
+            disabled={isSubmitting}
+            className={`py-4 rounded-xl ${isSubmitting ? 'bg-gray-400' : 'bg-[#FF9500]'} shadow-lg`}
+          >
+              {isSubmitting ? (
+                  <ActivityIndicator color="#fff" />
+              ) : (
+                  <Text className="text-white text-center font-bold text-lg">Submit Review</Text>
+              )}
+          </TouchableOpacity>
         </View>
-      </KeyboardAvoidingView>
+      </View>
 
       <SuccessPopup />
       <ErrorPopup />

@@ -13,12 +13,12 @@ export default function BestSellerDropdown({ onSelect }: DropdownProps) {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(-10)).current;
 
-  const options = ["Best Seller", "Newest", "Price: Low to High", "Price: High to Low"];
+  const options = ["Best Seller", "Price: Low to High", "Price: High to Low"];
 
   const handleSelect = (option: string) => {
     setSelected(option);
     setIsOpen(false);
-    onSelect?.(option);
+    onSelect?.(option); // Pass selection back to parent
   };
 
   useEffect(() => {
@@ -37,11 +37,11 @@ export default function BestSellerDropdown({ onSelect }: DropdownProps) {
   }, [isOpen]);
 
   return (
-    <View className="px-5 mt-8 relative self-start">
-      {/* Filter Icon + Label with underline */}
+    <View className="relative self-start z-50">
+      {/* Filter Icon + Label */}
       <Pressable
         onPress={() => setIsOpen(!isOpen)}
-        className="flex-row items-center border-b border-gray-300 pb-1 w-fit"
+        className="flex-row items-center border-b border-gray-300 pb-1"
       >
         <MaterialCommunityIcons
           name={isOpen ? "chevron-up" : "filter-menu"}
@@ -60,7 +60,7 @@ export default function BestSellerDropdown({ onSelect }: DropdownProps) {
             opacity: fadeAnim,
             transform: [{ translateY: slideAnim }],
           }}
-          className="absolute top-10 left-5 bg-white rounded-lg shadow-lg border border-gray-100 z-10 w-52"
+          className="absolute top-8 left-0 bg-white rounded-lg shadow-lg border border-gray-100 z-50 w-52"
         >
           {options.map((option, index) => (
             <Pressable
@@ -71,7 +71,7 @@ export default function BestSellerDropdown({ onSelect }: DropdownProps) {
               <Text
                 className={`${
                   selected === option
-                    ? "text-primary font-semibold"
+                    ? "text-[#FF9500] font-semibold"
                     : "text-gray-700"
                 }`}
               >
