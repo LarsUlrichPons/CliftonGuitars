@@ -2,6 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import { supabase } from '../lib/supabase';
+import * as Linking from 'expo-linking';
 import {
   View,
   Text,
@@ -84,7 +85,12 @@ const ForgotPassword = () => {
       // Note: This sends an email containing a link.
       // By default, the link redirects to a generic page or your site.
       // To open the app directly (Deep Linking), you need extra config later.
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(emailToReset);
+      const redirectUrl = Linking.createURL('/NewPassword'); 
+      console.log("Redirecting to:", redirectUrl); // Debugging help
+
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(emailToReset, {
+          redirectTo: redirectUrl,
+      });
 
       if (resetError) throw resetError;
 
