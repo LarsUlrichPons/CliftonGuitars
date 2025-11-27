@@ -8,6 +8,7 @@ import {
   Animated,
   BackHandler,
   Image,
+  ImageBackground,
   Keyboard,
   Modal,
   Platform,
@@ -443,6 +444,8 @@ if (error) throw error;
 
   if (showSplash) {
     return (
+      
+
       <SafeAreaView className="flex-1 bg-[#2E2F2A]">
         <View className="flex-1 items-center justify-center px-8">
           <Animated.View style={{ opacity: splashFadeAnim, transform: [{ scale: splashScaleAnim }, { translateY: splashSlideAnim }] }} className="items-center w-full">

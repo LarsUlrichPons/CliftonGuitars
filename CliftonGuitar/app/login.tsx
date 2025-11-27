@@ -16,10 +16,6 @@ import {
 } from "react-native";
 import { supabase } from '../lib/supabase';
 
-const MOCK_ACCOUNT = {
-  username: "kimchaewon",
-  password: "@Chaechae123",
-};
 
 const shakeAnimation = new Animated.Value(0);
 
@@ -174,7 +170,7 @@ const Login = () => {
       let loginEmail = username;
 
       // --- Step 1: Determine if input is Email or Username ---
-      // If it does NOT look like an email (no '@'), treat it as a username
+      
       const isEmail = /\S+@\S+\.\S+/.test(username);
 
       if (!isEmail) {
@@ -238,7 +234,7 @@ const Login = () => {
       
 
     } catch (err: any) {
-      // We use a generic message so hackers can't guess which usernames exist
+      
       setError("Invalid username or password."); 
       setPassword("");
       startShake();
@@ -290,7 +286,7 @@ const Login = () => {
           className={`flex-1 ${isWeb ? 'py-2' : 'py-4'} ${isLargeScreen ? 'py-12' : ''}`}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Main Container - Removed negative margin */}
+          
           <View className={`
             w-full items-center
             
@@ -299,7 +295,7 @@ const Login = () => {
             ${isExtraLargeScreen ? 'max-w-[520px]' : ''}
           `}>
             
-            {/* Logo Section - Adjusted padding */}
+          
             <View className={`
               justify-center items-center px-8
               ${isWeb ? 'pt-4 pb-8' : 'pt-40 pb-14'} {/* ✅ Increased top padding */}

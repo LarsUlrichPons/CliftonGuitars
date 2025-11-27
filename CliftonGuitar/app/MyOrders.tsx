@@ -126,7 +126,28 @@ export default function MyOrders() {
   fetchOrders();
 }, [activeTab]);
 
-  const filteredOrders = orders.filter((order) => (order.status || 'To Pay') === activeTab);
+  // --- FILTER LOGIC ---
+  const filteredOrders = orders.filter((order) => {
+    const isPendingCancel = order.cancellation_status === 'Pending';
+    
+    if (activeTab === "Cancelled") {
+        // Show in Cancelled tab if status is Cancelled OR if there's a pending cancellation request
+        return order.status === "Cancelled" || isPendingCancel;
+    }
+
+    if (activeTab === "Return/Refunded") {
+        return order.status === "Return/Refunded";
+    }
+
+    // For other tabs (To Pay, To Ship, etc.)
+    // Only show if status matches AND it is NOT pending cancellation
+    if ((order.status || 'To Pay') === activeTab) {
+        if (isPendingCancel) return false; // Hide from original tab, it moved to Cancelled
+        return true;
+    }
+    
+    return false;
+  });
 
   const scrollRef = React.useRef<ScrollView>(null);
 
@@ -202,6 +223,7 @@ export default function MyOrders() {
 
   const getCancellationStatusColor = (status: string | null) => {
     switch (status) {
+      case "Pending": return "bg-orange-100";
       case "Processing": return "bg-blue-100";
       case "Cancelled": return "bg-green-100";
       case "Rejected": return "bg-red-100";
@@ -211,6 +233,7 @@ export default function MyOrders() {
 
   const getCancellationStatusText = (status: string | null, type: "cancel" | "return" = "cancel") => {
     switch (status) {
+      case "Pending": return "Waiting for Approval";
       case "Processing": return type === "return" ? "Processing Return" : "Processing Cancellation";
       case "Cancelled": return type === "return" ? "Return Successful" : "Successfully Cancelled";
       case "Rejected": return type === "return" ? "Return Rejected" : "Cancellation Rejected";
@@ -220,6 +243,7 @@ export default function MyOrders() {
   
   const getTextColor = (status: string | null) => {
      switch (status) {
+      case "Pending": return "text-orange-600";
       case "Processing": return "text-blue-600";
       case "Cancelled": return "text-green-600";
       case "Rejected": return "text-red-600";
@@ -237,7 +261,8 @@ export default function MyOrders() {
     const isToReceive = order.status === "To Receive";
     const isCancelled = order.status === "Cancelled";
     const isReturned = order.status === "Return/Refunded";
-    const canCancel = order.status === "To Pay";
+    const isPendingCancel = order.cancellation_status === "Pending";
+    const canCancel = order.status === "To Pay" && !isPendingCancel;
 
     return (
       <TouchableOpacity 
@@ -247,9 +272,9 @@ export default function MyOrders() {
         <View className="flex-row justify-between items-center p-4 border-b border-gray-100">
           <View className="flex-row items-center">
             <Text className="text-sm font-semibold text-gray-500 mr-2">
-              {order.status}
+              {isPendingCancel ? 'Cancellation Requested' : order.status}
             </Text>
-            {(isCancelled || isReturned) && order.cancellation_status && (
+            {(isCancelled || isReturned || isPendingCancel) && order.cancellation_status && (
               <View className={`px-2 py-1 rounded-full ${getCancellationStatusColor(order.cancellation_status)}`}>
                 <Text className={`text-xs font-medium ${getTextColor(order.cancellation_status)}`}>
                   {getCancellationStatusText(order.cancellation_status, isReturned ? "return" : "cancel")}
@@ -346,7 +371,7 @@ export default function MyOrders() {
         </View>
 
         {/* Info Messages */}
-        {(isCancelled || isReturned) && order.cancellation_status === "Processing" && (
+        {(isCancelled || isReturned || isPendingCancel) && (order.cancellation_status === "Processing" || order.cancellation_status === "Pending") && (
           <View className="px-4 py-3 bg-blue-50 border-t border-blue-100">
             <Text className="text-sm text-blue-700 text-center">
               {isReturned

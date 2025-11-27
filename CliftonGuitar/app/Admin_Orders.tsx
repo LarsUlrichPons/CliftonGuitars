@@ -17,7 +17,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter, Stack, useFocusEffect } from "expo-router";
 import { supabase } from "../lib/supabase";
 
-// ... (Type Definitions and TABS constant remain the same) ...
+// --- Type Definitions ---
 type Order = {
   id: number;
   user_id: string;
@@ -86,7 +86,6 @@ export default function Admin_Orders() {
   const [showShipmentModal, setShowShipmentModal] = useState(false);
   
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [selectedRefund, setSelectedRefund] = useState<any>(null);
   const [selectedRefundInfo, setSelectedRefundInfo] = useState<{
       status: 'Approved' | 'Rejected';
       amount: number;
@@ -108,7 +107,6 @@ export default function Admin_Orders() {
   const [searchFilter, setSearchFilter] = useState("All");
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
 
-  // ... (Helper functions like notifyUser, fetchOrders, etc. remain the same) ...
   // HELPER: Send Notification
   const notifyUser = async (userId: string, title: string, message: string, type: 'update' | 'system' | 'sale' = 'update') => {
       try {
@@ -127,26 +125,45 @@ export default function Admin_Orders() {
   // Filter Logic
   const filteredOrders = orders.filter(order => {
       const query = searchQuery.toLowerCase();
-      if (!query) return true;
-
+      // Search Logic
       const matchID = order.id.toString().includes(query);
       const matchCustomer = (
           (order.customers?.first_name?.toLowerCase() || '').includes(query) ||
           (order.customers?.last_name?.toLowerCase() || '').includes(query)
       );
-      const matchPayment = order.payment_method?.toLowerCase().includes(query);
+      // FIX: Ensure matchPayment is always boolean, defaulting to false if undefined
+      const matchPayment = order.payment_method?.toLowerCase().includes(query) ?? false;
       const matchItem = order.order_items.some(item => {
           const product = Array.isArray(item.products) ? item.products[0] : item.products;
-          return product?.product_name?.toLowerCase()?.includes(query);
+          // explicit boolean cast for safety inside .some()
+          return !!product?.product_name?.toLowerCase()?.includes(query);
       });
 
-      if (searchFilter === "All") return matchID || matchCustomer || matchPayment || matchItem;
-      if (searchFilter === "Order ID") return matchID;
-      if (searchFilter === "Customer") return matchCustomer;
-      if (searchFilter === "Payment") return matchPayment;
-      if (searchFilter === "Item") return matchItem;
-      
-      return false;
+      let matchesSearch = false;
+      if (searchFilter === "All") matchesSearch = matchID || matchCustomer || matchPayment || matchItem;
+      else if (searchFilter === "Order ID") matchesSearch = matchID;
+      else if (searchFilter === "Customer") matchesSearch = matchCustomer;
+      else if (searchFilter === "Payment") matchesSearch = matchPayment;
+      else if (searchFilter === "Item") matchesSearch = matchItem;
+
+      if (!matchesSearch) return false;
+
+      // --- LOGIC: Handle Tab Filtering for Pending/Processing items ---
+      if (activeTab === "All") return true;
+
+      // 1. If Pending Cancel, ONLY show in 'Cancelled' tab
+      if (order.cancellation_status === 'Pending') {
+          return activeTab === "Cancelled";
+      }
+
+      // 2. If Processing Return, ONLY show in 'Return/Refunded' tab
+      if (order.cancellation_status === 'Processing') {
+          return activeTab === "Return/Refunded";
+      }
+
+      // 3. For normal orders, ensure they don't show up if they were moved by logic above
+      // (This is implicitly handled by the return false above, but this check ensures standard flow)
+      return true;
   });
 
   const fetchOrders = async () => {
@@ -165,7 +182,17 @@ export default function Admin_Orders() {
       `)
       .order('created_at', { ascending: false });
 
-    if (activeTab !== "All") {
+    // --- NEW LOGIC: Fetch Logic for Tabs ---
+    if (activeTab === "Cancelled") {
+       // Fetch confirmed 'Cancelled' OR 'Pending' cancellation requests
+       query = query.or('status.eq.Cancelled,cancellation_status.eq.Pending');
+    } 
+    else if (activeTab === "Return/Refunded") {
+       // Fetch confirmed 'Return/Refunded' OR 'Processing' return requests
+       query = query.or('status.eq.Return/Refunded,cancellation_status.eq.Processing');
+    } 
+    else if (activeTab !== "All") {
+       // For other tabs, fetch based on strict status
        query = query.eq('status', activeTab as any);
     }
 
@@ -186,7 +213,6 @@ export default function Admin_Orders() {
     }, [activeTab])
   );
 
-  // ... (Update status logic remains the same) ...
   const updateStatus = async (orderId: number, newStatus: string) => {
     setProcessingId(orderId);
     try {
@@ -286,8 +312,11 @@ export default function Admin_Orders() {
         if (!user) throw new Error("Admin not logged in");
 
         const updatePayload: any = { cancellation_status: decision };
+        
         if (decision === 'Approved') {
             updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
+            
+            // Only create refund record for accepted returns or if business logic dictates for cancels
             const { error: refundError } = await supabase.from('refunds').insert({
                 order_id: order.id,
                 processed_by_employee_id: user.id, 
@@ -295,15 +324,22 @@ export default function Admin_Orders() {
                 refund_reason: order.cancellation_reason || "Request Approved",
                 refund_proof_url: order.cancellation_proof_url 
             });
+            
             if (refundError) throw refundError;
             await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved.`);
         } else {
+             // For rejection, we just update the cancellation status to Rejected
+             // The main order status remains as is (e.g. To Pay / To Ship)
              updatePayload.cancellation_status = 'Rejected';
              await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
         }
+        
         const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
         if (error) throw error;
-        setShowRefundModal(false); fetchOrders(); Alert.alert("Success", `Request ${decision}`);
+        
+        setShowRefundModal(false); 
+        fetchOrders(); 
+        Alert.alert("Success", `Request ${decision}`);
      } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
 
@@ -343,14 +379,13 @@ export default function Admin_Orders() {
     <View className="flex-1 bg-gray-50">
       <Stack.Screen options={{ headerShown: false }} />
       
-      {/* 1. MOVED OVERLAY HERE: Before the Header (Top of stack) */}
       {showFilterDropdown && (
           <TouchableWithoutFeedback onPress={() => setShowFilterDropdown(false)}>
               <View className="absolute top-0 left-0 right-0 bottom-0 z-40" />
           </TouchableWithoutFeedback>
       )}
       
-      {/* Header - With higher zIndex */}
+      {/* Header */}
       <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center sticky top-0 z-50 shadow-sm pt-12">
         <View className="flex-row items-center">
             <TouchableOpacity onPress={handleBack} className="p-2 rounded-full hover:bg-gray-100 mr-4">
@@ -361,8 +396,6 @@ export default function Admin_Orders() {
 
         {/* SEARCH & FILTER BAR */}
         <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200 flex-1 max-w-lg mx-4 relative z-50">
-            
-            {/* Filter Dropdown Button */}
             <TouchableOpacity 
                 onPress={() => setShowFilterDropdown(!showFilterDropdown)}
                 className="flex-row items-center border-r border-gray-300 pr-3 mr-3"
@@ -371,7 +404,6 @@ export default function Admin_Orders() {
                 <Feather name="chevron-down" size={16} color="#666" />
             </TouchableOpacity>
 
-            {/* Search Input */}
             <TextInput 
                 placeholder={`Search ${searchFilter}`} 
                 value={searchQuery}
@@ -425,7 +457,6 @@ export default function Admin_Orders() {
 
       {/* Orders List */}
       <ScrollView className="flex-1 p-6" contentContainerStyle={{ paddingBottom: 50 }}>
-        {/* ... (Table Header & Rows Logic remains the same) ... */}
         {isDesktop && orders.length > 0 && (
             <View className="flex-row px-6 py-3 mb-2 bg-gray-200 rounded-t-lg border-b border-gray-300">
                 <Text className="w-20 font-bold text-gray-600 text-xs uppercase">ID</Text>
@@ -450,7 +481,10 @@ export default function Admin_Orders() {
             const isExpanded = expandedOrderIds.includes(order.id);
             const itemsToDisplay = isExpanded ? order.order_items : [order.order_items[0]];
             const isProcessing = processingId === order.id;
-            const hasCancelRequest = (order.status === 'Cancelled' || order.status === 'Return/Refunded') || order.cancellation_status === 'Processing';
+            
+            // Check for both 'Processing' (Returns) and 'Pending' (Cancels)
+            const hasCancelRequest = (order.cancellation_status === 'Processing' || order.cancellation_status === 'Pending');
+            
             const orderDate = order.created_at ? new Date(order.created_at).toLocaleDateString() : 'N/A';
             const statusColor = getStatusColor(order.status);
             const isRejected = order.cancellation_status === 'Rejected';
@@ -463,10 +497,9 @@ export default function Admin_Orders() {
                     key={order.id} 
                     className={`bg-white rounded-lg mb-3 border border-gray-200 transition-all hover:shadow-md 
                         ${isDesktop ? 'flex-row items-start px-6 py-4' : 'p-4 flex-col items-start'}
-                        ${hasCancelRequest ? 'border-orange-200 bg-orange-50/30' : ''}
+                        ${hasCancelRequest ? 'border-orange-200 bg-orange-50/50' : ''}
                     `}
                 >
-                    {/* ... (Columns for ID, Customer, Items, Total, Payment, Status) ... */}
                     <View className={`${isDesktop ? 'w-20 pt-2' : 'w-full mb-2 flex-row justify-between'}`}>
                         <Text className="font-bold text-gray-500">#{order.id}</Text>
                         {!isDesktop && (<View className={`px-2 py-1 rounded ${statusColor}`}><Text className="text-xs font-bold">{order.status || 'Unknown'}</Text></View>)}
@@ -501,19 +534,30 @@ export default function Admin_Orders() {
                     </View>
                     <View className={`${isDesktop ? 'w-28 items-center pt-1' : 'hidden'}`}>
                         <View className={`px-3 py-1 rounded-full ${statusColor}`}><Text className="text-xs font-bold">{order.status || 'Unknown'}</Text></View>
+                        {/* Status Badges */}
+                        {hasCancelRequest && <Text className="text-[10px] text-orange-600 font-bold mt-1 text-center bg-orange-100 px-1 rounded">Action Needed</Text>}
                         {isRejected && <Text className="text-[10px] text-red-500 font-bold mt-1 text-center">Request Rejected</Text>}
                         {isApproved && <Text className="text-[10px] text-green-600 font-bold mt-1 text-center">Request Accepted</Text>}
-                        {canViewInfo && (<TouchableOpacity onPress={() => openRefundDetails(order)} className="mt-1"><Text className="text-[10px] text-blue-600 underline font-bold text-center">View Refund Info</Text></TouchableOpacity>)}
+                        {canViewInfo && (<TouchableOpacity onPress={() => openRefundDetails(order)} className="mt-1"><Text className="text-[10px] text-blue-600 underline font-bold text-center">View Details</Text></TouchableOpacity>)}
                     </View>
 
                     {/* ACTIONS */}
                     <View className={`${isDesktop ? 'w-48 items-center flex-row justify-end gap-2 pt-1' : 'w-full flex-row justify-end gap-2 border-t border-gray-100 pt-3'}`}>
-                        {/* ... (All action buttons) ... */}
-                        {order.status === 'To Pay' && <TouchableOpacity onPress={() => updateStatus(order.id, 'To Ship')} disabled={isProcessing} className="bg-indigo-600 px-3 py-1.5 rounded shadow-sm">{isProcessing ? <ActivityIndicator color="#fff" size="small"/> : <Text className="text-white text-xs font-bold">Confirm Payment</Text>}</TouchableOpacity>}
+                        
+                        {/* Standard Actions (Only if no active request) */}
+                        {order.status === 'To Pay' && !hasCancelRequest && <TouchableOpacity onPress={() => updateStatus(order.id, 'To Ship')} disabled={isProcessing} className="bg-indigo-600 px-3 py-1.5 rounded shadow-sm">{isProcessing ? <ActivityIndicator color="#fff" size="small"/> : <Text className="text-white text-xs font-bold">Confirm Payment</Text>}</TouchableOpacity>}
                         {order.status === 'To Ship' && !hasCancelRequest && <TouchableOpacity onPress={() => handleShipOrder(order, false)} disabled={isProcessing} className="bg-blue-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"><Feather name="truck" size={12} color="white" style={{marginRight: 4}} /><Text className="text-white text-xs font-bold">Ship Order</Text></TouchableOpacity>}
                         {order.status === 'To Receive' && !hasCancelRequest && <View className="flex-row gap-2"><TouchableOpacity onPress={() => handleShipOrder(order, false)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200"><Feather name="edit-2" size={12} color="#666" /></TouchableOpacity><TouchableOpacity onPress={() => handleCompleteOrder(order.id, order.user_id)} disabled={isProcessing} className="bg-green-600 px-3 py-1.5 rounded shadow-sm"><Text className="text-white text-xs font-bold">Complete</Text></TouchableOpacity></View>}
                         {order.status === 'Completed' && <TouchableOpacity onPress={() => handleShipOrder(order, true)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200 flex-row items-center"><Feather name="eye" size={12} color="#666" style={{marginRight: 4}} /><Text className="text-gray-600 text-xs font-bold">Shipment</Text></TouchableOpacity>}
-                        {(order.cancellation_status === 'Processing') && <TouchableOpacity onPress={() => openRefundModal(order)} className="bg-orange-100 px-3 py-1.5 rounded-lg border border-orange-300 flex-row items-center"><Feather name="alert-circle" size={14} color="#EA580C" style={{marginRight: 4}} /><Text className="text-orange-700 text-xs font-bold">Review Request</Text></TouchableOpacity>}
+                        
+                        {/* Review Request Button (Visible for Pending Cancels OR Processing Returns) */}
+                        {hasCancelRequest && (
+                            <TouchableOpacity onPress={() => openRefundModal(order)} className="bg-orange-100 px-3 py-1.5 rounded-lg border border-orange-300 flex-row items-center">
+                                <Feather name="alert-circle" size={14} color="#EA580C" style={{marginRight: 4}} />
+                                <Text className="text-orange-700 text-xs font-bold">Review Request</Text>
+                            </TouchableOpacity>
+                        )}
+                        
                         {!isDesktop && canViewInfo && <TouchableOpacity onPress={() => openRefundDetails(order)} className="bg-red-50 px-3 py-2 rounded-lg border border-red-100"><Text className="text-red-600 text-xs font-bold">View Refund Info</Text></TouchableOpacity>}
                     </View>
                 </View>
@@ -522,13 +566,12 @@ export default function Admin_Orders() {
         )}
       </ScrollView>
       
-      {/* ... [MODALS: RefundDetails, RefundReview, Payment, Shipment, Zoom] ... */}
-      {/* (Code for modals remains unchanged from previous version to keep response concise) */}
+      {/* ... [MODALS] ... */}
       <Modal visible={showRefundDetailsModal} transparent animationType="fade" onRequestClose={() => setShowRefundDetailsModal(false)}>
          <View className="flex-1 bg-black/50 justify-center items-center p-4">
             <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
                 <View className="flex-row justify-between items-center mb-4">
-                    <Text className="text-xl font-bold text-gray-900">Refund Details</Text>
+                    <Text className="text-xl font-bold text-gray-900">Request Details</Text>
                     <TouchableOpacity onPress={() => setShowRefundDetailsModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
                 </View>
                 {selectedRefundInfo && (
@@ -542,7 +585,7 @@ export default function Admin_Orders() {
                                 <View className="flex-1 bg-gray-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 font-bold uppercase">Date Processed</Text><Text className="text-gray-900 font-bold text-sm mt-1">{new Date(selectedRefundInfo.date).toLocaleDateString()}</Text></View>
                                 <View className="flex-1 bg-red-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 font-bold uppercase">Amount</Text><Text className="text-red-700 font-bold text-sm mt-1">₱{selectedRefundInfo.amount.toLocaleString()}</Text></View>
                             </View>
-                            <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Refund Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedRefundInfo.reason || "No reason recorded"}</Text></View>
+                            <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedRefundInfo.reason || "No reason recorded"}</Text></View>
                             <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Proof Image</Text>{selectedRefundInfo.proofUrl ? (<TouchableOpacity onPress={() => setViewImage(selectedRefundInfo.proofUrl)}><Image source={{ uri: selectedRefundInfo.proofUrl }} className="w-full h-56 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" /><View className="absolute bottom-2 right-2 bg-black/50 px-2 py-1 rounded"><Text className="text-white text-xs">Tap to zoom</Text></View></TouchableOpacity>) : (<View className="w-full h-24 bg-gray-50 rounded-lg items-center justify-center border border-dashed border-gray-300"><Text className="text-gray-400 italic text-sm">No image proof provided</Text></View>)}</View>
                         </View>
                     </ScrollView>
@@ -561,9 +604,23 @@ export default function Admin_Orders() {
                 {selectedOrder && (
                     <ScrollView className="max-h-[500px]" showsVerticalScrollIndicator={false}>
                         <View className="space-y-4">
-                            <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Customers Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedOrder.cancellation_reason || "No reason provided"}</Text></View>
+                            <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Customer s Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedOrder.cancellation_reason || "No reason provided"}</Text></View>
                             <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Proof Image</Text>{selectedOrder.cancellation_proof_url ? (<TouchableOpacity onPress={() => setViewImage(selectedOrder.cancellation_proof_url)}><Image source={{ uri: selectedOrder.cancellation_proof_url }} className="w-full h-48 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" /><View className="absolute bottom-2 right-2 bg-black/50 px-2 py-1 rounded"><Text className="text-white text-xs">Tap to zoom</Text></View></TouchableOpacity>) : (<View className="w-full h-24 bg-gray-50 rounded-lg items-center justify-center border border-dashed border-gray-300"><Text className="text-gray-400 italic text-sm">No image proof provided</Text></View>)}</View>
-                            <View className="flex-row gap-3 mt-4 border-t border-gray-100 pt-4"><TouchableOpacity onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Rejected', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} className="flex-1 bg-red-100 py-3 rounded-xl items-center border border-red-200"><Text className="text-red-700 font-bold">Reject</Text></TouchableOpacity><TouchableOpacity onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Approved', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md"><Text className="text-white font-bold">Approve</Text></TouchableOpacity></View>
+                            
+                            <View className="flex-row gap-3 mt-4 border-t border-gray-100 pt-4">
+                                <TouchableOpacity 
+                                    onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Rejected', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} 
+                                    className="flex-1 bg-red-100 py-3 rounded-xl items-center border border-red-200"
+                                >
+                                    <Text className="text-red-700 font-bold">Reject</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity 
+                                    onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Approved', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} 
+                                    className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md"
+                                >
+                                    <Text className="text-white font-bold">Approve</Text>
+                                </TouchableOpacity>
+                            </View>
                         </View>
                     </ScrollView>
                 )}

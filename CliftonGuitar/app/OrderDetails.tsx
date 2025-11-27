@@ -28,7 +28,7 @@ const STATUS_CONFIG: { [key: string]: { bannerColor: string; bannerText: string 
 export default function OrderDetails() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const orderId = params.id as string; // Get ID from URL
+  const orderId = params.id as string; 
   
   const [order, setOrder] = useState<any>(null);
   const [customer, setCustomer] = useState<any>(null);
@@ -62,7 +62,7 @@ export default function OrderDetails() {
         if (orderError) throw orderError;
         setOrder(orderData);
 
-        // B. Fetch Customer Contact Info (for delivery details)
+        // B. Fetch Customer Contact Info
         const { data: userData, error: userError } = await supabase
           .from('customers')
           .select('first_name, last_name, contact_num')
@@ -84,14 +84,6 @@ export default function OrderDetails() {
 
   const handleBack = () => router.back();
 
-  const handleRateProduct = () => {
-    router.push({ pathname: '/RateProduct', params: { orderId } });
-  };
-
-  const handleRequestRefundReturn = () => {
-    router.push({ pathname: '/Return_Refunded', params: { orderId } });
-  };
-
   if (loading) {
     return (
       <View className="flex-1 justify-center items-center bg-white">
@@ -105,14 +97,20 @@ export default function OrderDetails() {
   // Data Prep
   const status = order.status || 'To Pay';
   const config = STATUS_CONFIG[status] || STATUS_CONFIG['To Pay'];
+  
+  // Math
   const subtotal = order.order_items.reduce((sum: number, item: any) => sum + (item.price_at_purchase * item.quantity), 0);
-  // Calculate shipping fee based on total (Total - Subtotal)
   const shippingFee = Math.max(0, order.total_amount - subtotal);
-
+  
   // Dates
   const orderDate = new Date(order.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   
-  // Estimated delivery (Mock logic: +3 days from order)
+  // Received Date (Using updated_at if status is completed)
+  const receivedDate = order.updated_at 
+    ? new Date(order.updated_at).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }) 
+    : orderDate; // Fallback if updated_at is missing
+
+  // Estimated delivery
   const etaDate = new Date(order.created_at);
   etaDate.setDate(etaDate.getDate() + 3);
   const etaString = etaDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
@@ -164,11 +162,13 @@ export default function OrderDetails() {
                     </Text>
                   </View>
 
+                  {/* Date Logic: Shows Received Date if Completed, otherwise Estimated */}
                   <Text className="text-base text-gray-700 mt-2">
                     <Text className="font-semibold">
-                      {status === 'Completed' ? 'Date Ordered:' : 'Estimated Arrival:'}
-                    </Text> {status === 'Completed' ? orderDate : `${etaString} - (Approx)`}
+                      {status === 'Completed' ? 'Date Received:' : 'Estimated Arrival:'}
+                    </Text> {status === 'Completed' ? receivedDate : `${etaString} - (Approx)`}
                   </Text>
+                  
                 </View>
               </View>
             </View>
@@ -189,12 +189,11 @@ export default function OrderDetails() {
             </View>
           </View>
 
-          {/* === Product Items List (Dynamic) === */}
+          {/* === Product Items List === */}
           <View className="mx-5">
             <View className="bg-white p-5 border-t border-gray-200">
               <Text className="text-lg font-bold text-gray-900 mb-4">Items</Text>
               
-              {/* Loop through all items in the order */}
               {order.order_items.map((item: any, index: number) => (
                 <View key={index} className="flex-row items-center justify-between mb-4 last:mb-0">
                     <View className="flex-row items-center flex-1">
@@ -239,37 +238,6 @@ export default function OrderDetails() {
               </View>
             </View>
           </View>
-
-          {/* === Action Buttons === */}
-          {status === 'Completed' && (
-            <View className="mx-5 mt-4">
-              <View className="bg-white p-5 rounded-xl">
-                <Text className="text-lg font-bold text-gray-900 mb-4">Order Actions</Text>
-                
-                <TouchableOpacity 
-                  onPress={handleRateProduct}
-                  className="flex-row items-center justify-between py-4 border-b border-gray-200"
-                >
-                  <View className="flex-row items-center">
-                    <MaterialCommunityIcons name="star-outline" size={24} color="#FFD700" />
-                    <Text className="text-base font-semibold text-black ml-3">Rate Product</Text>
-                  </View>
-                  <Feather name="chevron-right" size={20} color="#9ca3af" />
-                </TouchableOpacity>
-
-                <TouchableOpacity 
-                  onPress={handleRequestRefundReturn}
-                  className="flex-row items-center justify-between py-4"
-                >
-                  <View className="flex-row items-center">
-                    <MaterialCommunityIcons name="refresh" size={24} color="#EF4444" />
-                    <Text className="text-base font-semibold text-black ml-3">Request Refund/Return</Text>
-                  </View>
-                  <Feather name="chevron-right" size={20} color="#9ca3af" />
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
 
           <View className="h-8" /> 
         </ScrollView>

@@ -57,90 +57,15 @@ export default function FeaturedProductScroll({ onCategoryPress }: CategoriesPro
       bgColor: "bg-gray-200",
       source: require('../assets/images/catalogs/drums.png'), // REPLACE with your image path
     },
+   
     {
        id: 108, 
-      name: "Percussion", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/Percussion.png'), // REPLACE with your image path
-    },
-    {
-       id: 109, 
       name: "Piano", 
       bgColor: "bg-gray-200",
       source: require('../assets/images/catalogs/piano.png'), // REPLACE with your image path
     },
-    {
-       id: 110, 
-      name: "Keyboard", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/keyboard.png'), // REPLACE with your image path
-    },
-    {
-       id: 111, 
-      name: "Synthesizers", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/Synthesizers.png'), // REPLACE with your image path
-    },
-    {
-       id: 112, 
-      name: "Violin", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/Violin.png'), // REPLACE with your image path
-    },
-     {
-       id: 113, 
-      name: "Cello", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/Cello.png'), // REPLACE with your image path
-    },
-     {
-       id: 114, 
-      name: "Trumpet", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/Trumpet.png'), // REPLACE with your image path
-    },
-     {
-       id: 115, 
-      name: "Saxophone", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/Saxophone.png'), // REPLACE with your image path
-    },
-     {
-       id: 116, 
-      name: "Flute", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/Flute.png'), // REPLACE with your image path
-    },
-     {
-       id: 117, 
-      name: "Amplifiers", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/amps.png'), // REPLACE with your image path
-    },
-     {
-       id: 118, 
-      name: "Microphone", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/mic.png'), // REPLACE with your image path
-    },
-     {
-       id: 119, 
-      name: "Studio Gear", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/studioGear.png'), // REPLACE with your image path
-    },
-     {
-       id: 120, 
-      name: "Accessories", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/accessories.png'), // REPLACE with your image path
-    },
-     {
-       id: 121, 
-      name: "Other", 
-      bgColor: "bg-gray-200",
-      source: require('../assets/images/catalogs/others.png'), // REPLACE with your image path
-    },
+   
+   
   ];
 
   return (

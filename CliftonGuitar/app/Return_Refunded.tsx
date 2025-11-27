@@ -316,7 +316,7 @@ const Return_Refunded = () => {
                     <TouchableOpacity
                         onPress={handleSubmitReturn}
                         disabled={!selectedReason || !isConfirmed || submitting}
-                        className={`py-4 rounded-xl ${selectedReason && isConfirmed && !submitting ? 'bg-blue-600' : 'bg-gray-400'}`}
+                        className={`py-4 rounded-xl ${selectedReason && isConfirmed && !submitting ? 'bg-red-500' : 'bg-gray-400'}`}
                     >
                         {submitting ? (
                             <ActivityIndicator color="#fff" />

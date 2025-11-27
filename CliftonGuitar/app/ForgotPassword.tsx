@@ -1,8 +1,7 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { supabase } from '../lib/supabase';
-import * as Linking from 'expo-linking';
 import {
   View,
   Text,
@@ -12,12 +11,11 @@ import {
   Platform,
   ScrollView,
   ImageBackground,
-  Alert,
   Animated,
   useWindowDimensions,
 } from "react-native";
 
-// --- 1. Animation Logic (Same as Login) ---
+// --- Animation Logic ---
 const shakeAnimation = new Animated.Value(0);
 
 const startShake = () => {
@@ -40,34 +38,99 @@ const shake = {
   ],
 };
 
-const ForgotPassword = () => {
-  const [input, setInput] = useState<string>(""); // Can be Username OR Email
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState<boolean>(false);
+// --- Success Modal Component ---
+interface ModalProps {
+  visible: boolean;
+  title: string;
+  message: string;
+}
 
-  // Layout Logic
+const SuccessModal: React.FC<ModalProps> = ({ visible, title, message }) => {
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: visible ? 1 : 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  }, [visible, opacity]);
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View
+      style={[{ opacity }]}
+      className="absolute inset-0 items-center justify-center z-50 bg-black/30" 
+      pointerEvents="box-none"
+    >
+      <View className="mx-6 max-w-sm w-full">
+        <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5">
+          {/* Success Icon */}
+          <View className="mb-4">
+            <Ionicons name="checkmark-circle" size={52} color="#10B981" />
+          </View>
+          
+          {/* Title */}
+          <Text className="text-2xl font-bold text-black text-center mb-3">
+            {title}
+          </Text>
+          
+          {/* Message */}
+          <Text className="text-base text-gray-600 text-center leading-6">
+            {message}
+          </Text>
+        </View>
+      </View>
+    </Animated.View>
+  );
+};
+
+const ForgotPassword = () => {
+  // --- State ---
+  const [step, setStep] = useState<1 | 2>(1); // Step 1 = Email, Step 2 = OTP/Pass
+  
+  const [input, setInput] = useState<string>(""); 
+  const [resolvedEmail, setResolvedEmail] = useState<string>(""); 
+  
+  const [otp, setOtp] = useState<string>("");
+  const [newPassword, setNewPassword] = useState<string>("");
+  
+  // UI State
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+  
+  // Modal State (Controls visibility and text)
+  const [modalConfig, setModalConfig] = useState<ModalProps>({
+    visible: false,
+    title: "",
+    message: ""
+  });
+  
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState<boolean>(false);
+
+  // --- Layout ---
   const { width, height } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isLargeScreen = width >= 768;
   const isExtraLargeScreen = width >= 1024;
 
-  // --- 2. Handle Logic ---
-  const handleSendResetLink = async () => {
+  // --- Logic: Step 1 (Send Code) ---
+  const handleSendCode = async () => {
     setError(null);
-    
     if (!input.trim()) {
       setError("Please enter your username or email.");
       startShake();
       return;
     }
 
-    setSubmitting(true);
+    setLoading(true);
 
     try {
-      let emailToReset = input.trim();
+      let emailToSend = input.trim();
       const isEmail = /\S+@\S+\.\S+/.test(input);
 
-      // Step A: If input is a Username, find the Email
+      // 1. If username, find email
       if (!isEmail) {
         const { data, error: lookupError } = await supabase
           .from('customers')
@@ -78,53 +141,107 @@ const ForgotPassword = () => {
         if (lookupError || !data || !data.email) {
           throw new Error("No account found with that username.");
         }
-        emailToReset = data.email;
+        emailToSend = data.email;
       }
 
-      // Step B: Send Supabase Reset Link
-      // Note: This sends an email containing a link.
-      // By default, the link redirects to a generic page or your site.
-      // To open the app directly (Deep Linking), you need extra config later.
-      const redirectUrl = Linking.createURL('/NewPassword'); 
-      console.log("Redirecting to:", redirectUrl); // Debugging help
+      setResolvedEmail(emailToSend);
 
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(emailToReset, {
-          redirectTo: redirectUrl,
-      });
-
+      // 2. Send Supabase Reset
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(emailToSend);
       if (resetError) throw resetError;
 
-      // Step C: Success Alert
-      const title = "Check your Email";
-      const message = `We have sent a password reset link to ${emailToReset}. \n\nPlease check your inbox (and spam folder).`;
+      // 3. SHOW MODAL (Code Sent)
+      setModalConfig({
+        visible: true,
+        title: "Code Sent!",
+        message: `We sent an 8-digit code to ${emailToSend}. Please check your inbox.`
+      });
 
-      if (Platform.OS === 'web') {
-        // WEB: Show browser alert, then navigate immediately after they click OK
-        window.alert(`${title}\n\n${message}`);
-        router.replace("/login");
-      } else {
-        // MOBILE: Show native alert with button callback
-        Alert.alert(
-          title,
-          message,
-          [
-            { 
-              text: "Back to Login", 
-              onPress: () => router.replace("/login") 
-            }
-          ]
-        );
-      }
+      // 4. Wait 2 seconds, then Switch to Step 2
+      setTimeout(() => {
+        setModalConfig(prev => ({ ...prev, visible: false }));
+        setStep(2);
+      }, 2000);
 
     } catch (err: any) {
-      setError(err.message || "Failed to send reset link.");
+      setError(err.message || "Failed to send code.");
       startShake();
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
   };
 
-  // Background Logic
+  // --- Logic: Step 2 (Verify & Reset) ---
+  const handleVerifyAndReset = async () => {
+    setError(null);
+    
+    // 1. Check if OTP is entered and Valid (8 digits)
+    if (!otp.trim()) {
+      setError("Please enter the verification code.");
+      startShake();
+      return;
+    }
+    
+    if (otp.trim().length !== 8) {
+      setError("Please enter a valid 8-digit code.");
+      startShake();
+      return;
+    }
+
+    // 2. Validate Password Strength
+    if (
+      newPassword.length < 8 ||
+      !/[0-9]/.test(newPassword) ||
+      !/[A-Z]/.test(newPassword) ||
+      !/[^a-zA-Z0-9]/.test(newPassword)
+    ) {
+      setError(
+        "Password must be at least 8 chars, with a number, capital letter, and symbol."
+      );
+      startShake();
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // 3. Verify OTP
+      const { error: verifyError } = await supabase.auth.verifyOtp({
+        email: resolvedEmail,
+        token: otp,
+        type: 'recovery',
+      });
+
+      if (verifyError) throw verifyError;
+
+      // 4. Update Password
+      const { error: updateError } = await supabase.auth.updateUser({
+        password: newPassword
+      });
+
+      if (updateError) throw updateError;
+
+      // 5. SHOW MODAL (Success) then Redirect
+      setModalConfig({
+        visible: true,
+        title: "Password Changed!",
+        message: "Your password has been updated successfully. Redirecting to login..."
+      });
+      
+      setTimeout(() => {
+        setModalConfig(prev => ({ ...prev, visible: false }));
+        router.replace("/login");
+      }, 2000);
+
+    } catch (err: any) {
+      setError(err.message || "Invalid code or failed to reset.");
+      startShake();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // --- Background Image ---
   const backgroundSource = isWeb 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     ? require('@/assets/images/catalogs/LoadingPage.jpg')
@@ -137,6 +254,13 @@ const ForgotPassword = () => {
       className="flex-1"
       blurRadius={5}
     >
+      {/* Dynamic Success Modal */}
+      <SuccessModal 
+        visible={modalConfig.visible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+      />
+
       {isWeb && <View className="absolute inset-0 bg-black/30" />}
 
       <KeyboardAvoidingView
@@ -161,7 +285,7 @@ const ForgotPassword = () => {
             ${isExtraLargeScreen ? 'max-w-[520px]' : ''}
           `}>
             
-            {/* Logo Section */}
+            {/* Header Section */}
             <View className={`
               justify-center items-center px-8
               ${isWeb ? 'pt-4 pb-6' : 'pt-40 pb-10'}
@@ -183,7 +307,7 @@ const ForgotPassword = () => {
                  textShadowOffset: { width: 1, height: 1 },
                  textShadowRadius: 3,
               }}>
-                Reset Password
+                {step === 1 ? "Reset Password" : "Set New Password"}
               </Text>
             </View>
 
@@ -194,30 +318,90 @@ const ForgotPassword = () => {
               ${isLargeScreen ? 'px-12' : ''}
             `}>
               
+              {/* Instructions Text */}
               <Text className="text-white/90 text-sm mb-4 pl-1" style={{
                  textShadowColor: 'rgba(0, 0, 0, 0.5)',
                  textShadowOffset: { width: 1, height: 1 },
                  textShadowRadius: 2,
               }}>
-                Enter your username or email address and we will send you a link to reset your password.
+                {step === 1 
+                  ? "Enter your username or email address to receive a verification code." 
+                  : `Enter the 8-digit code sent to ${resolvedEmail} and choose a new password.`}
               </Text>
 
-              {/* Input */}
-              <TextInput
-                placeholder="Username or Email"
-                placeholderTextColor="#888"
-                value={input}
-                onChangeText={(t) => {
-                  setInput(t);
-                  if (error) setError(null);
-                }}
-                autoCapitalize="none"
-                className={`
-                  w-full bg-white rounded-xl text-gray-800 mb-4 shadow-md
-                  ${isWeb ? 'p-4 text-lg bg-white/95' : 'p-4 text-base'}
-                  ${isLargeScreen ? 'p-5 text-xl rounded-2xl' : ''}
-                `}
-              />
+              {/* --- STEP 1: INPUTS --- */}
+              {step === 1 && (
+                <TextInput
+                  placeholder="Username or Email"
+                  placeholderTextColor="#888"
+                  value={input}
+                  onChangeText={(t) => {
+                    setInput(t);
+                    if (error) setError(null);
+                  }}
+                  autoCapitalize="none"
+                  className={`
+                    w-full bg-white rounded-xl text-gray-800 mb-4 shadow-md
+                    ${isWeb ? 'p-4 text-lg bg-white/95' : 'p-4 text-base'}
+                    ${isLargeScreen ? 'p-5 text-xl rounded-2xl' : ''}
+                  `}
+                />
+              )}
+
+              {/* --- STEP 2: INPUTS --- */}
+              {step === 2 && (
+                <>
+                  {/* OTP Input */}
+                  <TextInput
+                    placeholder="8-Digit Code"
+                    placeholderTextColor="#888"
+                    value={otp}
+                    onChangeText={(t) => {
+                      setOtp(t);
+                      if (error) setError(null);
+                    }}
+                    keyboardType="number-pad"
+                    maxLength={8}
+                    className={`
+                      w-full bg-white rounded-xl text-gray-800 mb-4 shadow-md
+                      ${isWeb ? 'p-4 text-lg bg-white/95' : 'p-4 text-base'}
+                    `}
+                  />
+
+                  {/* Password Input with Toggle */}
+                  <View className={`
+                    w-full bg-white rounded-xl flex-row items-center mb-4 shadow-md
+                    ${isWeb ? 'bg-white/95' : ''}
+                    ${isLargeScreen ? 'rounded-2xl' : ''}
+                  `}>
+                    <TextInput
+                      placeholder="New Password"
+                      placeholderTextColor="#888"
+                      value={newPassword}
+                      onChangeText={(t) => {
+                        setNewPassword(t);
+                        if (error) setError(null);
+                      }}
+                      secureTextEntry={!showPassword}
+                      className={`
+                        flex-1 text-gray-800
+                        ${isWeb ? 'p-4 text-lg' : 'p-4 text-base'}
+                        ${isLargeScreen ? 'p-5 text-xl' : ''}
+                      `}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setShowPassword(!showPassword)}
+                      className="p-3"
+                    >
+                      <MaterialCommunityIcons
+                        name={showPassword ? "eye-off-outline" : "eye-outline"}
+                        size={isLargeScreen ? 28 : 24}
+                        color="#888"
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
 
               {/* Error Message */}
               {error ? (
@@ -228,59 +412,48 @@ const ForgotPassword = () => {
                 <View className="h-3" />
               )}
 
-              {/* Send Button */}
+              {/* Main Button */}
               <Animated.View style={shake}>
                 <TouchableOpacity
-                  onPress={handleSendResetLink}
+                  onPress={step === 1 ? handleSendCode : handleVerifyAndReset}
                   className={`
                     w-full rounded-full items-center shadow-lg bg-yellow-400
-                    ${submitting ? 'opacity-70' : ''}
+                    ${loading ? 'opacity-70' : ''}
                     ${isWeb ? 'p-4' : 'p-4'}
                     ${isLargeScreen ? 'p-5' : ''}
                   `}
-                  disabled={submitting}
+                  disabled={loading}
                 >
                   <Text className={`
                     font-bold text-gray-900
                     ${isWeb ? 'text-lg' : 'text-lg'}
                     ${isLargeScreen ? 'text-xl' : ''}
                   `}>
-                    {submitting ? "Sending..." : "Send Reset Link"}
+                    {loading ? "Processing..." : (step === 1 ? "Send Code" : "Reset Password")}
                   </Text>
                 </TouchableOpacity>
               </Animated.View>
 
-              {/* Back to Login Link */}
+              {/* Bottom Link (Back / Retry) */}
               <View className="flex-row justify-center pt-8">
-                <TouchableOpacity onPress={() => router.replace("/login")}>
+                <TouchableOpacity onPress={() => {
+                    if (step === 2) {
+                        setStep(1); // Go back to step 1 to fix email
+                        setError(null);
+                    } else {
+                        router.replace("/login");
+                    }
+                }}>
                   <Text className="text-yellow-300 font-semibold text-base underline" style={{
                     textShadowColor: 'rgba(0, 0, 0, 0.7)',
                     textShadowOffset: { width: 1, height: 1 },
                     textShadowRadius: 3,
                   }}>
-                    Back to Log in
+                    {step === 2 ? "Back to Email Entry" : "Back to Log in"}
                   </Text>
                 </TouchableOpacity>
               </View>
               
-              {/* Footer (Terms/Privacy) - Consistent with Login */}
-              <View className={`
-                items-center mt-10 
-                ${isWeb ? 'mt-8' : ''} 
-              `}>
-                 {/* You can keep or remove this footer, 
-                     but keeping it maintains visual consistency */}
-                <View className="flex-row items-center">
-                  <TouchableOpacity>
-                    <Text className="text-white/60 text-xs mx-1">Terms of Use</Text>
-                  </TouchableOpacity>
-                  <Text className="text-white/60 text-xs">|</Text>
-                  <TouchableOpacity>
-                    <Text className="text-white/60 text-xs mx-1">Privacy Policy</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
             </View>
           </View>
         </ScrollView>
