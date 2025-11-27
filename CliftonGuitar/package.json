@@ -22,6 +22,7 @@
     "base64-arraybuffer": "^1.0.2",
     "eslint-plugin-react-hooks": "^7.1.0-canary-40b4a5bf-20251120",
     "expo": "^54.0.25",
+    "expo-clipboard": "^8.0.7",
     "expo-constants": "~18.0.10",
     "expo-font": "~14.0.9",
     "expo-haptics": "~15.0.7",

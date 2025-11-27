@@ -365,7 +365,7 @@ const EditProfile = () => {
   const containerProps = Platform.OS === 'web' ? { style: { flex: 1 } } : { onPress: dismissKeyboard };
   const webInputStyle = Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {};
 
-  // Back Confirmation Modal Component
+  // UPDATED: Back Confirmation Modal Component (consistent with ChangePassword)
   const BackConfirmationModal = () => (
     <Modal
       visible={showBackModal}
@@ -416,7 +416,7 @@ const EditProfile = () => {
               onPress={confirmBack}
               className="flex-1 bg-red-500 py-3 rounded-xl"
             >
-              <Text className="text-white text-center font-bold text-base ">
+              <Text className="text-white text-center font-bold text-base">
                 Discard Changes
               </Text>
             </TouchableOpacity>
@@ -451,13 +451,13 @@ const EditProfile = () => {
             <Text className="text-xl font-bold text-black">My Profile</Text>
             <TouchableOpacity
               onPress={handleSave}
-              disabled={!canSave} // CHANGED: Use canSave instead of isDataChanged
-              className={`p-2 ${canSave ? 'opacity-100' : 'opacity-50'}`} // CHANGED: Use canSave for opacity
+              disabled={!canSave}
+              className={`p-2 ${canSave ? 'opacity-100' : 'opacity-50'}`}
             >
               {saving ? (
                  <ActivityIndicator size="small" color="#2563EB" />
               ) : (
-                 <Text className={`text-base font-semibold ${canSave ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text> // CHANGED: Use canSave for text color
+                 <Text className={`text-base font-semibold ${canSave ? 'text-blue-600' : 'text-gray-400'}`}>Save</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -641,10 +641,10 @@ const ProfileSuccessToast: React.FC<ToastProps> = ({ visible }) => {
             pointerEvents="none" 
         >
             <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5 w-full max-w-xs">
-                <View className="absolute top-3 right-3">
-                    <Ionicons name="close-circle" size={24} color="#dc2626" />
+                <View className="mb-3">
+                  <Ionicons name="checkmark-circle" size={48} color="#10B981" />
                 </View>
-                <Text className="text-2xl font-bold text-black text-center mt-4 mb-2">
+                <Text className="text-2xl font-bold text-black text-center mb-2">
                     Profile Saved
                 </Text>
                 <Text className="text-sm text-gray-600 text-center">
