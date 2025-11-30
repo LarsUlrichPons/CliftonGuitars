@@ -126,13 +126,11 @@ const CancelOrder = () => {
             ? `${selectedReason}\n\nUser Notes: ${additionalComments}`
             : selectedReason;
 
-        // Update the 'orders' table - Requesting Cancellation
-        // NOTE: We do NOT set status to 'Cancelled' immediately. 
-        // We set cancellation_status to 'Pending' for admin approval.
+       
         const { error } = await supabase
             .from('orders')
             .update({
-                // status: 'Cancelled', // REMOVED: Do not cancel immediately
+               
                 cancellation_status: 'Pending', // Set to Pending for Admin Approval
                 cancellation_reason: fullReason, 
                 updated_at: new Date().toISOString()

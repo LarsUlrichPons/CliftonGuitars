@@ -398,23 +398,7 @@ const Notification = () => {
 
   return (
     <View className="flex-1 bg-gray-100">
-      <CustomAlert
-        visible={showErrorAlert}
-        title={alertConfig.title}
-        message={alertConfig.message}
-        type="error"
-        confirmText="OK"
-        onClose={() => setShowErrorAlert(false)}
-      />
-
-      <CustomAlert
-        visible={showSuccessAlert}
-        title={alertConfig.title}
-        message={alertConfig.message}
-        type="success"
-        confirmText="OK"
-        onClose={() => setShowSuccessAlert(false)}
-      />
+     
 
       <SafeAreaView edges={["top"]} className="bg-white border-b border-gray-200 z-10">
         <View className="flex-row items-center justify-center py-5 px-4">

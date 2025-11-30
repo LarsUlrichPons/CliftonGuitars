@@ -165,7 +165,7 @@ const Signup = () => {
 
       if (emailCheckError) throw emailCheckError;
       if (existingEmail) {
-        throw new Error("This email is already registered.");
+        throw new Error("This email is already taken.");
       }
 
       const { error: signUpError } = await supabase.auth.signUp({

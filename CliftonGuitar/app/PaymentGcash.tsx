@@ -1,6 +1,6 @@
-import { Ionicons, MaterialCommunityIcons, FontAwesome } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons, FontAwesome, Feather } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,9 @@ import {
   KeyboardAvoidingView,
   Keyboard,
   ActivityIndicator,
-  Alert
+  Alert,
+  Animated,
+  BackHandler
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -28,7 +30,6 @@ interface OrderDetails {
   estimatedDelivery: string;
 }
 
-// NEW INTERFACE for items passed from Checkout
 interface CartItem {
     id: number; 
     name: string;
@@ -38,7 +39,7 @@ interface CartItem {
     cart_item_id?: number; 
 }
 
-// ... [OrderSuccessModal Component remains the same] ...
+// OrderSuccessModal Component
 const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, onClose: () => void, details: OrderDetails }) => {
   useEffect(() => {
     if (visible) {
@@ -81,6 +82,93 @@ const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, on
   );
 };
 
+// Back Confirmation Modal Component
+const BackConfirmationModal = ({ visible, onCancel, onConfirm }: { 
+  visible: boolean; 
+  onCancel: () => void; 
+  onConfirm: () => void; 
+}) => {
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (visible) {
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+    } else {
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [visible, fadeAnim]);
+
+  if (!visible) return null;
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="none"
+      onRequestClose={onCancel}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: fadeAnim,
+            transform: [{
+              scale: fadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center mb-3">
+              <Feather name="alert-triangle" size={24} color="#F59E0B" />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              Cancel Payment?
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              Are you sure you want to cancel this payment?{'\n\n'}
+              You will be returned to the checkout page.
+            </Text>
+          </View>
+
+          <View className="flex-row space-x-3 gap-3">
+            <TouchableOpacity
+              onPress={onCancel}
+              className="flex-1 bg-gray-300 py-3 rounded-xl"
+            >
+              <Text className="text-gray-800 text-center font-bold text-base">
+                Continue
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              onPress={onConfirm}
+              className="flex-1 bg-red-500 py-3 rounded-xl"
+            >
+              <Text className="text-white text-center font-bold text-base">
+                Cancel
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+};
+
 const PaymentGcash = () => {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -90,6 +178,7 @@ const PaymentGcash = () => {
   const [paymentScreenshot, setPaymentScreenshot] = useState<string | null>(null);
   const [base64Image, setBase64Image] = useState<string | null>(null);
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
+  const [showBackModal, setShowBackModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   
   const totalAmount = Number(params.total || 0);
@@ -102,7 +191,6 @@ const PaymentGcash = () => {
   const merchantGcashName = 'Charlie Kirk';
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
   
-  const isRefValid = referenceNumber.length === 13; 
   const isRefExact = referenceNumber.length === 12; 
   const isGcashValid = gcashNumber.length === 11 && gcashNumber.startsWith('09');
   const hasScreenshot = paymentScreenshot !== null;
@@ -115,6 +203,35 @@ const PaymentGcash = () => {
     paymentMethod: 'GCash',
     estimatedDelivery: '3-5 Days', 
   });
+
+  // Back Handler Effect - ALWAYS show confirmation
+  useEffect(() => {
+    const onBackPress = () => {
+      showBackConfirmation();
+      return true; // Always prevent default back behavior
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandler.remove();
+  }, []);
+
+  // Back Confirmation Functions
+  const showBackConfirmation = () => {
+    setShowBackModal(true);
+  };
+
+  const hideBackModal = () => {
+    setShowBackModal(false);
+  };
+
+  const confirmBack = () => {
+    hideBackModal();
+    router.back();
+  };
+
+  const handleBack = () => {
+    showBackConfirmation();
+  };
 
   const handleUploadScreenshot = async () => {
     try {
@@ -264,33 +381,32 @@ const PaymentGcash = () => {
         
         {/* HEADER */}
         <View style={{ paddingTop: HEADER_TOP_PADDING }} className="flex-row items-center justify-center bg-white px-4 py-4 border-b border-gray-200 shadow-md">
-          <TouchableOpacity onPress={() => router.back()} className="absolute left-4 p-2 pt-8">
+          <TouchableOpacity onPress={handleBack} className="absolute left-4 p-2 pt-8">
             <MaterialCommunityIcons name="chevron-left" size={30} color="#1a1a1a" />
           </TouchableOpacity>
           <Text className="text-xl font-bold text-black">Gcash Payment</Text>
         </View>
         
-      <KeyboardAvoidingView 
-  behavior={Platform.OS === "ios" ? "padding" : undefined} 
-  style={{ flex: 1 }} 
-  keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
->
-  <ScrollView 
-    className="flex-1" 
-    contentContainerStyle={{ 
-      flexGrow: 1, 
-      paddingBottom: 120 
-    }} 
-    keyboardShouldPersistTaps="handled" 
-    showsVerticalScrollIndicator={false}
-  >
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === "ios" ? "padding" : undefined} 
+          style={{ flex: 1 }} 
+          keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 0}
+        >
+          <ScrollView 
+            className="flex-1" 
+            contentContainerStyle={{ 
+              flexGrow: 1, 
+              paddingBottom: 120 
+            }} 
+            keyboardShouldPersistTaps="handled" 
+            showsVerticalScrollIndicator={false}
+          >
             <View className="bg-white p-4 my-3 mx-4 rounded-lg shadow-sm border border-gray-100">
               <Text className="text-sm font-semibold text-gray-600 mb-1">Total Amount Due</Text>
               <Text className="text-3xl font-extrabold text-red-600">₱ {amountDueDisplay}</Text>
             </View>
 
             <View className="bg-white p-4 mx-4 rounded-lg shadow-sm mb-4">
-              {/* ... [QR and Instructions remain same] ... */}
               <Text className="text-base font-bold text-black mb-3">1. Scan to Pay</Text>
               <View className="w-full items-center mb-4">
                   <View className="w-48 h-48 bg-blue-100 items-center justify-center border-2 border-green-500 rounded-md">
@@ -343,7 +459,14 @@ const PaymentGcash = () => {
           </TouchableOpacity>
         </View>
       </View>
+
+      {/* Modals */}
       <OrderSuccessModal visible={showOrderSuccess} onClose={handleModalCloseAndNavigate} details={finalOrderDetails} />
+      <BackConfirmationModal 
+        visible={showBackModal} 
+        onCancel={hideBackModal} 
+        onConfirm={confirmBack} 
+      />
     </SafeAreaView>
   );
 };

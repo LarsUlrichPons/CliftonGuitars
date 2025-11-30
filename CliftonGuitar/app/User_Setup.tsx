@@ -79,6 +79,16 @@ const User_Setup = () => {
   const splashScaleAnim = useRef(new Animated.Value(0.8)).current;
   const splashSlideAnim = useRef(new Animated.Value(50)).current;
 
+  // Check if user has entered any data
+  const hasDataEntered = 
+    formData.firstName.trim().length > 0 ||
+    formData.lastName.trim().length > 0 ||
+    formData.phoneNumber.length > 0 ||
+    formData.address.trim().length > 0 ||
+    formData.city.trim().length > 0 ||
+    formData.zipCode.length > 0 ||
+    profilePicture !== null;
+
   // 1. SPLASH ANIMATION EFFECT
   useEffect(() => {
     if (showSplash) {
@@ -545,8 +555,18 @@ const User_Setup = () => {
           </View>
 
           <View className="pt-6 pb-10">
-            <TouchableOpacity onPress={handleSubmit} disabled={uploading || saving} className={`rounded-xl py-5 items-center ${saving ? 'bg-[#8d4808]' : 'bg-[#eb7100]'}`}>
-              {saving ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Text className="text-white text-lg font-bold">Complete Setup</Text>}
+            <TouchableOpacity 
+              onPress={handleSubmit} 
+              disabled={uploading || saving || !hasDataEntered} 
+              className={`rounded-xl py-5 items-center ${(saving || !hasDataEntered) ? 'bg-gray-400' : 'bg-[#eb7100]'}`}
+            >
+              {saving ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text className="text-white text-lg font-bold">
+                  {!hasDataEntered ? 'Fill in Required Fields' : 'Complete Setup'}
+                </Text>
+              )}
             </TouchableOpacity>
           </View>
         </View>
