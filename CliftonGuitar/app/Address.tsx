@@ -52,13 +52,12 @@ const Address = () => {
 
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
   
-  // Phone number formatting
+  // Phone number formatting - REMOVED DASHES
   const formatPhoneNumber = (value: string) => {
+    // remove any non-numeric characters
     const cleaned = value.replace(/\D/g, '');
-    const limited = cleaned.slice(0, 11);
-    if (limited.length <= 4) return limited;
-    if (limited.length <= 7) return `${limited.slice(0,4)}-${limited.slice(4)}`;
-    return `${limited.slice(0,4)}-${limited.slice(4,7)}-${limited.slice(7)}`;
+    // limit to max 11 digits
+    return cleaned.slice(0, 11);
   };
 
   const handlePhoneChange = (text: string) => {
@@ -70,7 +69,7 @@ const Address = () => {
     return phoneNumber.replace(/\D/g, '').slice(0, 11);
   };
 
-  const isFormValid = fullName.trim() !== '' && getCleanedPhoneNumber().length > 9 && addressLine.trim() !== '';
+  const isFormValid = fullName.trim() !== '' && getCleanedPhoneNumber().length === 11 && addressLine.trim() !== '';
 
   const isDataChanged = 
     fullName !== (originalData.fullName || "") || 
@@ -302,6 +301,7 @@ const Address = () => {
                   value={fullName}
                   onChangeText={setFullName}
                   style={webInputStyle}
+                  autoCapitalize="words" // Added for UX
                 />
               </View>
 
@@ -310,12 +310,12 @@ const Address = () => {
                 <Text className="text-xs text-gray-500 mb-1">Phone Number</Text>
                 <TextInput
                   className="text-base text-black h-10 p-0 m-0"
-                  placeholder="e.g. 0917-123-4567"
+                  placeholder="e.g. 09123456789"
                   placeholderTextColor="#A0A0A0"
                   keyboardType="phone-pad"
                   value={phoneNumber}
                   onChangeText={handlePhoneChange}
-                  maxLength={13}
+                  maxLength={11} // Changed to 11
                   style={webInputStyle}
                 />
               </View>
@@ -332,6 +332,7 @@ const Address = () => {
                   value={addressLine}
                   onChangeText={setAddressLine}
                   style={webInputStyle}
+                  autoCapitalize="words" // Added for UX
                 />
               </View>
             </View>

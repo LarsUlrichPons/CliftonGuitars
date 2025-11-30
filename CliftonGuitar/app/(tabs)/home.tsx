@@ -2,19 +2,22 @@ import Categories from "@/components/Categories";
 import BestSellerDropdown from "@/components/DropDown";
 import SearchBar from "@/components/searchbar";
 import { useFocusEffect, useRouter } from "expo-router";
-import { ScrollView, Text, View, TouchableOpacity, Image, ActivityIndicator } from "react-native";
+// 1. Import RefreshControl
+import { ScrollView, Text, View, TouchableOpacity, Image, ActivityIndicator, RefreshControl } from "react-native";
 import { useCallback, useState, useEffect } from "react";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
 
 export default function HomeScreen() {
   const router = useRouter();
-  // REMOVED: const [refreshKey, setRefreshKey] ... (This was the cause of the lag)
   
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchText, setSearchText] = useState("");
   const [sortBy, setSortBy] = useState("Best Seller");
+
+  // 2. Add Refreshing State
+  const [refreshing, setRefreshing] = useState(false);
 
   const handleCategoryPress = (category: string) => {
     router.push({
@@ -23,12 +26,10 @@ export default function HomeScreen() {
     });
   };
 
-  // 1. Fetch when the sort filter changes
   useEffect(() => {
     fetchProducts();
   }, [sortBy]);
 
-  // 2. Refetch when screen comes into focus (but WITHOUT destroying the UI)
   useFocusEffect(
     useCallback(() => {
       fetchProducts();
@@ -37,6 +38,7 @@ export default function HomeScreen() {
 
   const fetchProducts = async () => {
     // Only show big loading spinner if we have NO data yet
+    // This prevents the big spinner from showing when we are just "refreshing"
     if (products.length === 0) setLoading(true);
 
     try {
@@ -47,7 +49,6 @@ export default function HomeScreen() {
 
       switch (sortBy) {
         case "Newest":
-          // Make sure 'created_at' exists in your DB, otherwise use 'product_id'
           query = query.order('date_added', { ascending: false });
           break;
         case "Price: Low to High":
@@ -57,7 +58,7 @@ export default function HomeScreen() {
           query = query.order('price', { ascending: false });
           break;
         case "Best Seller":
-          query =query.order('total_ratings',{ascending: false});
+          query = query.order('total_ratings',{ascending: false});
           break;
         default:
           query = query.order('product_id', { ascending: true });
@@ -75,13 +76,30 @@ export default function HomeScreen() {
     }
   };
 
+  // 3. Create onRefresh Handler
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchProducts(); // Wait for data to reload
+    setRefreshing(false);  // Stop the spinner
+  };
+
   const filteredProducts = products.filter((product) => 
     product.product_name.toLowerCase().includes(searchText.toLowerCase())
   );
 
   return (
-    // FIXED: Removed key={refreshKey}. This stops the screen from flashing/rebuilding.
-    <ScrollView className="flex-1 bg-white">
+    <ScrollView 
+      className="flex-1 bg-white"
+      // 4. Attach RefreshControl Component
+      refreshControl={
+        <RefreshControl 
+          refreshing={refreshing} 
+          onRefresh={onRefresh}
+          colors={['#FF9500']} // Android spinner color (Matches your theme)
+          tintColor="#FF9500"  // iOS spinner color
+        />
+      }
+    >
       {/* Header Section */}
       <View className="bg-[#2E2F2A] pt-16 pb-6 px-4">
         <Text className="text-white text-3xl font-extrabold leading-tight">

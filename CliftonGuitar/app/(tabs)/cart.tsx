@@ -101,10 +101,11 @@ const Cart = () => {
     }, [])
   );
 
-  const onRefresh = () => {
+  // Updated onRefresh to use useCallback
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    fetchCart();
-  };
+    await fetchCart();
+  }, []);
 
   const handleQuantityChange = async (cartId: number, newQuantity: number) => {
     setCartItems(prev => prev.map(item => 
@@ -188,7 +189,7 @@ const Cart = () => {
   if (loading) {
       return (
           <View className="flex-1 justify-center items-center bg-white">
-              <ActivityIndicator size="large" color="#2E2F2A" />
+              <ActivityIndicator size="large" color="#FF9500" />
           </View>
       );
   }
@@ -212,7 +213,14 @@ const Cart = () => {
             <ScrollView
               className="flex-1 pt-4"
               contentContainerStyle={{ paddingBottom: 120 }}
-              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+              refreshControl={
+                <RefreshControl 
+                  refreshing={refreshing} 
+                  onRefresh={onRefresh}
+                  colors={['#FF9500']} 
+                  tintColor="#FF9500"
+                />
+              }
             >
               {cartItems.map((item) => {
                  const stock = item.products.inventory?.[0]?.stock_quantity || 0;
@@ -244,13 +252,25 @@ const Cart = () => {
               })}
             </ScrollView>
           ) : (
-            <View className="flex-1 items-center justify-center p-8">
-              <MaterialCommunityIcons name="cart-outline" size={80} color="#E5E7EB" />
-              <Text className="text-lg font-medium text-gray-500 mt-4">Your cart is empty</Text>
-              <TouchableOpacity onPress={() => router.push('/products')} className="mt-6 bg-[#2E2F2A] px-8 py-3 rounded-full shadow-lg">
-                 <Text className="text-white font-bold text-base">Start Shopping</Text>
-              </TouchableOpacity>
-            </View>
+            <ScrollView 
+                contentContainerStyle={{ flexGrow: 1 }}
+                refreshControl={
+                    <RefreshControl 
+                        refreshing={refreshing} 
+                        onRefresh={onRefresh}
+                        colors={['#FF9500']} 
+                        tintColor="#FF9500"
+                    />
+                }
+            >
+                <View className="flex-1 items-center justify-center p-8">
+                    <MaterialCommunityIcons name="cart-outline" size={80} color="#E5E7EB" />
+                    <Text className="text-lg font-medium text-gray-500 mt-4">Your cart is empty</Text>
+                    <TouchableOpacity onPress={() => router.push('/products')} className="mt-6 bg-[#2E2F2A] px-8 py-3 rounded-full shadow-lg">
+                        <Text className="text-white font-bold text-base">Start Shopping</Text>
+                    </TouchableOpacity>
+                </View>
+            </ScrollView>
           )}
         </View>
 
@@ -370,7 +390,7 @@ const SwipeableCartItem = ({ item, onDelete, onQuantityChange, onSelect, isBuyab
                 {item.products?.product_name}
               </Text>
               <Text className="text-xs text-gray-500">
-                 Unit: ₱{item.products?.price.toLocaleString()}
+                  Unit: ₱{item.products?.price.toLocaleString()}
               </Text>
           </View>
           

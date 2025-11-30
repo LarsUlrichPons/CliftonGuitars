@@ -298,7 +298,7 @@ const Login = () => {
           
             <View className={`
               justify-center items-center px-8
-              ${isWeb ? 'pt-4 pb-8' : 'pt-40 pb-14'} {/* ✅ Increased top padding */}
+              ${isWeb ? 'pt-4 pb-8' : 'pt-40 pb-14'} 
               ${isLargeScreen ? 'pb-10' : ''}
             `}>
               <Text className={`

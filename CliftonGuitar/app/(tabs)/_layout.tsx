@@ -1,13 +1,46 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
-import React, { useEffect, useState } from "react";
-import { View, Text } from "react-native";
+import { Tabs, usePathname } from "expo-router"; // 1. Import usePathname
+import React, { useEffect, useState, useRef } from "react";
+import { View, Text, BackHandler, ToastAndroid, Platform } from "react-native"; // 2. Import BackHandler & Toast
 import { supabase } from "@/lib/supabase";
 
 const TabLayout = () => {
   const [unreadCount, setUnreadCount] = useState(0);
+  const pathname = usePathname(); // 3. Get current route
+  const lastBackButtonPress = useRef(0); // 4. Ref for double-tap timing
 
-  // Fetch unread notification count
+  // --- DOUBLE BACK TO EXIT LOGIC ---
+  useEffect(() => {
+    const onBackPress = () => {
+      // Check if we are on the Home or Profile tab
+      // Note: Adjust the string matching if your paths are slightly different (e.g. includes '/home')
+      const isTargetTab = pathname.includes('/home') || pathname.includes('/profile');
+
+      if (isTargetTab) {
+        const now = Date.now();
+        const DOUBLE_PRESS_DELAY = 2000;
+
+        if (now - lastBackButtonPress.current < DOUBLE_PRESS_DELAY) {
+          BackHandler.exitApp();
+          return true; // Exit app
+        }
+
+        lastBackButtonPress.current = now;
+        if (Platform.OS === 'android') {
+          ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
+        }
+        return true; // Block default behavior
+      }
+
+      return false; // Let default behavior happen for other tabs (Cart, Notification)
+    };
+
+    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => subscription.remove();
+  }, [pathname]);
+
+
+  // --- NOTIFICATION COUNT LOGIC ---
   const fetchUnreadCount = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -26,7 +59,6 @@ const TabLayout = () => {
     }
   };
 
-  // Realtime subscription for notification count
   useEffect(() => {
     fetchUnreadCount();
 
@@ -40,7 +72,7 @@ const TabLayout = () => {
           table: 'notifications' 
         },
         () => {
-          fetchUnreadCount(); // Refresh count on any notification change
+          fetchUnreadCount(); 
         }
       )
       .subscribe();

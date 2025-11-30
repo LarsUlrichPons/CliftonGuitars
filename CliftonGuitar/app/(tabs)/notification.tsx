@@ -1,20 +1,18 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useRouter, useFocusEffect } from "expo-router";
-import React, { useMemo, useRef, useState, useEffect, useCallback } from "react";
+import { useRouter } from "expo-router";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Animated,
-  LayoutChangeEvent,
-  PanResponder,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
   ActivityIndicator,
-  Alert,
-  RefreshControl
+  // 1. Import RefreshControl
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "../../lib/supabase";
+import { supabase } from "@/lib/supabase"; // Adjusted path to match standard
 
 // Notification type definition matching DB
 interface NotificationItem {
@@ -208,7 +206,6 @@ const NotificationItem = ({
     if (!notification.is_read) {
       setIsPressed(true);
       onMarkAsRead(notification.id);
-      // Reset pressed state after animation
       setTimeout(() => setIsPressed(false), 200);
     }
   };
@@ -222,7 +219,6 @@ const NotificationItem = ({
       className={`bg-white border-b border-gray-100 ${isPressed ? "bg-blue-50" : ""}`}
     >
       <View className={`flex-row p-4 items-start ${!notification.is_read ? "bg-blue-50" : "bg-white"}`}>
-        {/* Status Dot & Icon */}
         <View className="flex-col items-center mr-3 pt-1">
           <View className={`w-2 h-2 rounded-full ${!notification.is_read ? dot : "bg-transparent"} mb-2`} />
           <MaterialCommunityIcons 
@@ -232,7 +228,6 @@ const NotificationItem = ({
           />
         </View>
 
-        {/* Text Content */}
         <View className="flex-1">
           <Text className={`text-base text-[#1a1a1a] ${!notification.is_read ? "font-extrabold" : "font-semibold"}`}>
             {notification.title}
@@ -245,7 +240,6 @@ const NotificationItem = ({
           </Text>
         </View>
 
-        {/* Read Status Indicator */}
         {!notification.is_read && (
           <View className="ml-2 pt-1">
             <View className="w-3 h-3 rounded-full bg-blue-500" />
@@ -261,6 +255,8 @@ const Notification = () => {
   const router = useRouter();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  
+  // 2. Add Refreshing State
   const [refreshing, setRefreshing] = useState(false);
 
   // Custom Alert States
@@ -272,7 +268,6 @@ const Notification = () => {
     type: "info" as "success" | "error" | "info"
   });
 
-  // Show custom alert
   const showAlert = (title: string, message: string, type: "success" | "error" | "info" = "info") => {
     setAlertConfig({ title, message, type });
     if (type === "error") {
@@ -282,7 +277,6 @@ const Notification = () => {
     }
   };
 
-  // 1. Fetch Initial Data
   const fetchNotifications = async () => {
       try {
           const { data: { user } } = await supabase.auth.getUser();
@@ -303,11 +297,16 @@ const Notification = () => {
           showAlert("Error", "Failed to load notifications", "error");
       } finally {
           setLoading(false);
-          setRefreshing(false);
       }
   };
 
-  // 2. Realtime Subscription
+  // 3. Create onRefresh Handler
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchNotifications();
+    setRefreshing(false);
+  };
+
   useEffect(() => {
       fetchNotifications();
 
@@ -316,17 +315,15 @@ const Notification = () => {
         .on(
           'postgres_changes',
           { 
-            event: '*', // Listen to all changes
+            event: '*', 
             schema: 'public', 
             table: 'notifications' 
           },
           (payload) => {
             if (payload.eventType === 'INSERT') {
-              // Add new notification to top of list instantly
               const newNotif = payload.new as NotificationItem;
               setNotifications(prev => [newNotif, ...prev]);
             } else if (payload.eventType === 'UPDATE') {
-              // Update existing notification
               const updatedNotif = payload.new as NotificationItem;
               setNotifications(prev => 
                 prev.map(n => n.id === updatedNotif.id ? updatedNotif : n)
@@ -341,9 +338,7 @@ const Notification = () => {
       };
   }, []);
 
-  // Mark single notification as read
   const handleMarkAsRead = async (id: number) => {
-    // Optimistic update
     setNotifications(prev => 
       prev.map(n => n.id === id ? { ...n, is_read: true } : n)
     );
@@ -357,7 +352,6 @@ const Notification = () => {
       if (error) throw error;
     } catch (error) {
       console.error("Error marking notification as read:", error);
-      // Revert optimistic update on error
       setNotifications(prev => 
         prev.map(n => n.id === id ? { ...n, is_read: false } : n)
       );
@@ -370,7 +364,6 @@ const Notification = () => {
   const handleReadAll = async () => {
     if (unreadCount === 0) return;
 
-    // Optimistic update
     setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
     
     try {
@@ -388,15 +381,9 @@ const Notification = () => {
       }
     } catch (error) {
       console.error("Error marking all as read:", error);
-      // Revert optimistic update on error
-      fetchNotifications(); // Reload original state
+      fetchNotifications(); 
       showAlert("Error", "Failed to mark all notifications as read", "error");
     }
-  };
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    fetchNotifications();
   };
 
   const unreadCount = notifications.filter(n => !n.is_read).length;
@@ -411,7 +398,6 @@ const Notification = () => {
 
   return (
     <View className="flex-1 bg-gray-100">
-      {/* Custom Alerts */}
       <CustomAlert
         visible={showErrorAlert}
         title={alertConfig.title}
@@ -430,7 +416,6 @@ const Notification = () => {
         onClose={() => setShowSuccessAlert(false)}
       />
 
-      {/* Header matches Cart layout */}
       <SafeAreaView edges={["top"]} className="bg-white border-b border-gray-200 z-10">
         <View className="flex-row items-center justify-center py-5 px-4">
           <TouchableOpacity
@@ -460,16 +445,16 @@ const Notification = () => {
         </View>
       </SafeAreaView>
 
-      {/* Notifications List */}
       <ScrollView 
         className="flex-1" 
         showsVerticalScrollIndicator={false}
+        // 4. Attach RefreshControl
         refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            colors={["#2563eb"]}
-            tintColor="#2563eb"
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh}
+            colors={['#FF9500']} // Android spinner color (Matches your theme)
+          tintColor="#FF9500"  // iOS spinner color
           />
         }
       >

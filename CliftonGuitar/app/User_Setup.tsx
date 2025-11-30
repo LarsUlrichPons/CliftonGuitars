@@ -117,10 +117,11 @@ const User_Setup = () => {
 
     if (!formData.phoneNumber.trim()){
       newErrors.phoneNumber = 'Phone number is required';
-    }// Update validation to use cleaned number
-if (!/^\d{11}$/.test(getCleanedPhoneNumber())) {
-  newErrors.phoneNumber = 'Phone number must be 11 digits';
-}
+    }
+    // Strict 11-digit validation (no dashes)
+    if (!/^\d{11}$/.test(formData.phoneNumber)) {
+      newErrors.phoneNumber = 'Phone number must be 11 digits';
+    }
 
     if (!formData.address.trim()) newErrors.address = 'Address is required';
     if (!formData.city.trim()) newErrors.city = 'City is required';
@@ -131,50 +132,33 @@ if (!/^\d{11}$/.test(getCleanedPhoneNumber())) {
   };
 
   const formatName = (value: string) => {
-  // Remove numbers and special characters
-  let cleaned = value.replace(/[^A-Za-z\s]/g, '');
+    let cleaned = value.replace(/[^A-Za-z\s]/g, '');
+    cleaned = cleaned.replace(/\s+/g, ' ').trim();
+    return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
+  };
 
-  // Remove extra spaces
-  cleaned = cleaned.replace(/\s+/g, ' ').trim();
+  const handleFirstNameChange = (text: string) => {
+    const formatted = formatName(text);
+    setFormData({ ...formData, firstName: formatted });
+  };
 
-  // Capitalize every word
-  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
-};
+  const handleLastNameChange = (text: string) => {
+    const formatted = formatName(text);
+    setFormData({ ...formData, lastName: formatted });
+  };
 
-const handleFirstNameChange = (text: string) => {
-  const formatted = formatName(text);
-  setFormData({ ...formData, firstName: formatted });
-};
-
-
-const handleLastNameChange = (text: string) => {
-  const formatted = formatName(text);
-  setFormData({ ...formData, lastName: formatted });
-};
-
-  //phonenumber validation
+  // --- STRICT NUMBER FORMATTING (No Dashes) ---
   const formatPhoneNumber = (value: string) => {
-  // remove any non-numeric characters
-  const cleaned = value.replace(/\D/g, '');
+    // 1. Remove all non-digits
+    const cleaned = value.replace(/\D/g, '');
+    // 2. Limit to 11 digits
+    return cleaned.slice(0, 11);
+  };
 
-  // limit to max 11 digits
-  const limited = cleaned.slice(0, 11);
-
-  // auto-format: 0912-345-6789
-  if (limited.length <= 4) return limited;
-  if (limited.length <= 7) return `${limited.slice(0,4)}-${limited.slice(4)}`;
-  return `${limited.slice(0,4)}-${limited.slice(4,7)}-${limited.slice(7)}`;
-};
-
-const handlePhoneChange = (text: string) => {
-  const formatted = formatPhoneNumber(text);
-  setFormData({ ...formData, phoneNumber: formatted }); // Store formatted
-};
-
-// Add cleaning function for storage
-const getCleanedPhoneNumber = () => {
-  return formData.phoneNumber.replace(/\D/g, '').slice(0, 11);
-};
+  const handlePhoneChange = (text: string) => {
+    const formatted = formatPhoneNumber(text);
+    setFormData({ ...formData, phoneNumber: formatted });
+  };
 
   const pickImage = async () => {
     try {
@@ -225,11 +209,9 @@ const getCleanedPhoneNumber = () => {
   // Custom Modal Functions
   const showCustomAlert = (title: string, message: string, type: 'success' | 'error' | 'info' = 'info') => {
     if (Platform.OS === 'web') {
-      // WEB: Use Native Window Alert because animations can be buggy
       window.alert(`${title}\n\n${message}`);
       return;
     }
-    // MOBILE: Show Custom Modal
     setModalConfig({ title, message, type });
     setShowSuccessModal(true);
     Animated.timing(fadeAnim, {
@@ -293,45 +275,42 @@ const getCleanedPhoneNumber = () => {
 
       let avatarUrl = null; 
       
-      // 1. Upload Image First
       if (base64Image) {
         setUploading(true);
         avatarUrl = await uploadImage(user.id);
         setUploading(false);
       }
 
-          const formattedData = {
-      firstName: formatName(formData.firstName),
-      lastName: formatName(formData.lastName),
-      phoneNumber: formatPhoneNumber(formData.phoneNumber),
-      address: formData.address,
-      city: formData.city,
-      zipCode: formData.zipCode
-    };
+      const formattedData = {
+        firstName: formData.firstName.trim(),
+        lastName: formData.lastName.trim(),
+        phoneNumber: formData.phoneNumber, // Already stripped of non-digits
+        address: formData.address,
+        city: formData.city,
+        zipCode: formData.zipCode
+      };
 
-      // 2. Update Database
       const { error } = await supabase
-  .from('customers')
-  .update({
-    first_name: formattedData.firstName,
-    last_name: formattedData.lastName,
-    contact_num: formattedData.phoneNumber,
-    address: `${formattedData.address}, ${formattedData.city}, ${formattedData.zipCode}`,
-    avatar_url: avatarUrl
-  })
-  .eq('user_id', user.id);
+        .from('customers')
+        .update({
+          first_name: formattedData.firstName,
+          last_name: formattedData.lastName,
+          contact_num: formattedData.phoneNumber,
+          address: `${formattedData.address}, ${formattedData.city}, ${formattedData.zipCode}`,
+          avatar_url: avatarUrl
+        })
+        .eq('user_id', user.id);
 
-if (error) throw error;
-      // 3. Success Handling (WEB vs MOBILE)
+      if (error) throw error;
+      
       if (Platform.OS === 'web') {
          window.alert("Success! Your profile setup is complete! Welcome to Cliftunes.");
          router.replace('/(tabs)/home');
       } else {
-         // Mobile shows the custom modal
          showCustomAlert(
-            'Success!',
-            'Your profile setup is complete! Welcome to Cliftunes.',
-            'success'
+           'Success!',
+           'Your profile setup is complete! Welcome to Cliftunes.',
+           'success'
          );
       }
 
@@ -444,8 +423,6 @@ if (error) throw error;
 
   if (showSplash) {
     return (
-      
-
       <SafeAreaView className="flex-1 bg-[#2E2F2A]">
         <View className="flex-1 items-center justify-center px-8">
           <Animated.View style={{ opacity: splashFadeAnim, transform: [{ scale: splashScaleAnim }, { translateY: splashSlideAnim }] }} className="items-center w-full">
@@ -507,6 +484,7 @@ if (error) throw error;
                         value={formData.firstName}
                         onChangeText={handleFirstNameChange}
                         placeholder="Enter first name"
+                        autoCapitalize="words"
                       />
                 </View>
                 <View className="flex-1">
@@ -515,6 +493,7 @@ if (error) throw error;
                         value={formData.lastName}
                         onChangeText={handleLastNameChange}
                         placeholder="Juan"
+                        autoCapitalize="words"
                         className={`capitalize border border-gray-300 rounded-lg p-3 text-base ${getInputStyle('lastName')}`}
                       />
                 </View>
@@ -526,7 +505,7 @@ if (error) throw error;
                       keyboardType="numeric"
                       value={formData.phoneNumber}
                       onChangeText={handlePhoneChange}
-                      maxLength={13} // because 0912-345-6789 (13 or 14 chars)
+                      maxLength={11} // changed from 13 to 11
                       className="border border-gray-300 rounded-lg p-3 text-base"
                     />
               </View>
@@ -538,12 +517,24 @@ if (error) throw error;
             <View className="space-y-8">
               <View>
                 <Text className="text-gray-700 font-medium mb-4">Street Address *</Text>
-                <TextInput value={formData.address} onChangeText={(t) => handleInputChange('address', t)} placeholder="House No., Street Name" className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('address')}`} />
+                <TextInput 
+                  value={formData.address} 
+                  onChangeText={(t) => handleInputChange('address', t)} 
+                  placeholder="House No., Street Name" 
+                  autoCapitalize="words"
+                  className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('address')}`} 
+                />
               </View>
               <View className="flex-row space-x-5 gap-3 my-3">
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">City *</Text>
-                  <TextInput value={formData.city} onChangeText={(t) => handleInputChange('city', t)} placeholder="Manila" className={` capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city')}`} />
+                  <TextInput 
+                    value={formData.city} 
+                    onChangeText={(t) => handleInputChange('city', t)} 
+                    placeholder="Manila" 
+                    autoCapitalize="words"
+                    className={` capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city')}`} 
+                  />
                 </View>
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">ZIP Code *</Text>

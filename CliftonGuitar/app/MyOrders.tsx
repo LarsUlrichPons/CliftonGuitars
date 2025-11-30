@@ -12,7 +12,8 @@ import {
   Modal,
   Animated,
   ActivityIndicator,
-  Alert
+  Alert,
+  RefreshControl
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackHandler } from "react-native";
@@ -38,6 +39,10 @@ type Order = {
     } | null;
     is_rated: boolean | null;
   }[];
+  shipments: {
+    status: string | null;
+    actual_delivery_date: string | null;
+  }[];
 };
 
 const TABS = [
@@ -58,6 +63,8 @@ export default function MyOrders() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   
+  const [refreshing, setRefreshing] = useState(false);
+  
   // Popup States
   const [showConfirmPopup, setShowConfirmPopup] = useState(false);
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
@@ -67,9 +74,10 @@ export default function MyOrders() {
 
   const HEADER_TOP_PADDING = Platform.OS === "android" ? (StatusBar.currentHeight || 50) + 10 : 60;
 
-  // 1. Fetch Orders
-  const fetchOrders = async () => {
-    setLoading(true);
+  // Modified Fetch to include shipments
+  const fetchOrders = async (isRefreshing = false) => {
+    if (!isRefreshing) setLoading(true);
+    
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
@@ -94,6 +102,10 @@ export default function MyOrders() {
               image_url,
               price
             )
+          ),
+          shipments (
+            status,
+            actual_delivery_date
           )
         `)
         .eq('user_id', user.id)
@@ -109,6 +121,12 @@ export default function MyOrders() {
     }
   };
 
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchOrders(true);
+    setRefreshing(false);
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
       fetchOrders();
@@ -121,17 +139,15 @@ export default function MyOrders() {
     }, [])
   );
 
-    useEffect(() => {
-  // Refresh orders whenever the active tab changes
-  fetchOrders();
-}, [activeTab]);
+  useEffect(() => {
+    fetchOrders();
+  }, [activeTab]);
 
   // --- FILTER LOGIC ---
   const filteredOrders = orders.filter((order) => {
     const isPendingCancel = order.cancellation_status === 'Pending';
     
     if (activeTab === "Cancelled") {
-        // Show in Cancelled tab if status is Cancelled OR if there's a pending cancellation request
         return order.status === "Cancelled" || isPendingCancel;
     }
 
@@ -139,10 +155,8 @@ export default function MyOrders() {
         return order.status === "Return/Refunded";
     }
 
-    // For other tabs (To Pay, To Ship, etc.)
-    // Only show if status matches AND it is NOT pending cancellation
     if ((order.status || 'To Pay') === activeTab) {
-        if (isPendingCancel) return false; // Hide from original tab, it moved to Cancelled
+        if (isPendingCancel) return false;
         return true;
     }
     
@@ -165,7 +179,7 @@ export default function MyOrders() {
   // ACTION: Click "Order Received"
   const handleOrderReceivedPress = (orderId: number) => {
     setSelectedOrderId(orderId);
-    setShowConfirmPopup(true); // Show "Are you sure?" modal
+    setShowConfirmPopup(true);
     Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }).start();
   };
 
@@ -174,7 +188,6 @@ export default function MyOrders() {
     if (!selectedOrderId) return;
 
     try {
-        // 1. Update Database
         const { error } = await supabase
             .from('orders')
             .update({ status: 'Completed' })
@@ -182,10 +195,8 @@ export default function MyOrders() {
 
         if (error) throw error;
 
-        // 2. Update Local State
         setOrders(prev => prev.map(o => o.id === selectedOrderId ? { ...o, status: 'Completed' } : o));
         
-        // 3. Swap Modals (Confirm -> Success)
         setShowConfirmPopup(false);
         setTimeout(() => {
              setShowSuccessPopup(true);
@@ -200,7 +211,7 @@ export default function MyOrders() {
 
   const closeSuccessPopup = () => {
       setShowSuccessPopup(false);
-      setActiveTab('Completed'); // Switch tabs to show the completed order
+      setActiveTab('Completed');
   };
   
   const handleCancelOrder = (orderId: number) => {
@@ -264,6 +275,11 @@ export default function MyOrders() {
     const isPendingCancel = order.cancellation_status === "Pending";
     const canCancel = order.status === "To Pay" && !isPendingCancel;
 
+    // --- NEW LOGIC: Check if shipment is marked as 'Delivered' ---
+    const isShipmentDelivered = order.shipments?.some(
+        s => s.status === 'Delivered'
+    );
+
     return (
       <TouchableOpacity 
         onPress={() => handleOrderPress(order.id, order.status)}
@@ -322,11 +338,21 @@ export default function MyOrders() {
               <TouchableOpacity
                 onPress={(e) => {
                   e.stopPropagation();
-                  handleOrderReceivedPress(order.id);
+                  // Only allow action if delivered
+                  if (isShipmentDelivered) {
+                    handleOrderReceivedPress(order.id);
+                  }
                 }}
-                className="bg-[#2E2F2A] px-4 py-2 rounded-lg mr-3"
+                disabled={!isShipmentDelivered}
+                className={`px-4 py-2 rounded-lg mr-3 ${
+                    isShipmentDelivered ? "bg-[#2E2F2A]" : "bg-gray-300"
+                }`}
               >
-                <Text className="text-white font-medium">Order Received</Text>
+                <Text className={`font-medium ${
+                    isShipmentDelivered ? "text-white" : "text-gray-500"
+                }`}>
+                    Order Received
+                </Text>
               </TouchableOpacity>
             )}
 
@@ -426,7 +452,18 @@ export default function MyOrders() {
         </View>
 
         {/* LIST */}
-        <ScrollView className="flex-1 pt-3">
+        {/* 5. Attached RefreshControl */}
+        <ScrollView 
+          className="flex-1 pt-3"
+          refreshControl={
+            <RefreshControl 
+              refreshing={refreshing} 
+              onRefresh={onRefresh}
+              colors={['#FF9500']} 
+              tintColor="#FF9500"
+            />
+          }
+        >
           {loading ? (
              <View className="pt-20"><ActivityIndicator size="large" color="#FF9500" /></View>
           ) : filteredOrders.length > 0 ? (
