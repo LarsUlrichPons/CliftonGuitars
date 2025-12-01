@@ -324,41 +324,107 @@ export default function Admin_Orders() {
       setShowRefundDetailsModal(true);
   };
 
-  const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
-     setProcessingId(order.id);
-     try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Admin not logged in");
+ // Add this helper function to restore product quantities
+const restoreProductQuantities = async (orderId: number) => {
+  try {
+    // First, get all order items with their quantities and product IDs
+    const { data: orderItems, error: itemsError } = await supabase
+      .from('order_items')
+      .select('product_id, quantity')
+      .eq('order_id', orderId);
 
-        const updatePayload: any = { cancellation_status: decision };
-        
-        if (decision === 'Approved') {
-            updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
-            
-            const { error: refundError } = await supabase.from('refunds').insert({
-                order_id: order.id,
-                processed_by_employee_id: user.id, 
-                refund_amount: order.total_amount,
-                refund_reason: order.cancellation_reason || "Request Approved",
-                refund_proof_url: order.cancellation_proof_url 
-            });
-            
-            if (refundError) throw refundError;
-            await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved.`);
-        } else {
-             updatePayload.cancellation_status = 'Rejected';
-             await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
+    if (itemsError) throw itemsError;
+
+    if (orderItems && orderItems.length > 0) {
+      // For each product in the order, restore the quantity in inventory
+      for (const item of orderItems) {
+        if (item.product_id && item.quantity) {
+          // Get current inventory quantity
+          const { data: inventory, error: inventoryError } = await supabase
+            .from('inventory')
+            .select('inventory_id, stock_quantity')
+            .eq('product_id', item.product_id)
+            .single();
+
+          if (inventoryError) {
+            console.error(`Error fetching inventory for product ${item.product_id}:`, inventoryError);
+            continue; // Skip this product but continue with others
+          }
+
+          if (inventory) {
+            // Calculate new quantity (current + ordered quantity)
+            const newQuantity = (inventory.stock_quantity || 0) + item.quantity;
+
+            // Update inventory quantity
+            const { error: updateError } = await supabase
+              .from('inventory')
+              .update({ 
+                stock_quantity: newQuantity,
+                last_update: new Date().toISOString()
+              })
+              .eq('inventory_id', inventory.inventory_id);
+
+            if (updateError) {
+              console.error(`Error updating inventory for product ${item.product_id}:`, updateError);
+            } else {
+              console.log(`Restored ${item.quantity} units to product ${item.product_id}, new quantity: ${newQuantity}`);
+            }
+          } else {
+            console.warn(`No inventory record found for product ${item.product_id}`);
+          }
         }
-        
-        const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
-        if (error) throw error;
-        
-        setShowRefundModal(false); 
-        fetchOrders(); 
-        Alert.alert("Success", `Request ${decision}`);
-     } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
-  };
+      }
+    }
+  } catch (error) {
+    console.error("Error restoring product quantities:", error);
+    throw error;
+  }
+};
 
+// Then modify your handleReviewRequest function to include quantity restoration:
+const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
+  setProcessingId(order.id);
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error("Admin not logged in");
+
+    const updatePayload: any = { cancellation_status: decision };
+    
+    if (decision === 'Approved') {
+      updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
+      
+      // RESTORE PRODUCT QUANTITIES WHEN CANCELLATION IS APPROVED
+      if (type === 'Cancel') {
+        await restoreProductQuantities(order.id);
+      }
+      
+      const { error: refundError } = await supabase.from('refunds').insert({
+        order_id: order.id,
+        processed_by_employee_id: user.id, 
+        refund_amount: order.total_amount,
+        refund_reason: order.cancellation_reason || "Request Approved",
+        refund_proof_url: order.cancellation_proof_url 
+      });
+      
+      if (refundError) throw refundError;
+      await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved. Product quantities have been restored to inventory.`);
+    } else {
+      updatePayload.cancellation_status = 'Rejected';
+      await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
+    }
+    
+    const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
+    if (error) throw error;
+    
+    setShowRefundModal(false); 
+    fetchOrders(); 
+    Alert.alert("Success", `Request ${decision}${decision === 'Approved' ? ' - Product quantities restored' : ''}`);
+  } catch (error: any) { 
+    Alert.alert("Error", error.message); 
+  } finally { 
+    setProcessingId(null); 
+  }
+};
   const toggleExpand = (orderId: number) => {
     if (expandedOrderIds.includes(orderId)) setExpandedOrderIds(prev => prev.filter(id => id !== orderId));
     else setExpandedOrderIds(prev => [...prev, orderId]);
