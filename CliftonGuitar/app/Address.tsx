@@ -24,6 +24,14 @@ interface ToastProps {
   visible: boolean;
 }
 
+interface AddressData {
+  fullName: string;
+  phoneNumber: string;
+  addressLine: string;
+  city: string;
+  zipCode: string;
+}
+
 const Address = () => {
   const router = useRouter();
   
@@ -31,6 +39,8 @@ const Address = () => {
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [addressLine, setAddressLine] = useState('');
+  const [city, setCity] = useState('');
+  const [zipCode, setZipCode] = useState('');
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -39,7 +49,13 @@ const Address = () => {
   const [showSuccess, setShowSuccess] = useState(false);
 
   // Keep track of original data to detect changes
-  const [originalData, setOriginalData] = useState<any>({});
+  const [originalData, setOriginalData] = useState<AddressData>({
+    fullName: '',
+    phoneNumber: '',
+    addressLine: '',
+    city: '',
+    zipCode: ''
+  });
 
   // Modal States
   const [showBackModal, setShowBackModal] = useState(false);
@@ -64,12 +80,41 @@ const Address = () => {
     return phoneNumber.replace(/\D/g, '').slice(0, 11);
   };
 
-  const isFormValid = fullName.trim() !== '' && getCleanedPhoneNumber().length === 11 && addressLine.trim() !== '';
+  // Format city name to capitalize each word
+  const formatCity = (value: string) => {
+    return value.trim().split(' ').map(word => 
+      word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+    ).join(' ');
+  };
+
+  const handleCityChange = (text: string) => {
+    const formatted = formatCity(text);
+    setCity(formatted);
+  };
+
+  // Format zip code to numbers only
+  const formatZipCode = (value: string) => {
+    return value.replace(/\D/g, '').slice(0, 4);
+  };
+
+  const handleZipCodeChange = (text: string) => {
+    const formatted = formatZipCode(text);
+    setZipCode(formatted);
+  };
+
+  const isFormValid = 
+    fullName.trim() !== '' && 
+    getCleanedPhoneNumber().length === 11 && 
+    addressLine.trim() !== '' &&
+    city.trim() !== '' &&
+    zipCode.length === 4;
 
   const isDataChanged = 
-    fullName !== (originalData.fullName || "") || 
-    getCleanedPhoneNumber() !== (originalData.phoneNumber || "") ||
-    addressLine !== (originalData.addressLine || "");
+    fullName !== originalData.fullName || 
+    getCleanedPhoneNumber() !== originalData.phoneNumber ||
+    addressLine !== originalData.addressLine ||
+    city !== originalData.city ||
+    zipCode !== originalData.zipCode;
 
   const formatName = (name: string) => {
     return name.trim().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()).join(' ');
@@ -101,12 +146,51 @@ const Address = () => {
             setPhoneNumber('');
           }
           
-          setAddressLine(data.address || '');
+          // Parse the address into separate components
+          const addressString = data.address || '';
+          
+          // Try to parse city and zip code from address
+          // Assuming format: "street, city, zipCode" or just "street"
+          let parsedAddress = addressString;
+          let parsedCity = '';
+          let parsedZipCode = '';
+          
+          if (addressString.includes(',')) {
+            const parts = addressString.split(',').map(part => part.trim());
+            
+            // Last part could be zip code or city
+            const lastPart = parts[parts.length - 1];
+            
+            // Check if last part is a 4-digit zip code
+            if (/^\d{4}$/.test(lastPart)) {
+              parsedZipCode = lastPart;
+              parts.pop(); // Remove zip code from parts
+              
+              // Next to last part is likely the city
+              if (parts.length > 0) {
+                parsedCity = parts[parts.length - 1];
+                parts.pop(); // Remove city from parts
+              }
+            } else {
+              // If no zip code, last part is city
+              parsedCity = lastPart;
+              parts.pop();
+            }
+            
+            // What remains is the street address
+            parsedAddress = parts.join(', ');
+          }
+          
+          setAddressLine(parsedAddress);
+          setCity(parsedCity);
+          setZipCode(parsedZipCode);
           
           setOriginalData({
             fullName: combinedName,
             phoneNumber: data.contact_num || '',
-            addressLine: data.address || ''
+            addressLine: parsedAddress,
+            city: parsedCity,
+            zipCode: parsedZipCode
           });
         }
       } catch (error) {
@@ -156,7 +240,6 @@ const Address = () => {
 
   // Save Data
   const handleSave = async () => {
-    // No need to validate empty fields here since save button is already disabled
     if (Platform.OS !== 'web') Keyboard.dismiss();
     setSaving(true);
 
@@ -168,7 +251,10 @@ const Address = () => {
       const cleanedPhone = getCleanedPhoneNumber();
       const nameParts = formattedName.trim().split(' ');
       const firstName = nameParts[0];
-      const lastName = nameParts.slice(1).join(' ') || ''; 
+      const lastName = nameParts.slice(1).join(' ') || '';
+      
+      // Combine address components
+      const fullAddress = `${addressLine.trim()}, ${city.trim()}, ${zipCode}`.trim();
 
       const { error } = await supabase
         .from('customers')
@@ -176,20 +262,22 @@ const Address = () => {
           first_name: firstName,
           last_name: lastName,
           contact_num: cleanedPhone,
-          address: addressLine.trim()
+          address: fullAddress
         })
         .eq('user_id', user.id);
 
       if (error) throw error;
 
-      // FIX: Update original data immediately so back handler doesn't trigger
+      // Update original data immediately so back handler doesn't trigger
       setOriginalData({
         fullName: formattedName,
         phoneNumber: cleanedPhone,
-        addressLine: addressLine.trim()
+        addressLine: addressLine.trim(),
+        city: city.trim(),
+        zipCode: zipCode
       });
 
-      // Show success toast instead of modal
+      // Show success toast
       setShowSuccess(true);
       
       // Navigate back after delay
@@ -203,7 +291,6 @@ const Address = () => {
       if (Platform.OS === 'web') {
         window.alert(error.message || "Failed to update address.");
       } else {
-        // You can add an error toast here if needed
         console.log('Error updating address:', error);
       }
     } finally {
@@ -365,12 +452,12 @@ const Address = () => {
                   />
                 </View>
 
-                {/* Address Details Input */}
+                {/* Address Line Input */}
                 <View className="mb-4 border-b border-gray-300 pb-2">
-                  <Text className="text-xs text-gray-500 mb-1">Delivery Address</Text>
+                  <Text className="text-xs text-gray-500 mb-1">Street Address</Text>
                   <TextInput
                     className="text-base text-black min-h-20 p-0 m-0"
-                    placeholder="House No, Street Name, Barangay, City, Zip Code"
+                    placeholder="House No., Street Name, Barangay"
                     placeholderTextColor="#A0A0A0"
                     multiline={true}
                     textAlignVertical="top"
@@ -380,8 +467,57 @@ const Address = () => {
                     autoCapitalize="words"
                   />
                 </View>
+
+                {/* City and Zip Code Row */}
+                <View className="flex-row mb-4 gap-4">
+                  {/* City Input */}
+                  <View className="flex-1 border-b border-gray-300 pb-2">
+                    <Text className="text-xs text-gray-500 mb-1">City</Text>
+                    <TextInput
+                      className="text-base text-black h-10 p-0 m-0"
+                      placeholder="e.g. Manila"
+                      placeholderTextColor="#A0A0A0"
+                      value={city}
+                      onChangeText={handleCityChange}
+                      style={webInputStyle}
+                      autoCapitalize="words"
+                    />
+                  </View>
+
+                  {/* Zip Code Input */}
+                  <View className="flex-1 border-b border-gray-300 pb-2">
+                    <Text className="text-xs text-gray-500 mb-1">ZIP Code</Text>
+                    <TextInput
+                      className="text-base text-black h-10 p-0 m-0"
+                      placeholder="e.g. 1000"
+                      placeholderTextColor="#A0A0A0"
+                      keyboardType="numeric"
+                      value={zipCode}
+                      onChangeText={handleZipCodeChange}
+                      maxLength={4}
+                      style={webInputStyle}
+                    />
+                  </View>
+                </View>
               </View>
-              
+
+              {/* Form Validation Summary */}
+              {!isFormValid && isDataChanged && (
+                <View className="mx-4 mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                  <View className="flex-row items-start">
+                    <Feather name="info" size={16} color="#F59E0B" className="mt-0.5" />
+                    <Text className="text-amber-800 text-sm ml-2 flex-1">
+                      Please complete all required fields:
+                      {!fullName.trim() && ' Full Name,'}
+                      {getCleanedPhoneNumber().length !== 11 && ' Phone Number (11 digits),'}
+                      {!addressLine.trim() && ' Street Address,'}
+                      {!city.trim() && ' City,'}
+                      {zipCode.length !== 4 && ' ZIP Code (4 digits)'}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
               <View className="h-20" />
             </ScrollView>
           </KeyboardAvoidingView>
@@ -423,7 +559,8 @@ const AddressSuccessToast: React.FC<ToastProps> = ({ visible }) => {
           Address Updated
         </Text>
         <Text className="text-sm text-gray-600 text-center">
-     </Text>
+          Your address has been saved successfully.
+        </Text>
       </View>
     </Animated.View>
   );

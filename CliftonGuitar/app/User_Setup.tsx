@@ -135,7 +135,13 @@ const User_Setup = () => {
 
     if (!formData.address.trim()) newErrors.address = 'Address is required';
     if (!formData.city.trim()) newErrors.city = 'City is required';
-    if (!formData.zipCode.trim()) newErrors.zipCode = 'ZIP code is required';
+    
+    // ZIP code validation - must be exactly 4 digits
+    if (!formData.zipCode.trim()) {
+      newErrors.zipCode = 'ZIP code is required';
+    } else if (!/^\d{4}$/.test(formData.zipCode)) {
+      newErrors.zipCode = 'ZIP code must be 4 digits';
+    }
     
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -168,6 +174,12 @@ const User_Setup = () => {
   const handlePhoneChange = (text: string) => {
     const formatted = formatPhoneNumber(text);
     setFormData({ ...formData, phoneNumber: formatted });
+  };
+
+  // Format ZIP code to numbers only (max 4 digits)
+  const handleZipCodeChange = (text: string) => {
+    const formatted = text.replace(/\D/g, '').slice(0, 4);
+    setFormData({ ...formData, zipCode: formatted });
   };
 
   const pickImage = async () => {
@@ -515,8 +527,8 @@ const User_Setup = () => {
                       keyboardType="numeric"
                       value={formData.phoneNumber}
                       onChangeText={handlePhoneChange}
-                      maxLength={11} // changed from 13 to 11
-                      className="border border-gray-300 rounded-lg p-3 text-base"
+                      maxLength={11}
+                      className={`border border-gray-300 rounded-lg p-3 text-base ${getInputStyle('phoneNumber')}`}
                     />
               </View>
             </View>
@@ -543,12 +555,19 @@ const User_Setup = () => {
                     onChangeText={(t) => handleInputChange('city', t)} 
                     placeholder="Manila" 
                     autoCapitalize="words"
-                    className={` capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city')}`} 
+                    className={`capitalize border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('city')}`} 
                   />
                 </View>
                 <View className="flex-1">
                   <Text className="text-gray-700 font-medium mb-4">ZIP Code *</Text>
-                  <TextInput value={formData.zipCode} onChangeText={(t) => handleInputChange('zipCode', t)} placeholder="1000" keyboardType="numeric" className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('zipCode')}`} />
+                  <TextInput 
+                    value={formData.zipCode} 
+                    onChangeText={handleZipCodeChange} 
+                    placeholder="1000" 
+                    keyboardType="numeric" 
+                    maxLength={4}
+                    className={`border-2 rounded-xl px-5 py-5 text-gray-900 text-base ${getInputStyle('zipCode')}`} 
+                  />
                 </View>
               </View>
             </View>

@@ -13,7 +13,7 @@ import {
     Animated,
     Alert,
     ActivityIndicator,
-    RefreshControl // 1. Import RefreshControl
+    RefreshControl
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../lib/supabase";
@@ -64,7 +64,6 @@ interface Rating {
     } | null;
 }
 
-
 const resolveParamToString = (param: string | string[] | null | undefined, defaultValue: string): string => {
     if (Array.isArray(param)) {
         return param[0] || defaultValue;
@@ -90,6 +89,9 @@ const ProductDetailScreen = () => {
     const [averageRating, setAverageRating] = useState<number>(0);
     const [totalRatings, setTotalRatings] = useState<number>(0);
     const [loadingReviews, setLoadingReviews] = useState(true);
+
+    // NEW: Wishlist loading state to prevent spam
+    const [wishlistLoading, setWishlistLoading] = useState(false);
 
     // 2. Add Refreshing State
     const [refreshing, setRefreshing] = useState(false);
@@ -268,7 +270,7 @@ const ProductDetailScreen = () => {
             setShowConfirmation(true);
             setTimeout(() => setShowConfirmation(false), 3000);
             setSelectedQuantity(1);
-            router.push('/(tabs)/cart'); 
+            
 
         } catch (error: any) {
             Alert.alert("Error", error.message);
@@ -312,49 +314,56 @@ const ProductDetailScreen = () => {
     };
 
    const handleWishlistToggle = async () => {
-    try {
-        const { data: { user } } = await supabase.auth.getUser();
+        // Prevent spam clicking
+        if (wishlistLoading) return;
         
-        if (!user) {
-            Alert.alert("Login Required", "Please log in to add items to your wishlist.", [
-                { text: "Login", onPress: () => router.push('/login') },
-                { text: "Cancel" }
-            ]);
-            return;
+        try {
+            setWishlistLoading(true);
+            const { data: { user } } = await supabase.auth.getUser();
+            
+            if (!user) {
+                setWishlistLoading(false);
+                Alert.alert("Login Required", "Please log in to add items to your wishlist.", [
+                    { text: "Login", onPress: () => router.push('/login') },
+                    { text: "Cancel" }
+                ]);
+                return;
+            }
+
+            const productId = parseInt(product.id);
+
+            if (isInWishlist) {
+                const { error } = await supabase
+                    .from('wishlist')
+                    .delete()
+                    .eq('user_id', user.id)
+                    .eq('product_id', productId);
+
+                if (error) throw error;
+
+                setIsInWishlist(false);
+                setShowRemovedToast(true);
+                setTimeout(() => setShowRemovedToast(false), 3000);
+            } else {
+                const { error } = await supabase
+                    .from('wishlist')
+                    .insert({
+                        user_id: user.id,
+                        product_id: productId
+                    });
+
+                if (error) throw error;
+
+                setIsInWishlist(true);
+                setShowWishlistToast(true);
+                setTimeout(() => setShowWishlistToast(false), 3000);
+            }
+        } catch (error: any) {
+            Alert.alert("Error", error.message || "Failed to update wishlist");
+        } finally {
+            setWishlistLoading(false);
         }
-
-        const productId = parseInt(product.id);
-
-        if (isInWishlist) {
-            const { error } = await supabase
-                .from('wishlist')
-                .delete()
-                .eq('user_id', user.id)
-                .eq('product_id', productId);
-
-            if (error) throw error;
-
-            setIsInWishlist(false);
-            setShowRemovedToast(true);
-            setTimeout(() => setShowRemovedToast(false), 3000);
-        } else {
-            const { error } = await supabase
-                .from('wishlist')
-                .insert({
-                    user_id: user.id,
-                    product_id: productId
-                });
-
-            if (error) throw error;
-
-            setIsInWishlist(true);
-            setShowWishlistToast(true);
-            setTimeout(() => setShowWishlistToast(false), 3000);
-        }
-    } catch (error: any) {
-        Alert.alert("Error", error.message || "Failed to update wishlist");
-    }
-};
+    };
 
     const handleNavigateToWishlist = () => {
         router.push('/Wishlist');
@@ -461,12 +470,17 @@ const ProductDetailScreen = () => {
                         <TouchableOpacity 
                             className="absolute right-0 top-0 p-1"
                             onPress={handleWishlistToggle}
+                            disabled={wishlistLoading}
                         >
-                            <Ionicons 
-                                name={isInWishlist ? "heart" : "heart-outline"} 
-                                size={35} 
-                                color={isInWishlist ? "#EF4444" : "#1a1a1a"} 
-                            />
+                            {wishlistLoading ? (
+                                <ActivityIndicator size="small" color="#EF4444" />
+                            ) : (
+                                <Ionicons 
+                                    name={isInWishlist ? "heart" : "heart-outline"} 
+                                    size={35} 
+                                    color={isInWishlist ? "#EF4444" : "#1a1a1a"} 
+                                />
+                            )}
                         </TouchableOpacity>
                     </View>
                     

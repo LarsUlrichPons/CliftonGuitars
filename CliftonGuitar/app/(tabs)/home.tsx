@@ -58,7 +58,7 @@ export default function HomeScreen() {
           query = query.order('price', { ascending: false });
           break;
         case "Best Seller":
-          query = query.order('total_ratings',{ascending: false});
+          query = query.order('average_rating',{ascending: false});
           break;
         default:
           query = query.order('product_id', { ascending: true });
