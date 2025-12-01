@@ -42,11 +42,15 @@ export default function OrderDetails() {
       if (!orderId) return;
       
       try {
-        // A. Fetch Order + Items
+        // A. Fetch Order + Items + Shipments Info (Corrected Column Name)
         const { data: orderData, error: orderError } = await supabase
           .from('orders')
           .select(`
             *,
+            shipments (
+              tracking_number,  
+              courier       
+            ),
             order_items (
               quantity,
               price_at_purchase,
@@ -98,6 +102,9 @@ export default function OrderDetails() {
   const status = order.status || 'To Pay';
   const config = STATUS_CONFIG[status] || STATUS_CONFIG['To Pay'];
   
+  // Extract Shipment Info safely (Supabase might return array or object based on relationship)
+  const shipmentInfo = Array.isArray(order.shipments) ? order.shipments[0] : order.shipments;
+  
   // Math
   const subtotal = order.order_items.reduce((sum: number, item: any) => sum + (item.price_at_purchase * item.quantity), 0);
   const shippingFee = Math.max(0, order.total_amount - subtotal);
@@ -145,6 +152,7 @@ export default function OrderDetails() {
             <View className="bg-white p-5">
               <View className="flex-1 pr-4">
                 <Text className="text-lg font-bold text-gray-900 mb-4">Delivery Information</Text>
+                
                 <View className="space-y-2">
                   <Text className="text-base text-gray-700">
                     <Text className="font-semibold">Order ID:</Text> #{order.id}
@@ -162,14 +170,41 @@ export default function OrderDetails() {
                     </Text>
                   </View>
 
-                  {/* Date Logic: Shows Received Date if Completed, otherwise Estimated */}
+                  {/* Date Logic */}
                   <Text className="text-base text-gray-700 mt-2">
                     <Text className="font-semibold">
                       {status === 'Completed' ? 'Date Received:' : 'Estimated Arrival:'}
                     </Text> {status === 'Completed' ? receivedDate : `${etaString} - (Approx)`}
                   </Text>
-                  
                 </View>
+
+                {/* --- NEW: Shipment Details Section (Tracking & Courier) --- */}
+                {shipmentInfo && (shipmentInfo.tracking_number || shipmentInfo.courier) && (
+                  <View className="mt-4 pt-4 border-t border-gray-100 border-dashed">
+                    <Text className="font-semibold text-base text-gray-900 mb-3">Shipping Details</Text>
+                    
+                    {shipmentInfo.courier && (
+                      <View className="flex-row items-center mb-2">
+                        
+                        <Text className="text-gray-600 ml-2 text-sm">
+                          <Text className="font-medium text-gray-800">Courier: </Text>
+                          {shipmentInfo.courier}
+                        </Text>
+                      </View>
+                    )}
+
+                    {shipmentInfo.tracking_number && (
+                      <View className="flex-row items-center">
+                      
+                        <Text className="text-gray-600 ml-2 text-sm">
+                          <Text className="font-medium text-gray-800">Tracking #: </Text>
+                          {shipmentInfo.tracking_number}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                )}
+
               </View>
             </View>
           </View>

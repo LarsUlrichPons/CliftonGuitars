@@ -44,9 +44,11 @@ type Order = {
     } | null;
   }[];
   shipments: {
-      carrier: string | null;
+      courier: string | null;
       tracking_number: string | null;
       estimated_delivery_date: string | null;
+      status: string | null;
+      actual_delivery_date: string | null;
   }[];
   refunds: {
       refund_amount: number;
@@ -98,7 +100,7 @@ export default function Admin_Orders() {
   const [expandedOrderIds, setExpandedOrderIds] = useState<number[]>([]);
 
   // Shipment Form
-  const [carrier, setCarrier] = useState("");
+  const [courier, setcourier] = useState("");
   const [trackingNumber, setTrackingNumber] = useState("");
   const [estimatedDate, setEstimatedDate] = useState("");
   
@@ -131,11 +133,9 @@ export default function Admin_Orders() {
           (order.customers?.first_name?.toLowerCase() || '').includes(query) ||
           (order.customers?.last_name?.toLowerCase() || '').includes(query)
       );
-      // FIX: Ensure matchPayment is always boolean, defaulting to false if undefined
       const matchPayment = order.payment_method?.toLowerCase().includes(query) ?? false;
       const matchItem = order.order_items.some(item => {
           const product = Array.isArray(item.products) ? item.products[0] : item.products;
-          // explicit boolean cast for safety inside .some()
           return !!product?.product_name?.toLowerCase()?.includes(query);
       });
 
@@ -148,22 +148,18 @@ export default function Admin_Orders() {
 
       if (!matchesSearch) return false;
 
-      // --- LOGIC: Handle Tab Filtering for Pending/Processing items ---
+      // Tab Filtering
       if (activeTab === "All") return true;
 
-      // 1. If Pending Cancel, ONLY show in 'Cancelled' tab
       if (order.cancellation_status === 'Pending') {
           return activeTab === "Cancelled";
       }
 
-      // 2. If Processing Return, ONLY show in 'Return/Refunded' tab
       if (order.cancellation_status === 'Processing') {
           return activeTab === "Return/Refunded";
       }
 
-      // 3. For normal orders, ensure they don't show up if they were moved by logic above
-      // (This is implicitly handled by the return false above, but this check ensures standard flow)
-      return true;
+      return order.status === activeTab;
   });
 
   const fetchOrders = async () => {
@@ -177,22 +173,19 @@ export default function Admin_Orders() {
           quantity,
           products ( product_name, image_url )
         ),
-        shipments ( carrier, tracking_number, estimated_delivery_date ),
+        shipments ( courier, tracking_number, estimated_delivery_date, status, actual_delivery_date ),
         refunds ( refund_amount, refund_reason, refund_date, refund_proof_url ) 
       `)
       .order('created_at', { ascending: false });
 
-    // --- NEW LOGIC: Fetch Logic for Tabs ---
+    // Filter Logic for Tabs in Query
     if (activeTab === "Cancelled") {
-       // Fetch confirmed 'Cancelled' OR 'Pending' cancellation requests
        query = query.or('status.eq.Cancelled,cancellation_status.eq.Pending');
     } 
     else if (activeTab === "Return/Refunded") {
-       // Fetch confirmed 'Return/Refunded' OR 'Processing' return requests
        query = query.or('status.eq.Return/Refunded,cancellation_status.eq.Processing');
     } 
     else if (activeTab !== "All") {
-       // For other tabs, fetch based on strict status
        query = query.eq('status', activeTab as any);
     }
 
@@ -240,7 +233,7 @@ export default function Admin_Orders() {
   const handleShipOrder = (order: Order, readOnly: boolean = false) => {
       setSelectedOrder(order);
       setIsShipmentReadOnly(readOnly); 
-      setCarrier(order.shipments?.[0]?.carrier || "");
+      setcourier(order.shipments?.[0]?.courier || "");
       setTrackingNumber(order.shipments?.[0]?.tracking_number || "");
       const defaultDate = new Date(); defaultDate.setDate(defaultDate.getDate() + 3);
       setEstimatedDate(order.shipments?.[0]?.estimated_delivery_date || defaultDate.toISOString().split('T')[0]);
@@ -252,26 +245,52 @@ export default function Admin_Orders() {
       setProcessingId(selectedOrder.id);
       try {
           const { data: existing } = await supabase.from('shipments').select('id').eq('order_id', selectedOrder.id).maybeSingle();
-          const shipmentData = { order_id: selectedOrder.id, carrier, tracking_number: trackingNumber, estimated_delivery_date: estimatedDate, status: 'In Transit' as any };
+          const shipmentData = { order_id: selectedOrder.id, courier, tracking_number: trackingNumber, estimated_delivery_date: estimatedDate, status: 'In Transit' as any };
           if (existing) await supabase.from('shipments').update(shipmentData).eq('order_id', selectedOrder.id);
           else await supabase.from('shipments').insert(shipmentData);
           
           if (selectedOrder.status === 'To Ship') {
              await supabase.from('orders').update({ status: 'To Receive' as any }).eq('id', selectedOrder.id);
-             await notifyUser(selectedOrder.user_id, 'Order Shipped 🚚', `Your Order #${selectedOrder.id} is on the way! Courier: ${carrier}, Tracking: ${trackingNumber}.`);
+             await notifyUser(selectedOrder.user_id, 'Order Shipped 🚚', `Your Order #${selectedOrder.id} is on the way! Courier: ${courier}, Tracking: ${trackingNumber}.`);
           }
           
           setShowShipmentModal(false); fetchOrders(); Alert.alert("Success", "Shipment details updated.");
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
 
+  // --- NEW: Mark as Delivered (Update Shipment Status ONLY) ---
+  const handleDeliverOrder = async (orderId: number, userId: string) => {
+      setProcessingId(orderId);
+      try {
+          // Update shipment status to Delivered but keep order status as 'To Receive'
+          await supabase.from('shipments').update({ 
+              status: 'Delivered' as any, 
+              actual_delivery_date: new Date().toISOString() 
+          }).eq('order_id', orderId);
+          
+          await notifyUser(
+              userId, 
+              'Package Delivered 📦', 
+              `Your Order #${orderId} has been delivered! Please confirm receipt in the app to complete your order.`
+          );
+          
+          fetchOrders(); 
+          Alert.alert("Success", "Order marked as delivered. Waiting for customer confirmation.");
+      } catch (error: any) { 
+          Alert.alert("Error", error.message); 
+      } finally { 
+          setProcessingId(null); 
+      }
+  };
+
   const handleCompleteOrder = async (orderId: number, userId: string) => {
       setProcessingId(orderId);
       try {
+          // Force complete (Admin Override)
           await supabase.from('shipments').update({ status: 'Delivered' as any, actual_delivery_date: new Date().toISOString() }).eq('order_id', orderId);
           const { error } = await supabase.from('orders').update({ status: 'Completed' as any }).eq('id', orderId);
           if (error) throw error;
-          await notifyUser(userId, 'Order Delivered 🎉', `Order #${orderId} has been delivered successfully.`);
+          await notifyUser(userId, 'Order Completed 🎉', `Order #${orderId} has been marked as completed by admin.`);
           fetchOrders(); Alert.alert("Success", "Order completed.");
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
@@ -305,44 +324,107 @@ export default function Admin_Orders() {
       setShowRefundDetailsModal(true);
   };
 
-  const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
-     setProcessingId(order.id);
-     try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) throw new Error("Admin not logged in");
+ // Add this helper function to restore product quantities
+const restoreProductQuantities = async (orderId: number) => {
+  try {
+    // First, get all order items with their quantities and product IDs
+    const { data: orderItems, error: itemsError } = await supabase
+      .from('order_items')
+      .select('product_id, quantity')
+      .eq('order_id', orderId);
 
-        const updatePayload: any = { cancellation_status: decision };
-        
-        if (decision === 'Approved') {
-            updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
-            
-            // Only create refund record for accepted returns or if business logic dictates for cancels
-            const { error: refundError } = await supabase.from('refunds').insert({
-                order_id: order.id,
-                processed_by_employee_id: user.id, 
-                refund_amount: order.total_amount,
-                refund_reason: order.cancellation_reason || "Request Approved",
-                refund_proof_url: order.cancellation_proof_url 
-            });
-            
-            if (refundError) throw refundError;
-            await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved.`);
-        } else {
-             // For rejection, we just update the cancellation status to Rejected
-             // The main order status remains as is (e.g. To Pay / To Ship)
-             updatePayload.cancellation_status = 'Rejected';
-             await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
+    if (itemsError) throw itemsError;
+
+    if (orderItems && orderItems.length > 0) {
+      // For each product in the order, restore the quantity in inventory
+      for (const item of orderItems) {
+        if (item.product_id && item.quantity) {
+          // Get current inventory quantity
+          const { data: inventory, error: inventoryError } = await supabase
+            .from('inventory')
+            .select('inventory_id, stock_quantity')
+            .eq('product_id', item.product_id)
+            .single();
+
+          if (inventoryError) {
+            console.error(`Error fetching inventory for product ${item.product_id}:`, inventoryError);
+            continue; // Skip this product but continue with others
+          }
+
+          if (inventory) {
+            // Calculate new quantity (current + ordered quantity)
+            const newQuantity = (inventory.stock_quantity || 0) + item.quantity;
+
+            // Update inventory quantity
+            const { error: updateError } = await supabase
+              .from('inventory')
+              .update({ 
+                stock_quantity: newQuantity,
+                last_update: new Date().toISOString()
+              })
+              .eq('inventory_id', inventory.inventory_id);
+
+            if (updateError) {
+              console.error(`Error updating inventory for product ${item.product_id}:`, updateError);
+            } else {
+              console.log(`Restored ${item.quantity} units to product ${item.product_id}, new quantity: ${newQuantity}`);
+            }
+          } else {
+            console.warn(`No inventory record found for product ${item.product_id}`);
+          }
         }
-        
-        const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
-        if (error) throw error;
-        
-        setShowRefundModal(false); 
-        fetchOrders(); 
-        Alert.alert("Success", `Request ${decision}`);
-     } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
-  };
+      }
+    }
+  } catch (error) {
+    console.error("Error restoring product quantities:", error);
+    throw error;
+  }
+};
 
+// Then modify your handleReviewRequest function to include quantity restoration:
+const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
+  setProcessingId(order.id);
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error("Admin not logged in");
+
+    const updatePayload: any = { cancellation_status: decision };
+    
+    if (decision === 'Approved') {
+      updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
+      
+      // RESTORE PRODUCT QUANTITIES WHEN CANCELLATION IS APPROVED
+      if (type === 'Cancel') {
+        await restoreProductQuantities(order.id);
+      }
+      
+      const { error: refundError } = await supabase.from('refunds').insert({
+        order_id: order.id,
+        processed_by_employee_id: user.id, 
+        refund_amount: order.total_amount,
+        refund_reason: order.cancellation_reason || "Request Approved",
+        refund_proof_url: order.cancellation_proof_url 
+      });
+      
+      if (refundError) throw refundError;
+      await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved. Product quantities have been restored to inventory.`);
+    } else {
+      updatePayload.cancellation_status = 'Rejected';
+      await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
+    }
+    
+    const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
+    if (error) throw error;
+    
+    setShowRefundModal(false); 
+    fetchOrders(); 
+    Alert.alert("Success", `Request ${decision}${decision === 'Approved' ? ' - Product quantities restored' : ''}`);
+  } catch (error: any) { 
+    Alert.alert("Error", error.message); 
+  } finally { 
+    setProcessingId(null); 
+  }
+};
   const toggleExpand = (orderId: number) => {
     if (expandedOrderIds.includes(orderId)) setExpandedOrderIds(prev => prev.filter(id => id !== orderId));
     else setExpandedOrderIds(prev => [...prev, orderId]);
@@ -482,15 +564,18 @@ export default function Admin_Orders() {
             const itemsToDisplay = isExpanded ? order.order_items : [order.order_items[0]];
             const isProcessing = processingId === order.id;
             
-            // Check for both 'Processing' (Returns) and 'Pending' (Cancels)
             const hasCancelRequest = (order.cancellation_status === 'Processing' || order.cancellation_status === 'Pending');
-            
             const orderDate = order.created_at ? new Date(order.created_at).toLocaleDateString() : 'N/A';
             const statusColor = getStatusColor(order.status);
             const isRejected = order.cancellation_status === 'Rejected';
             const isApproved = order.cancellation_status === 'Approved';
             const hasRefundData = order.refunds && order.refunds.length > 0;
             const canViewInfo = isRejected || isApproved || hasRefundData;
+
+            // Check if shipment is already delivered
+            const isShipmentDelivered = order.shipments?.some(shipment => 
+                shipment.status === 'Delivered' || shipment.actual_delivery_date !== null
+            );
 
             return (
                 <View 
@@ -539,6 +624,13 @@ export default function Admin_Orders() {
                         {isRejected && <Text className="text-[10px] text-red-500 font-bold mt-1 text-center">Request Rejected</Text>}
                         {isApproved && <Text className="text-[10px] text-green-600 font-bold mt-1 text-center">Request Accepted</Text>}
                         {canViewInfo && (<TouchableOpacity onPress={() => openRefundDetails(order)} className="mt-1"><Text className="text-[10px] text-blue-600 underline font-bold text-center">View Details</Text></TouchableOpacity>)}
+                        
+                        {/* NEW: Delivery Status Badge */}
+                        {isShipmentDelivered && order.status === 'To Receive' && (
+                            <Text className="text-[10px] text-green-600 font-bold mt-1 text-center bg-green-100 px-1 rounded">
+                                Delivered - Waiting Customer
+                            </Text>
+                        )}
                     </View>
 
                     {/* ACTIONS */}
@@ -547,10 +639,36 @@ export default function Admin_Orders() {
                         {/* Standard Actions (Only if no active request) */}
                         {order.status === 'To Pay' && !hasCancelRequest && <TouchableOpacity onPress={() => updateStatus(order.id, 'To Ship')} disabled={isProcessing} className="bg-indigo-600 px-3 py-1.5 rounded shadow-sm">{isProcessing ? <ActivityIndicator color="#fff" size="small"/> : <Text className="text-white text-xs font-bold">Confirm Payment</Text>}</TouchableOpacity>}
                         {order.status === 'To Ship' && !hasCancelRequest && <TouchableOpacity onPress={() => handleShipOrder(order, false)} disabled={isProcessing} className="bg-blue-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"><Feather name="truck" size={12} color="white" style={{marginRight: 4}} /><Text className="text-white text-xs font-bold">Ship Order</Text></TouchableOpacity>}
-                        {order.status === 'To Receive' && !hasCancelRequest && <View className="flex-row gap-2"><TouchableOpacity onPress={() => handleShipOrder(order, false)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200"><Feather name="edit-2" size={12} color="#666" /></TouchableOpacity><TouchableOpacity onPress={() => handleCompleteOrder(order.id, order.user_id)} disabled={isProcessing} className="bg-green-600 px-3 py-1.5 rounded shadow-sm"><Text className="text-white text-xs font-bold">Complete</Text></TouchableOpacity></View>}
+                        
+                        {/* MODIFIED: To Receive Actions */}
+                        {order.status === 'To Receive' && !hasCancelRequest && (
+                            <View className="flex-row gap-2">
+                                <TouchableOpacity onPress={() => handleShipOrder(order, false)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200">
+                                    <Feather name="edit-2" size={12} color="#666" />
+                                </TouchableOpacity>
+                                
+                                {/* Show "Mark Delivered" button if not delivered yet, otherwise show status */}
+                                {!isShipmentDelivered ? (
+                                    <TouchableOpacity 
+                                        onPress={() => handleDeliverOrder(order.id, order.user_id)} 
+                                        disabled={isProcessing}
+                                        className="bg-green-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"
+                                    >
+                                        <Feather name="package" size={12} color="white" style={{marginRight: 4}} />
+                                        <Text className="text-white text-xs font-bold">Mark Delivered</Text>
+                                    </TouchableOpacity>
+                                ) : (
+                                    <View className="bg-green-100 px-3 py-1.5 rounded border border-green-300 flex-row items-center">
+                                        <Feather name="check" size={12} color="green" style={{marginRight: 4}} />
+                                        <Text className="text-green-700 text-xs font-bold">Delivered</Text>
+                                    </View>
+                                )}
+                            </View>
+                        )}
+                        
                         {order.status === 'Completed' && <TouchableOpacity onPress={() => handleShipOrder(order, true)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200 flex-row items-center"><Feather name="eye" size={12} color="#666" style={{marginRight: 4}} /><Text className="text-gray-600 text-xs font-bold">Shipment</Text></TouchableOpacity>}
                         
-                        {/* Review Request Button (Visible for Pending Cancels OR Processing Returns) */}
+                        {/* Review Request Button */}
                         {hasCancelRequest && (
                             <TouchableOpacity onPress={() => openRefundModal(order)} className="bg-orange-100 px-3 py-1.5 rounded-lg border border-orange-300 flex-row items-center">
                                 <Feather name="alert-circle" size={14} color="#EA580C" style={{marginRight: 4}} />
@@ -566,7 +684,7 @@ export default function Admin_Orders() {
         )}
       </ScrollView>
       
-      {/* ... [MODALS] ... */}
+      {/* ... [MODALS - SAME AS BEFORE] ... */}
       <Modal visible={showRefundDetailsModal} transparent animationType="fade" onRequestClose={() => setShowRefundDetailsModal(false)}>
          <View className="flex-1 bg-black/50 justify-center items-center p-4">
             <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
@@ -634,11 +752,11 @@ export default function Admin_Orders() {
                <View className="flex-row justify-between items-center mb-4"><Text className="text-xl font-bold text-gray-900">Payment Details</Text><TouchableOpacity onPress={() => setShowPaymentModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity></View>
                {selectedOrder && (
                    <View className="space-y-4">
-                        <View className="flex-row gap-4">
-                            <View className="flex-1 bg-blue-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">Reference No.</Text><Text className="text-blue-800 font-bold text-sm mt-1">{selectedOrder.payment_ref_no || 'N/A'}</Text></View>
-                            <View className="flex-1 bg-green-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">GCash Number</Text><Text className="text-green-800 font-bold text-sm mt-1">{selectedOrder.payment_phone_no || 'N/A'}</Text></View>
-                        </View>
-                        <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Screenshot</Text>{selectedOrder.payment_proof_url ? (<TouchableOpacity onPress={() => setViewImage(selectedOrder.payment_proof_url)}><Image source={{ uri: selectedOrder.payment_proof_url }} className="w-full h-64 rounded-lg bg-gray-100 border border-gray-200" resizeMode="contain" /></TouchableOpacity>) : (<Text className="text-gray-400 italic">No screenshot available</Text>)}</View>
+                       <View className="flex-row gap-4">
+                           <View className="flex-1 bg-blue-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">Reference No.</Text><Text className="text-blue-800 font-bold text-sm mt-1">{selectedOrder.payment_ref_no || 'N/A'}</Text></View>
+                           <View className="flex-1 bg-green-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">GCash Number</Text><Text className="text-green-800 font-bold text-sm mt-1">{selectedOrder.payment_phone_no || 'N/A'}</Text></View>
+                       </View>
+                       <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Screenshot</Text>{selectedOrder.payment_proof_url ? (<TouchableOpacity onPress={() => setViewImage(selectedOrder.payment_proof_url)}><Image source={{ uri: selectedOrder.payment_proof_url }} className="w-full h-64 rounded-lg bg-gray-100 border border-gray-200" resizeMode="contain" /></TouchableOpacity>) : (<Text className="text-gray-400 italic">No screenshot available</Text>)}</View>
                    </View>
                )}
            </View>
@@ -649,7 +767,7 @@ export default function Admin_Orders() {
          <View className="flex-1 bg-black/50 justify-center items-center p-4">
             <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
                 <Text className="text-xl font-bold text-gray-900 mb-4">{isShipmentReadOnly ? "Shipment Details" : "Edit Shipment"}</Text>
-                <View className="mb-4"><Text className="text-sm font-medium text-gray-700 mb-1">Carrier Name</Text><TextInput value={carrier} onChangeText={setCarrier} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="e.g. LBC, J&T" /></View>
+                <View className="mb-4"><Text className="text-sm font-medium text-gray-700 mb-1">courier Name</Text><TextInput value={courier} onChangeText={setcourier} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="e.g. LBC, J&T" /></View>
                 <View className="mb-4"><Text className="text-sm font-medium text-gray-700 mb-1">Tracking Number</Text><TextInput value={trackingNumber} onChangeText={setTrackingNumber} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="TRACK-12345" /></View>
                 <View className="mb-6"><Text className="text-sm font-medium text-gray-700 mb-1">Estimated Delivery</Text><TextInput value={estimatedDate} onChangeText={setEstimatedDate} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="YYYY-MM-DD" /></View>
                 <View className="flex-row gap-3"><TouchableOpacity onPress={() => setShowShipmentModal(false)} className="flex-1 bg-gray-200 py-3 rounded-xl items-center"><Text className="text-gray-700 font-bold">Close</Text></TouchableOpacity>{!isShipmentReadOnly && <TouchableOpacity onPress={saveShipment} className="flex-1 bg-blue-600 py-3 rounded-xl items-center"><Text className="text-white font-bold">Save</Text></TouchableOpacity>}</View>

@@ -38,7 +38,7 @@ const shake = {
   ],
 };
 
-// ⭐️ ADDED: Success Modal Component
+
 interface ModalProps {
   visible: boolean;
   title: string;
@@ -95,7 +95,7 @@ const Signup = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   
-  // ⭐️ ADDED: Success modal state
+  
   const [showSuccess, setShowSuccess] = useState<boolean>(false);
 
   const { width, height } = useWindowDimensions();
@@ -105,7 +105,7 @@ const Signup = () => {
 
   const emailRegex = /\S+@\S+\.\S+/;
 
-  const handleSignup = async () => {
+ const handleSignup = async () => {
     setError(null);
 
     // --- 1. Validation Checks ---
@@ -144,19 +144,30 @@ const Signup = () => {
 
     // --- 2. Supabase Integration ---
     try {
-      // Step A: Check if username is taken in the 'customers' table
-      const { data: existingUser, error: checkError } = await supabase
+      // Step A: Check if USERNAME is taken in the 'customers' table
+      const { data: existingUser, error: userCheckError } = await supabase
         .from('customers')
         .select('username')
         .eq('username', username)
         .maybeSingle();
 
-      if (checkError) throw checkError;
+      if (userCheckError) throw userCheckError;
       if (existingUser) {
         throw new Error("This username is already taken.");
       }
 
-      // Step B: Create Auth User (Email & Password)
+    
+      const { data: existingEmail, error: emailCheckError } = await supabase
+        .from('customers')
+        .select('email')
+        .eq('email', email)
+        .maybeSingle();
+
+      if (emailCheckError) throw emailCheckError;
+      if (existingEmail) {
+        throw new Error("This email is already taken.");
+      }
+
       const { error: signUpError } = await supabase.auth.signUp({
         email: email,
         password: password,
@@ -167,12 +178,18 @@ const Signup = () => {
         },
       });
 
-      if (signUpError) throw signUpError;
+      // Handle Supabase Auth specific errors (e.g. if email exists in Auth but not in customers table)
+      if (signUpError) {
+        if (signUpError.message.includes("already registered") || signUpError.message.includes("unique")) {
+           throw new Error("This email is already registered.");
+        }
+        throw signUpError;
+      }
 
       // --- 3. Success - Show Modal Instead of Alert ---
       setShowSuccess(true);
       
-      // Auto navigate after delay (similar to ChangePassword)
+      // Auto navigate after delay
       setTimeout(() => {
         setShowSuccess(false);
         router.replace("/login");
@@ -199,7 +216,7 @@ const Signup = () => {
       className="flex-1"
       blurRadius={5}
     >
-      {/* ⭐️ ADDED: Success Modal */}
+      
       <SuccessModal 
         visible={showSuccess}
         title="Sign Up Successful!"

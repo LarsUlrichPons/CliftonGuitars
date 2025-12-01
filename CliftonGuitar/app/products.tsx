@@ -10,7 +10,8 @@ import {
   Text,
   TouchableOpacity,
   View,
-  ActivityIndicator
+  ActivityIndicator,
+  RefreshControl // 1. Import RefreshControl
 } from "react-native";
 import { supabase } from "../lib/supabase";
 
@@ -25,6 +26,9 @@ export default function ProductsScreen() {
   
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // 2. Add Refreshing State
+  const [refreshing, setRefreshing] = useState(false);
+
   const [selectedCategory, setSelectedCategory] = useState((params.category as string) || "All");
   const [searchText, setSearchText] = useState("");
   
@@ -36,8 +40,11 @@ export default function ProductsScreen() {
     }, [selectedCategory])
   );
 
-  const fetchProducts = async () => {
-    setLoading(true);
+  // 3. Modify fetchProducts to handle refresh state
+  const fetchProducts = async (isRefreshing = false) => {
+    // Only show full loading spinner if NOT refreshing
+    if (!isRefreshing) setLoading(true);
+
     try {
       let query = supabase
         .from('products')
@@ -58,6 +65,13 @@ export default function ProductsScreen() {
       setLoading(false);
     }
   };
+
+  // 4. Create onRefresh Handler
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchProducts(true);
+    setRefreshing(false);
+  }, [selectedCategory]); // Include dependencies if needed
 
   const filteredProducts = products.filter((product) => 
     product.product_name.toLowerCase().includes(searchText.toLowerCase())
@@ -120,7 +134,18 @@ export default function ProductsScreen() {
       </View>
 
       {/* PRODUCT LIST */}
-      <ScrollView className="flex-1">
+      <ScrollView 
+        className="flex-1"
+        // 5. Attach RefreshControl
+        refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={['#FF9500']}
+              tintColor="#FF9500"
+            />
+        }
+      >
         <View className="flex-row flex-wrap justify-between px-4 mt-4">
           {loading ? (
             <ActivityIndicator size="large" color="#FF9500" className="w-full mt-20" />

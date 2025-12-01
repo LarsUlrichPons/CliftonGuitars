@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,8 @@ import {
   Platform,
   TouchableWithoutFeedback,
   Keyboard,
-  ActivityIndicator
+  ActivityIndicator,
+  BackHandler
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -39,11 +40,16 @@ const RateProduct = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [showErrorPopup, setShowErrorPopup] = useState(false);
+  const [showBackModal, setShowBackModal] = useState(false);
   const [errorTitle, setErrorTitle] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   
   const [fadeAnim] = useState(new Animated.Value(0));
   const [errorFadeAnim] = useState(new Animated.Value(0));
+  const [backFadeAnim] = useState(new Animated.Value(0));
+
+  // Check if user has entered any data
+  const hasDataEntered = rating > 0 || review.trim().length > 0;
 
   // Fetch Product Details from DB
   useEffect(() => {
@@ -74,6 +80,46 @@ const RateProduct = () => {
     fetchProductDetails();
   }, [productId]);
 
+  // Back Handler Effect - ALWAYS show confirmation
+  useEffect(() => {
+    const onBackPress = () => {
+      showBackConfirmation();
+      return true; // Always prevent default back behavior
+    };
+
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backHandler.remove();
+  }, []);
+
+  // Back Confirmation Functions
+  const showBackConfirmation = () => {
+    setShowBackModal(true);
+    Animated.timing(backFadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const hideBackModal = () => {
+    Animated.timing(backFadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => {
+      setShowBackModal(false);
+    });
+  };
+
+  const confirmBack = () => {
+    hideBackModal();
+    router.back();
+  };
+
+  const handleBack = () => {
+    showBackConfirmation();
+  };
+
   const handleSubmitReview = async () => {
     // 1. Validation
     if (rating === 0) {
@@ -98,7 +144,6 @@ const RateProduct = () => {
         if (!user) throw new Error("You must be logged in.");
 
         // 2. Insert Rating into Database (product_ratings)
-        // Note: The unique constraint (user_id, product_id, order_id) will prevent duplicates automatically
         const { error: ratingError } = await supabase
             .from('product_ratings')
             .insert({
@@ -118,7 +163,6 @@ const RateProduct = () => {
         }
 
         // 3. Mark Order Item as Rated (order_items)
-        // This is for UI convenience in the Orders list
         const { error: updateError } = await supabase
             .from('order_items')
             .update({ is_rated: true })
@@ -249,20 +293,81 @@ const RateProduct = () => {
     </Modal>
   );
 
+  // Back Confirmation Modal Component
+  const BackConfirmationModal = () => (
+    <Modal
+      visible={showBackModal}
+      transparent
+      animationType="none"
+      onRequestClose={hideBackModal}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: backFadeAnim,
+            transform: [{
+              scale: backFadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center mb-3">
+              <Feather name="alert-triangle" size={24} color="#F59E0B" />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              Cancel Review?
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              Are you sure you want to cancel this review?{'\n\n'}
+              Your rating and review will be lost if you continue.
+            </Text>
+          </View>
+
+          <View className="flex-row space-x-3 gap-3">
+            <TouchableOpacity
+              onPress={hideBackModal}
+              className="flex-1 bg-gray-300 py-3 rounded-xl"
+            >
+              <Text className="text-gray-800 text-center font-bold text-base">
+                Continue 
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              onPress={confirmBack}
+              className="flex-1 bg-red-500 py-3 rounded-xl"
+            >
+              <Text className="text-white text-center font-bold text-base">
+                Cancel 
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+
   return (
     <SafeAreaView className="flex-1 bg-white">
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       
       {/* Header */}
       <View className="flex-row items-center justify-between px-4 py-4 border-b border-gray-200">
-        <TouchableOpacity onPress={() => router.back()} className="p-2">
+        <TouchableOpacity onPress={handleBack} className="p-2">
           <MaterialCommunityIcons name="chevron-left" size={28} color="#1a1a1a" />
         </TouchableOpacity>
         <Text className="text-xl font-bold text-black">Rate Product</Text>
         <View style={{ width: 40 }} />
       </View>
 
-      {/* Main Content - Simplified structure */}
+      {/* Main Content */}
       <View className="flex-1">
         <KeyboardAvoidingView 
           behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -328,7 +433,7 @@ const RateProduct = () => {
                       maxLength={500}
                       style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
                     />
-                    <Text className="text-right text-sm text-gray-500 mt-2">{review.length}/500 charcters</Text>
+                    <Text className="text-right text-sm text-gray-500 mt-2">{review.length}/500 characters</Text>
                   </View>
 
                   {/* Review Tips */}
@@ -356,20 +461,24 @@ const RateProduct = () => {
         <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4">
           <TouchableOpacity
             onPress={handleSubmitReview}
-            disabled={isSubmitting}
-            className={`py-4 rounded-xl ${isSubmitting ? 'bg-gray-400' : 'bg-[#FF9500]'} shadow-lg`}
+            disabled={isSubmitting || !hasDataEntered}
+            className={`py-4 rounded-xl ${(isSubmitting || !hasDataEntered) ? 'bg-gray-400' : 'bg-[#FF9500]'} shadow-lg`}
           >
               {isSubmitting ? (
                   <ActivityIndicator color="#fff" />
               ) : (
-                  <Text className="text-white text-center font-bold text-lg">Submit Review</Text>
+                  <Text className="text-white text-center font-bold text-lg">
+                    {!hasDataEntered ? 'Add Rating or Review' : 'Submit Review'}
+                  </Text>
               )}
           </TouchableOpacity>
         </View>
       </View>
 
+      {/* Modals */}
       <SuccessPopup />
       <ErrorPopup />
+      <BackConfirmationModal />
     </SafeAreaView>
   );
 };

@@ -94,8 +94,8 @@ const EditProfile = () => {
       isValid = false;
     }
 
-    // Phone validation (optional but if provided, must be valid)
-    const cleanedPhone = getCleanedPhoneNumber();
+    // Phone validation
+    const cleanedPhone = phone.trim();
     if (cleanedPhone && cleanedPhone.length !== 11) {
       newErrors.phone = 'Phone number must be 11 digits';
       isValid = false;
@@ -110,16 +110,12 @@ const EditProfile = () => {
     setErrors(prev => ({ ...prev, [field]: '' }));
   };
 
-  // Phone number formatting function
+  // Phone number formatting function - REMOVED DASHES
   const formatPhoneNumber = (value: string) => {
     // remove any non-numeric characters
     const cleaned = value.replace(/\D/g, '');
     // limit to max 11 digits
-    const limited = cleaned.slice(0, 11);
-    // auto-format: 0912-345-6789
-    if (limited.length <= 4) return limited;
-    if (limited.length <= 7) return `${limited.slice(0,4)}-${limited.slice(4)}`;
-    return `${limited.slice(0,4)}-${limited.slice(4,7)}-${limited.slice(7)}`;
+    return cleaned.slice(0, 11);
   };
 
   // Handle phone number change
@@ -127,11 +123,6 @@ const EditProfile = () => {
     const formatted = formatPhoneNumber(text);
     setPhone(formatted);
     clearError('phone');
-  };
-
-  // Get cleaned phone number (without dashes) for validation and storage
-  const getCleanedPhoneNumber = () => {
-    return phone.replace(/\D/g, '').slice(0, 11);
   };
 
   // Capitalize first letter of each word
@@ -167,10 +158,9 @@ const EditProfile = () => {
           setLastname(data.last_name || "");
           setEmail(data.email || "");
           
-          // Format the phone number for display
+          // Format the phone number for display - NO DASHES
           if (data.contact_num) {
-            const formattedPhone = formatPhoneNumber(data.contact_num);
-            setPhone(formattedPhone);
+            setPhone(data.contact_num);
           } else {
             setPhone('');
           }
@@ -193,12 +183,12 @@ const EditProfile = () => {
     firstname.trim() !== '' && 
     lastname.trim() !== '';
 
-  // Detect changes - compare with cleaned phone number
+  // Detect changes - direct comparison since we removed formatting
   const isDataChanged = 
     username !== (originalData.username || "") || 
     firstname !== (originalData.first_name || "") ||
     lastname !== (originalData.last_name || "") ||
-    getCleanedPhoneNumber() !== (originalData.contact_num || "") ||
+    phone !== (originalData.contact_num || "") ||
     base64Image !== null;
 
   // Save button should be enabled only when there are changes AND form is valid
@@ -322,7 +312,7 @@ const EditProfile = () => {
       const formattedData = {
         firstName: formatName(firstname),
         lastName: formatName(lastname),
-        phoneNumber: getCleanedPhoneNumber(), // Use cleaned phone number without dashes
+        phoneNumber: phone, // Already clean
       };
 
       // Update Database
@@ -533,6 +523,7 @@ const EditProfile = () => {
                     style={webInputStyle}
                     placeholder="Enter first name"
                     placeholderTextColor="#A0A0A0"
+                    autoCapitalize="words" // Added autoCapitalize
                   />
                   {errors.firstname ? (
                     <Text className="text-red-500 text-xs mt-1">{errors.firstname}</Text>
@@ -553,6 +544,7 @@ const EditProfile = () => {
                     style={webInputStyle}
                     placeholder="Enter last name"
                     placeholderTextColor="#A0A0A0"
+                    autoCapitalize="words" // Added autoCapitalize
                   />
                   {errors.lastname ? (
                     <Text className="text-red-500 text-xs mt-1">{errors.lastname}</Text>
@@ -580,8 +572,8 @@ const EditProfile = () => {
                     onChangeText={handlePhoneChange}
                     returnKeyType="done"
                     style={webInputStyle}
-                    maxLength={13}
-                    placeholder="0917-123-4567"
+                    maxLength={11} // Confirmed 11
+                    placeholder="09123456789" // Updated placeholder
                     placeholderTextColor="#A0A0A0"
                   />
                   {errors.phone ? (

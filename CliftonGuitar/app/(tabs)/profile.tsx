@@ -11,7 +11,8 @@ import {
     StatusBar,
     Text,
     TouchableOpacity,
-    View
+    View,
+    RefreshControl // 1. IMPORTED HERE
 } from "react-native";
 import { supabase } from '../../lib/supabase';
 
@@ -23,9 +24,9 @@ const ORDER_STATUS_GRID = [
     { label: "To Pay", icon: "wallet-outline", library: "Ionicons", route: "MyOrders" }, 
     { label: "To Ship", icon: "cube-outline", library: "Ionicons", route: "MyOrders" }, 
     { label: "To Receive", icon: "shipping-fast", library: "FontAwesome5", route: "MyOrders" },
+    { label: "Completed", icon: "receipt-outline", library: "Ionicons", route: "MyOrders" },
     { label: "Return/Refunded", icon: "refresh", library: "MaterialCommunityIcons", route: "MyOrders" },
     { label: "Cancelled", icon: "close-circle-outline", library: "Ionicons", route: "MyOrders" },
-    { label: "Completed", icon: "receipt-outline", library: "Ionicons", route: "MyOrders" },
     { label: "Wishlist", icon: "heart", library: "FontAwesome", route: "Wishlist" },
     { label: "Support", icon: "headset-outline", library: "Ionicons", route: "CustomerSupport" }, 
 ];
@@ -110,6 +111,9 @@ export default function Profile() {
     
     // State for User Data
     const [loading, setLoading] = useState(true);
+    // 2. ADDED REFRESHING STATE
+    const [refreshing, setRefreshing] = useState(false);
+    
     const [fullName, setFullName] = useState("Loading...");
     const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
@@ -126,7 +130,9 @@ export default function Profile() {
 
     const getProfile = async () => {
         try {
-            setLoading(true);
+            // Only show main loading spinner if NOT refreshing
+            if (!refreshing) setLoading(true);
+
             // 1. Get Current User
             const { data: { user } } = await supabase.auth.getUser();
             
@@ -155,6 +161,13 @@ export default function Profile() {
         }
     };
 
+    // 3. REFRESH HANDLER
+    const onRefresh = useCallback(async () => {
+        setRefreshing(true);
+        await getProfile();
+        setRefreshing(false);
+    }, []);
+
     const showLogoutConfirmation = () => {
         setShowLogoutModal(true);
         Animated.timing(fadeAnim, {
@@ -178,7 +191,6 @@ export default function Profile() {
         try {
             const { error } = await supabase.auth.signOut();
             
-           
             if (error) throw error;
             router.replace("/login"); 
         } 
@@ -260,7 +272,18 @@ export default function Profile() {
         <View className="flex-1 bg-gray-200">
             <StatusBar barStyle="light-content" backgroundColor="#2E2F2A" />
 
-            <ScrollView contentContainerStyle={{ paddingBottom: 120 }}>
+            {/* 4. ATTACH REFRESH CONTROL HERE */}
+            <ScrollView 
+                contentContainerStyle={{ paddingBottom: 120 }}
+                refreshControl={
+                    <RefreshControl 
+                        refreshing={refreshing} 
+                        onRefresh={onRefresh}
+                        colors={['#FF9500']} 
+                        tintColor="#FF9500" 
+                    />
+                }
+            >
                 {/* ============================== HEADER ============================== */}
                 <View>
                     {/* Dark Header Bar */}
@@ -289,7 +312,7 @@ export default function Profile() {
                         
                         {/* DYNAMIC NAME */}
                         <View>
-                            {loading ? (
+                            {loading && !refreshing ? (
                                 <ActivityIndicator size="small" color="#000" />
                             ) : (
                                 <Text className="text-xl font-bold text-black">{fullName}</Text>

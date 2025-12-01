@@ -14,7 +14,8 @@ import {
   LayoutChangeEvent,
   Modal,
   ActivityIndicator,
-  Dimensions
+  Dimensions,
+  RefreshControl // 1. Import RefreshControl
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -40,14 +41,19 @@ const Wishlist = () => {
   const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
   const [loading, setLoading] = useState(true);
   
+  // 2. Add Refreshing State
+  const [refreshing, setRefreshing] = useState(false);
+  
   // Modal States
   const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [successProductName, setSuccessProductName] = useState("");
   const [fadeAnim] = useState(new Animated.Value(0));
 
-  // 1. Fetch Wishlist
-  const fetchWishlist = async () => {
-      setLoading(true);
+  // 3. Modify fetchWishlist to handle refresh state
+  const fetchWishlist = async (isRefreshing = false) => {
+      // Only show full loading spinner if NOT refreshing
+      if (!isRefreshing) setLoading(true);
+      
       try {
           const { data: { user } } = await supabase.auth.getUser();
           if (!user) return;
@@ -81,6 +87,13 @@ const Wishlist = () => {
           setLoading(false);
       }
   };
+
+  // 4. Create onRefresh Handler
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchWishlist(true);
+    setRefreshing(false);
+  }, []);
 
   useFocusEffect(
       useCallback(() => {
@@ -327,6 +340,15 @@ const Wishlist = () => {
             className="flex-1"
             contentContainerStyle={{ paddingBottom: 20 }}
             showsVerticalScrollIndicator={true}
+            // 5. Attach RefreshControl
+            refreshControl={
+                <RefreshControl 
+                  refreshing={refreshing} 
+                  onRefresh={onRefresh}
+                  colors={['#FF9500']} 
+                  tintColor="#FF9500"
+                />
+            }
           >
             {wishlist.map((item) => (
               <SwipeableWishlistItem
@@ -339,14 +361,27 @@ const Wishlist = () => {
             ))}
           </ScrollView>
         ) : (
-          <View className="flex-1 items-center justify-center p-8 bg-white m-4 rounded-xl">
-            <MaterialCommunityIcons name="heart-broken" size={64} color="#E5E7EB" />
-            <Text className="text-lg font-medium text-gray-500 mb-2 mt-4">Your wishlist is empty</Text>
-            <Text className="text-sm text-gray-400 text-center mb-6">Start adding items you love to your wishlist</Text>
-            <TouchableOpacity onPress={() => router.push('/(tabs)/home')} className="bg-[#FF9500] px-6 py-3 rounded-lg">
-              <Text className="text-white font-medium text-base">Start Shopping</Text>
-            </TouchableOpacity>
-          </View>
+          // Empty State ScrollView with RefreshControl
+          <ScrollView 
+            contentContainerStyle={{ flexGrow: 1 }}
+            refreshControl={
+                <RefreshControl 
+                  refreshing={refreshing} 
+                  onRefresh={onRefresh}
+                  colors={['#FF9500']} 
+                  tintColor="#FF9500"
+                />
+            }
+          >
+            <View className="flex-1 items-center justify-center p-8 bg-white m-4 rounded-xl">
+                <MaterialCommunityIcons name="heart-broken" size={64} color="#E5E7EB" />
+                <Text className="text-lg font-medium text-gray-500 mb-2 mt-4">Your wishlist is empty</Text>
+                <Text className="text-sm text-gray-400 text-center mb-6">Start adding items you love to your wishlist</Text>
+                <TouchableOpacity onPress={() => router.push('/(tabs)/home')} className="bg-[#FF9500] px-6 py-3 rounded-lg">
+                <Text className="text-white font-medium text-base">Start Shopping</Text>
+                </TouchableOpacity>
+            </View>
+          </ScrollView>
         )}
       </View>
 

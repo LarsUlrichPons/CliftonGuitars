@@ -6,6 +6,7 @@ import {
   Animated,
   BackHandler,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -13,14 +14,14 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
-  TouchableWithoutFeedback
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 
 interface ToastProps {
-    visible: boolean;
+  visible: boolean;
 }
 
 const Address = () => {
@@ -34,6 +35,9 @@ const Address = () => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Success Toast State
+  const [showSuccess, setShowSuccess] = useState(false);
+
   // Keep track of original data to detect changes
   const [originalData, setOriginalData] = useState<any>({});
 
@@ -41,24 +45,14 @@ const Address = () => {
   const [showBackModal, setShowBackModal] = useState(false);
   const [backFadeAnim] = useState(new Animated.Value(0));
 
-  // Success/Error Modal State
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
-  const [modalConfig, setModalConfig] = useState({
-    title: '',
-    message: '',
-    type: 'success' as 'success' | 'error'
-  });
-  const [fadeAnim] = useState(new Animated.Value(0));
-
   const HEADER_TOP_PADDING = Platform.OS === 'android' ? (StatusBar.currentHeight || 50) + 10 : 60;
   
-  // Phone number formatting
+  // Phone number formatting - REMOVED DASHES
   const formatPhoneNumber = (value: string) => {
+    // remove any non-numeric characters
     const cleaned = value.replace(/\D/g, '');
-    const limited = cleaned.slice(0, 11);
-    if (limited.length <= 4) return limited;
-    if (limited.length <= 7) return `${limited.slice(0,4)}-${limited.slice(4)}`;
-    return `${limited.slice(0,4)}-${limited.slice(4,7)}-${limited.slice(7)}`;
+    // limit to max 11 digits
+    return cleaned.slice(0, 11);
   };
 
   const handlePhoneChange = (text: string) => {
@@ -70,7 +64,7 @@ const Address = () => {
     return phoneNumber.replace(/\D/g, '').slice(0, 11);
   };
 
-  const isFormValid = fullName.trim() !== '' && getCleanedPhoneNumber().length > 9 && addressLine.trim() !== '';
+  const isFormValid = fullName.trim() !== '' && getCleanedPhoneNumber().length === 11 && addressLine.trim() !== '';
 
   const isDataChanged = 
     fullName !== (originalData.fullName || "") || 
@@ -139,39 +133,6 @@ const Address = () => {
   }, [isDataChanged]);
 
   // Modal Functions
-  const showCustomAlert = (title: string, message: string, type: 'success' | 'error') => {
-    // Web fallback to ensure navigation works
-    if (Platform.OS === 'web') {
-        window.alert(`${title}\n\n${message}`);
-        if (type === 'success') {
-            router.back();
-        }
-        return;
-    }
-
-    setModalConfig({ title, message, type });
-    setShowSuccessModal(true);
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 300,
-      useNativeDriver: true,
-    }).start();
-  };
-
-  const hideCustomAlert = () => {
-    Animated.timing(fadeAnim, {
-      toValue: 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => {
-      setShowSuccessModal(false);
-      // If success, navigate back after closing modal
-      if (modalConfig.type === 'success') {
-        router.back();
-      }
-    });
-  };
-
   const showBackConfirmation = () => {
     setShowBackModal(true);
     Animated.timing(backFadeAnim, { toValue: 1, duration: 300, useNativeDriver: true }).start();
@@ -228,10 +189,23 @@ const Address = () => {
         addressLine: addressLine.trim()
       });
 
-      showCustomAlert("Success", "Address updated successfully!", "success");
+      // Show success toast instead of modal
+      setShowSuccess(true);
+      
+      // Navigate back after delay
+      setTimeout(() => {
+        setShowSuccess(false);
+        router.back();
+      }, 1500);
 
     } catch (error: any) {
-      showCustomAlert("Error", error.message || "Failed to update address.", "error");
+      // Web fallback for errors
+      if (Platform.OS === 'web') {
+        window.alert(error.message || "Failed to update address.");
+      } else {
+        // You can add an error toast here if needed
+        console.log('Error updating address:', error);
+      }
     } finally {
       setSaving(false);
     }
@@ -245,6 +219,67 @@ const Address = () => {
   const Container = (Platform.OS === 'web' ? View : TouchableWithoutFeedback) as any;
   const containerProps = Platform.OS === 'web' ? { style: { flex: 1 } } : { onPress: dismissKeyboard };
   const webInputStyle = Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {};
+
+  // Back Confirmation Modal Component
+  const BackConfirmationModal = () => (
+    <Modal
+      visible={showBackModal}
+      transparent
+      animationType="none"
+      onRequestClose={hideBackModal}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View 
+          style={{ 
+            opacity: backFadeAnim,
+            transform: [{
+              scale: backFadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              })
+            }]
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center mb-3">
+              <Feather name="alert-triangle" size={24} color="#F59E0B" />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              Unsaved Changes
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              You have unsaved changes. Are you sure you want to leave?{'\n\n'}
+              Your changes will be lost if you continue.
+            </Text>
+          </View>
+
+          <View className="flex-row space-x-3 gap-3">
+            <TouchableOpacity
+              onPress={hideBackModal}
+              className="flex-1 bg-gray-300 py-3 rounded-xl"
+            >
+              <Text className="text-gray-800 text-center font-bold text-base">
+                Keep Editing
+              </Text>
+            </TouchableOpacity>
+            
+            <TouchableOpacity
+              onPress={confirmBack}
+              className="flex-1 bg-red-500 py-3 rounded-xl"
+            >
+              <Text className="text-white text-center font-bold text-base">
+                Discard Changes
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
 
   if (loading) {
     return (
@@ -285,142 +320,112 @@ const Address = () => {
               )}
             </TouchableOpacity>
           </View>
-          
-          <ScrollView className="flex-1 pt-4" keyboardShouldPersistTaps="handled">
-            
-            {/* === ADDRESS FORM === */}
-            <View className="bg-white mx-4 p-4 rounded-xl shadow-md border border-gray-100">
-              <Text className="text-xl font-bold text-gray-800 mb-4">Address Details</Text>
+
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
+            style={{ flex: 1 }}
+            keyboardVerticalOffset={Platform.OS === "ios" ? 60 : 80}
+          >
+            <ScrollView 
+              className="flex-1 pt-4" 
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
               
-              {/* Full Name Input */}
-              <View className="mb-4 border-b border-gray-300 pb-2">
-                <Text className="text-xs text-gray-500 mb-1">Full Name</Text>
-                <TextInput
-                  className="text-base text-black h-10 p-0 m-0"
-                  placeholder="e.g. John Doe"
-                  placeholderTextColor="#A0A0A0"
-                  value={fullName}
-                  onChangeText={setFullName}
-                  style={webInputStyle}
-                />
-              </View>
+              {/* === ADDRESS FORM === */}
+              <View className="bg-white mx-4 p-4 rounded-xl shadow-md border border-gray-100">
+                <Text className="text-xl font-bold text-gray-800 mb-4">Address Details</Text>
+                
+                {/* Full Name Input */}
+                <View className="mb-4 border-b border-gray-300 pb-2">
+                  <Text className="text-xs text-gray-500 mb-1">Full Name</Text>
+                  <TextInput
+                    className="text-base text-black h-10 p-0 m-0"
+                    placeholder="e.g. John Doe"
+                    placeholderTextColor="#A0A0A0"
+                    value={fullName}
+                    onChangeText={setFullName}
+                    style={webInputStyle}
+                    autoCapitalize="words"
+                  />
+                </View>
 
-              {/* Phone Number Input */}
-              <View className="mb-4 border-b border-gray-300 pb-2">
-                <Text className="text-xs text-gray-500 mb-1">Phone Number</Text>
-                <TextInput
-                  className="text-base text-black h-10 p-0 m-0"
-                  placeholder="e.g. 0917-123-4567"
-                  placeholderTextColor="#A0A0A0"
-                  keyboardType="phone-pad"
-                  value={phoneNumber}
-                  onChangeText={handlePhoneChange}
-                  maxLength={13}
-                  style={webInputStyle}
-                />
-              </View>
+                {/* Phone Number Input */}
+                <View className="mb-4 border-b border-gray-300 pb-2">
+                  <Text className="text-xs text-gray-500 mb-1">Phone Number</Text>
+                  <TextInput
+                    className="text-base text-black h-10 p-0 m-0"
+                    placeholder="e.g. 09123456789"
+                    placeholderTextColor="#A0A0A0"
+                    keyboardType="phone-pad"
+                    value={phoneNumber}
+                    onChangeText={handlePhoneChange}
+                    maxLength={11}
+                    style={webInputStyle}
+                  />
+                </View>
 
-              {/* Address Details Input */}
-              <View className="mb-4 border-b border-gray-300 pb-2">
-                <Text className="text-xs text-gray-500 mb-1">Delivery Address</Text>
-                <TextInput
-                  className="text-base text-black min-h-20 p-0 m-0"
-                  placeholder="House No, Street Name, Barangay, City, Zip Code"
-                  placeholderTextColor="#A0A0A0"
-                  multiline={true}
-                  textAlignVertical="top"
-                  value={addressLine}
-                  onChangeText={setAddressLine}
-                  style={webInputStyle}
-                />
+                {/* Address Details Input */}
+                <View className="mb-4 border-b border-gray-300 pb-2">
+                  <Text className="text-xs text-gray-500 mb-1">Delivery Address</Text>
+                  <TextInput
+                    className="text-base text-black min-h-20 p-0 m-0"
+                    placeholder="House No, Street Name, Barangay, City, Zip Code"
+                    placeholderTextColor="#A0A0A0"
+                    multiline={true}
+                    textAlignVertical="top"
+                    value={addressLine}
+                    onChangeText={setAddressLine}
+                    style={webInputStyle}
+                    autoCapitalize="words"
+                  />
+                </View>
               </View>
-            </View>
-            
-            <View className="h-20" />
-          </ScrollView>
+              
+              <View className="h-20" />
+            </ScrollView>
+          </KeyboardAvoidingView>
 
           {/* === MODALS === */}
-          
-          {/* Success/Error Modal */}
-          <Modal
-            visible={showSuccessModal}
-            transparent
-            animationType="none"
-            onRequestClose={hideCustomAlert}
-          >
-            <View className="flex-1 justify-center items-center bg-black/50">
-                <Animated.View 
-                style={{ 
-                    opacity: fadeAnim,
-                    transform: [{ scale: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }]
-                }}
-                className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
-                >
-                <View className="items-center mb-4">
-                    <View className={`w-12 h-12 rounded-full items-center justify-center mb-3 ${
-                    modalConfig.type === 'success' ? 'bg-green-100' : 'bg-red-100'
-                    }`}>
-                    <Feather 
-                        name={modalConfig.type === 'success' ? 'check-circle' : 'x-circle'} 
-                        size={24} 
-                        color={modalConfig.type === 'success' ? '#10B981' : '#EF4444'} 
-                    />
-                    </View>
-                    <Text className="text-xl font-bold text-gray-800 text-center">{modalConfig.title}</Text>
-                </View>
-                <View className="items-center mb-6">
-                    <Text className="text-base text-gray-600 text-center leading-6">{modalConfig.message}</Text>
-                </View>
-                <TouchableOpacity
-                    onPress={hideCustomAlert}
-                    className={`py-3 rounded-xl ${
-                    modalConfig.type === 'success' ? 'bg-green-500' : 'bg-red-500'
-                    }`}
-                >
-                    <Text className="text-white text-center font-bold text-base px-8">OK</Text>
-                </TouchableOpacity>
-                </Animated.View>
-            </View>
-          </Modal>
-
-          {/* Unsaved Changes Modal */}
-          <Modal
-            visible={showBackModal}
-            transparent
-            animationType="none"
-            onRequestClose={() => setShowBackModal(false)}
-          >
-            <View className="flex-1 justify-center items-center bg-black/50">
-              <Animated.View 
-                style={{ opacity: backFadeAnim, transform: [{ scale: backFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }) }] }}
-                className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
-              >
-                <View className="items-center mb-4">
-                  <View className="w-12 h-12 bg-yellow-100 rounded-full items-center justify-center mb-3">
-                    <Feather name="alert-triangle" size={24} color="#F59E0B" />
-                  </View>
-                  <Text className="text-xl font-bold text-gray-800 text-center">Unsaved Changes</Text>
-                </View>
-                <View className="items-center mb-6">
-                  <Text className="text-base text-gray-600 text-center leading-6">
-                    You have unsaved changes. Are you sure you want to leave?
-                  </Text>
-                </View>
-                <View className="flex-row space-x-3 gap-3">
-                  <TouchableOpacity onPress={() => setShowBackModal(false)} className="flex-1 bg-gray-300 py-3 rounded-xl">
-                    <Text className="text-gray-800 text-center font-bold text-base">Keep Editing</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={confirmBack} className="flex-1 bg-red-500 py-3 rounded-xl">
-                    <Text className="text-white text-center font-bold text-base">Discard</Text>
-                  </TouchableOpacity>
-                </View>
-              </Animated.View>
-            </View>
-          </Modal>
-
+          <AddressSuccessToast visible={showSuccess} />
+          <BackConfirmationModal />
         </View>
       </SafeAreaView>
     </Container>
+  );
+};
+
+// --- Address Success Toast Component ---
+const AddressSuccessToast: React.FC<ToastProps> = ({ visible }) => {
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: visible ? 1 : 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  }, [visible, opacity]);
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View
+      style={[{ opacity }]}
+      className="absolute inset-0 items-center justify-center px-6 z-50 bg-black/30" 
+      pointerEvents="none" 
+    >
+      <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5 w-full max-w-xs">
+        <View className="mb-3">
+          <Ionicons name="checkmark-circle" size={48} color="#10B981" />
+        </View>
+        <Text className="text-2xl font-bold text-black text-center mb-2">
+          Address Updated
+        </Text>
+        <Text className="text-sm text-gray-600 text-center">
+     </Text>
+      </View>
+    </Animated.View>
   );
 };
 

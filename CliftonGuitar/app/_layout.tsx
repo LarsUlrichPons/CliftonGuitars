@@ -1,7 +1,6 @@
 import { Stack } from "expo-router";
 import { useEffect, useRef } from 'react';
 import { Animated } from 'react-native';
-import GlobalBackHandler from '../components/globalBackHandler'; 
 import './globals.css';
 
 export default function RootLayout() {
@@ -11,8 +10,7 @@ export default function RootLayout() {
 function AnimatedStack() {
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
-  // We don't need complex Deep Link listeners anymore because
-  // the OTP flow happens entirely inside the app without leaving.
+
 
   return (
     <Animated.View style={{ flex: 1, opacity: fadeAnim }}>
@@ -67,7 +65,6 @@ function AnimatedStack() {
         <Stack.Screen name="modal" options={{ presentation: 'modal', animation: 'fade', animationDuration: 400 }} />
       </Stack>
 
-      <GlobalBackHandler />
     </Animated.View>
   );
 }

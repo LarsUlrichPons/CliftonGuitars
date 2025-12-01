@@ -115,7 +115,7 @@ const ForgotPassword = () => {
   const isLargeScreen = width >= 768;
   const isExtraLargeScreen = width >= 1024;
 
-  // --- Logic: Step 1 (Send Code) ---
+ // --- Logic: Step 1 (Send Code) ---
   const handleSendCode = async () => {
     setError(null);
     if (!input.trim()) {
@@ -127,23 +127,29 @@ const ForgotPassword = () => {
     setLoading(true);
 
     try {
-      let emailToSend = input.trim();
-      const isEmail = /\S+@\S+\.\S+/.test(input);
+      const trimmedInput = input.trim();
+      const isEmail = /\S+@\S+\.\S+/.test(trimmedInput);
+      
+      // Determine which column to search against in the 'customers' table
+      const searchColumn = isEmail ? 'email' : 'username';
 
-      // 1. If username, find email
-      if (!isEmail) {
-        const { data, error: lookupError } = await supabase
-          .from('customers')
-          .select('email')
-          .eq('username', input)
-          .maybeSingle();
+      // 1. Check if the account exists in your DB (works for BOTH email and username now)
+      const { data, error: lookupError } = await supabase
+        .from('customers')
+        .select('email')
+        .eq(searchColumn, trimmedInput)
+        .maybeSingle();
 
-        if (lookupError || !data || !data.email) {
-          throw new Error("No account found with that username.");
-        }
-        emailToSend = data.email;
+      // If database error or no user found
+      if (lookupError || !data || !data.email) {
+        throw new Error(
+          isEmail 
+            ? "This email is not registered in our system." 
+            : "No account found with that username."
+        );
       }
 
+      const emailToSend = data.email;
       setResolvedEmail(emailToSend);
 
       // 2. Send Supabase Reset
@@ -154,7 +160,7 @@ const ForgotPassword = () => {
       setModalConfig({
         visible: true,
         title: "Code Sent!",
-        message: `We sent an 8-digit code to ${emailToSend}. Please check your inbox.`
+        message: `We sent an 8-digit code to your email. Please check your inbox.`
       });
 
       // 4. Wait 2 seconds, then Switch to Step 2
@@ -326,7 +332,7 @@ const ForgotPassword = () => {
               }}>
                 {step === 1 
                   ? "Enter your username or email address to receive a verification code." 
-                  : `Enter the 8-digit code sent to ${resolvedEmail} and choose a new password.`}
+                  : `Enter the 8-digit code sent to your email and choose a new password.`}
               </Text>
 
               {/* --- STEP 1: INPUTS --- */}

@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import {
     Image,
     Platform,
@@ -12,7 +12,8 @@ import {
     Modal,
     Animated,
     Alert,
-    ActivityIndicator
+    ActivityIndicator,
+    RefreshControl // 1. Import RefreshControl
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../lib/supabase";
@@ -90,6 +91,9 @@ const ProductDetailScreen = () => {
     const [totalRatings, setTotalRatings] = useState<number>(0);
     const [loadingReviews, setLoadingReviews] = useState(true);
 
+    // 2. Add Refreshing State
+    const [refreshing, setRefreshing] = useState(false);
+
     const rawPrice = Number(resolveParamToString(params.price, "0").replace(/[^0-9.]/g, ''));
     const discount = Number(resolveParamToString(params.discount, "0"));
     
@@ -106,8 +110,8 @@ const ProductDetailScreen = () => {
         displayPrice: finalPrice.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2}),
     };
 
-    // 1. Fetch Real-Time Stock, Wishlist Status, and Ratings
-    useEffect(() => {
+    // 3. Create a reusable fetch function
+    const fetchProductData = useCallback(async () => {
         const productId = parseInt(product.id);
         if (!productId) return;
 
@@ -142,8 +146,10 @@ const ProductDetailScreen = () => {
             setIsInWishlist(!!data); 
         };
 
-        // FIX: Fetch Ratings from 'product_ratings' and join with 'customers'
+        // Fetch Ratings from 'product_ratings' and join with 'customers'
         const fetchRatings = async () => {
+            // Only show loader if we are NOT refreshing (optional, depends on preference)
+            // Here we let it load to show updates
             setLoadingReviews(true);
             
             const { data, error } = await supabase
@@ -176,10 +182,21 @@ const ProductDetailScreen = () => {
             setLoadingReviews(false);
         };
 
-        fetchStock();
-        checkWishlistStatus();
-        fetchRatings();
+        // Run all concurrently
+        await Promise.all([fetchStock(), checkWishlistStatus(), fetchRatings()]);
     }, [product.id]);
+
+    // 1. Initial Load
+    useEffect(() => {
+        fetchProductData();
+    }, [fetchProductData]);
+
+    // 4. Create onRefresh Handler
+    const onRefresh = useCallback(async () => {
+        setRefreshing(true);
+        await fetchProductData();
+        setRefreshing(false);
+    }, [fetchProductData]);
 
     const handleBack = () => router.back();
 
@@ -383,7 +400,19 @@ const ProductDetailScreen = () => {
             </View>
 
             {/* CONTENT */}
-            <ScrollView contentContainerStyle={{ paddingBottom: 100 }} className="flex-1">
+            <ScrollView 
+                contentContainerStyle={{ paddingBottom: 100 }} 
+                className="flex-1"
+                // 5. Attach RefreshControl
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={onRefresh}
+                        colors={['#FF9500']}
+                        tintColor="#FF9500"
+                    />
+                }
+            >
                 {/* PRODUCT IMAGE */}
                 <View className="w-full h-[300px] bg-white justify-center items-center relative">
                     <Image
