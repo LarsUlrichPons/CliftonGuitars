@@ -1,19 +1,19 @@
 /// <reference types="nativewind/types" />
-import React, { useCallback, useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Image,
-  ActivityIndicator,
-  useWindowDimensions,
-  TextInput,
-  Platform,
-  StatusBar
-} from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, Stack, useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View
+} from "react-native";
 import { supabase } from "../lib/supabase";
 
 // --- Types ---
@@ -37,6 +37,8 @@ export default function Admin_Customers() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const showSidebar = isDesktop || isSidebarOpen;
   const [activeTab, setActiveTab] = useState('customers');
+
+  const [currentUser, setCurrentUser] = useState<any>(null);
 
   // Data State
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -109,7 +111,7 @@ export default function Admin_Customers() {
   // --- Handlers ---
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    router.replace('/login');
+    router.replace('/Admin_Login');
   };
 
   const handleMenuPress = (item: any) => {
@@ -125,8 +127,20 @@ export default function Admin_Customers() {
       (c.email?.toLowerCase() || '').includes(searchQuery.toLowerCase())
   );
 
+
+   useEffect(() => {
+      const fetchUser = async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          setCurrentUser(user);
+        }
+      };
+      fetchUser();
+    }, []);
+
   // Web Style Helper
   const webInputStyle = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
+
 
   return (
     <View className="flex-1 bg-gray-50 flex-row">
@@ -149,6 +163,27 @@ export default function Admin_Customers() {
                 </TouchableOpacity>
             )}
           </View>
+
+           {/* User Profile Card */}
+          {currentUser && (
+            <View className="px-4 py-6 border-b border-gray-50 bg-gray-50/50">
+              <View className="flex-row items-center">
+                <View className="w-10 h-10 bg-blue-600 rounded-full items-center justify-center shadow-sm">
+                  <Text className="text-white font-bold text-lg">
+                    {currentUser?.user_metadata?.username?.charAt(0).toUpperCase() || "A"}
+                  </Text>
+                </View>
+                <View className="ml-3">
+                  <Text className="text-sm font-bold text-gray-900" numberOfLines={1}>
+                     {currentUser.user_metadata?.username || "Admin User"}
+                  </Text>
+                  <Text className="text-xs text-gray-500" numberOfLines={1}>
+                     {currentUser.email}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
 
           <ScrollView className="flex-1 px-3 pt-6">
             <Text className="text-xs font-bold text-gray-400 uppercase mb-4 ml-3">Admin Menu</Text>

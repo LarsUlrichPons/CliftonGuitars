@@ -1,17 +1,16 @@
-import { Ionicons, MaterialIcons, FontAwesome5, FontAwesome, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router'; 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { FontAwesome, FontAwesome5, MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    View,
-    Text,
-    TouchableOpacity,
-    StatusBar,
+    ActivityIndicator,
+    Alert,
     Image,
     Modal,
     ScrollView,
-    Platform,
-    ActivityIndicator,
-    Alert
+    StatusBar,
+    Text,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -61,12 +60,12 @@ const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, on
                     </Text>
 
                     <Text className="text-sm text-gray-700 mb-2">
-                        Your order has been received and is now being processed.
+                        Your orders have been placed separately for processing.
                     </Text>
 
                     <View className="bg-gray-100 p-4 rounded-lg mb-4 mt-4">
                         <View className="flex-row justify-between py-0.5">
-                            <Text className="text-sm text-gray-600">Order Number:</Text>
+                            <Text className="text-sm text-gray-600">Order IDs:</Text>
                             <Text className="text-sm font-bold text-gray-800">{details.orderNumber}</Text>
                         </View>
                         
@@ -77,7 +76,6 @@ const OrderSuccessModal = ({ visible, onClose, details }: { visible: boolean, on
                         
                         <View className="flex-row justify-between py-0.5">
                             <Text className="text-sm text-gray-600">Payment:</Text>
-                            {/* Dynamic Payment Status Text */}
                             <Text className={`text-sm font-bold ${details.paymentMethod.includes('Paid') ? 'text-green-600' : 'text-orange-600'}`}>
                                 {details.paymentMethod}
                             </Text>
@@ -197,47 +195,54 @@ const Checkout = () => {
         router.replace('/(tabs)/home'); 
     };
 
-    // MAIN ORDER LOGIC 
+    // --- MAIN ORDER LOGIC (UPDATED) ---
     const placeOrder = async () => {
         setPlacingOrder(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error("User not authenticated");
 
-            // 1. Create Order Record
             const status = selectedPayment === 'Cash on Delivery' ? 'To Pay' : 'To Ship';
+            
+            // To display in success modal
+            let lastOrderId = '';
 
-            const { data: orderData, error: orderError } = await supabase
-                .from('orders')
-                .insert({
-                    user_id: user.id,
-                    total_amount: total,
-                    payment_method: selectedPayment,
-                    shipping_address: recipientAddress,
-                    status: status
-                })
-                .select()
-                .single();
-
-            if (orderError) throw orderError;
-
-            // 2. Create Order Items
-            const orderItemsData = checkoutItems.map(item => ({
-                order_id: orderData.id,
-                product_id: item.id,
-                quantity: item.quantity,
-                price_at_purchase: item.price
-            }));
-
-            const { error: itemsError } = await supabase
-                .from('order_items')
-                .insert(orderItemsData);
-
-            if (itemsError) throw itemsError;
-
-            // 3. DEDUCT STOCK (Using RPC with 'as any' to bypass TS check)
+            // === 1. Loop through items and create SEPARATE orders ===
             for (const item of checkoutItems) {
-                // Cast function name to 'any'
+                
+                // Distribute shipping fee evenly across items to maintain total
+                const distributedShipping = shippingFee / checkoutItems.length;
+                const itemTotal = (item.price * item.quantity) + distributedShipping;
+
+                // A. Create Order
+                const { data: orderData, error: orderError } = await supabase
+                    .from('orders')
+                    .insert({
+                        user_id: user.id,
+                        total_amount: itemTotal, 
+                        payment_method: selectedPayment,
+                        shipping_address: recipientAddress,
+                        status: status
+                    })
+                    .select()
+                    .single();
+
+                if (orderError) throw orderError;
+                lastOrderId = orderData.id.toString();
+
+                // B. Create Order Item (1-to-1)
+                const { error: itemsError } = await supabase
+                    .from('order_items')
+                    .insert({
+                        order_id: orderData.id,
+                        product_id: item.id,
+                        quantity: item.quantity,
+                        price_at_purchase: item.price
+                    });
+
+                if (itemsError) throw itemsError;
+
+                // C. Deduct Stock
                 const { error: stockError } = await supabase.rpc('decrease_stock' as any, {
                     product_id_input: item.id,
                     quantity_input: item.quantity
@@ -246,7 +251,7 @@ const Checkout = () => {
                 if (stockError) console.error("Stock deduction failed for", item.name, stockError);
             }
 
-            // 4. Clean up Cart
+            // === 2. Clean up Cart ===
             const cartIdsToDelete = checkoutItems
                 .map(item => item.cart_item_id)
                 .filter(id => id !== undefined && id !== null);
@@ -258,7 +263,7 @@ const Checkout = () => {
                     .in('id', cartIdsToDelete);
             }
 
-            // 5. Show Success
+            // === 3. Show Success ===
             let statusText = selectedPayment;
             if (selectedPayment === 'Cash on Delivery') {
                 statusText = 'To Pay - Cash on Delivery';
@@ -267,7 +272,7 @@ const Checkout = () => {
             }
 
             setFinalOrderDetails({
-                orderNumber: `#${orderData.id}`,
+                orderNumber: checkoutItems.length > 1 ? `Multiple (Latest: #${lastOrderId})` : `#${lastOrderId}`,
                 totalAmount: total.toLocaleString('en-PH'), 
                 paymentMethod: statusText,
                 estimatedDelivery: '3-5 Days', 

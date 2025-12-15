@@ -1,26 +1,27 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Image,
-  TextInput,
-  Modal,
-  Alert,
-  Platform,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Switch,
-  useWindowDimensions
-} from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, Stack } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
-import { supabase } from "../lib/supabase";
 import { decode } from 'base64-arraybuffer';
+import * as ImagePicker from "expo-image-picker";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View
+} from "react-native";
+import { supabase } from "../lib/supabase";
 
-// Updated Type Definition
+// --- Type Definition ---
 type Product = {
   product_id: number;
   product_name: string;
@@ -43,15 +44,22 @@ const CATEGORIES = [
 export default function Admin_Products() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 768;
+  const isDesktop = width >= 1024; // Standardized breakpoint
 
+  // --- Sidebar State ---
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const showSidebar = isDesktop || isSidebarOpen;
+  const [activeSidebarTab, setActiveSidebarTab] = useState('products');
+  const [currentUser, setCurrentUser] = useState<any>(null);
+
+  // --- Data State ---
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [categoryModalVisible, setCategoryModalVisible] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
 
-  // Form State
+  // --- Form State ---
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [price, setPrice] = useState("");
@@ -62,12 +70,34 @@ export default function Admin_Products() {
   const [base64Image, setBase64Image] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // Search State
+  // --- Search State ---
   const [searchQuery, setSearchQuery] = useState("");
 
-  // 1. Fetch Products
+  // --- Menu Items ---
+  const menuItems = [
+    { id: 'dashboard', name: 'Dashboard', icon: 'grid', route: '/Admin_DashBoard' },
+    { id: 'messages', name: 'Messages', icon: 'message-square', route: '/Admin_Messages' },
+    { id: 'products', name: 'Products', icon: 'package', route: '/Admin_Products' },
+    { id: 'orders', name: 'Orders', icon: 'shopping-cart', route: '/Admin_Orders' },
+    { id: 'customers', name: 'Customers', icon: 'users', route: '/Admin_Customers' },
+    { id: 'reports', name: 'Reports', icon: 'bar-chart-2', route: '/Admin_Reports' },
+  ];
+
+  useEffect(() => {
+      const fetchUser = async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          setCurrentUser(user);
+        }
+      };
+      fetchUser();
+    }, []);
+
+  // --- Data Fetching ---
   const fetchProducts = async () => {
-    setLoading(true);
+    // Only show full loader on initial mount if empty
+    if(products.length === 0) setLoading(true);
+    
     const { data, error } = await supabase
       .from("products")
       .select(`
@@ -81,15 +111,18 @@ export default function Admin_Products() {
     setLoading(false);
   };
 
-  useEffect(() => {
-    fetchProducts();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+        fetchProducts();
+    }, [])
+  );
 
   // Filter logic
   const filteredProducts = products.filter(product => 
     product.product_name.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // --- Image Handling ---
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -123,6 +156,7 @@ export default function Admin_Products() {
     }
   };
 
+  // --- Form Actions ---
   const openEditModal = (item: Product) => {
       setEditingId(item.product_id); 
       setName(item.product_name);
@@ -139,13 +173,8 @@ export default function Admin_Products() {
       setModalVisible(true);
   };
 
-  // HELPER: Generic Notification Sender
   const notifyWishlistUsers = async (productId: number, title: string, message: string, type: 'sale' | 'update' | 'system') => {
-      // Find all users who wishlisted this item
-      const { data: wishlists } = await supabase
-        .from('wishlist')
-        .select('user_id')
-        .eq('product_id', productId);
+      const { data: wishlists } = await supabase.from('wishlist').select('user_id').eq('product_id', productId);
 
       if (wishlists && wishlists.length > 0) {
           const notifications = wishlists.map(w => ({
@@ -155,7 +184,6 @@ export default function Admin_Products() {
               message: message,
               is_read: false
           }));
-
           await supabase.from('notifications').insert(notifications);
       }
   };
@@ -184,28 +212,19 @@ export default function Admin_Products() {
       };
 
       let productId = editingId;
-
-      // State tracking for notifications
       let prevStock = 0;
       let prevPrice = 0;
       let prevDiscount = 0;
       let isEditMode = !!editingId;
 
-      // 1. PRE-FETCH OLD DATA (If Editing) to compare changes
       if (isEditMode && editingId) {
          const { data: oldProd } = await supabase.from('products').select('price, discount_percent').eq('product_id', editingId).single();
          const { data: oldInv } = await supabase.from('inventory').select('stock_quantity').eq('product_id', editingId).single();
          
-         if (oldProd) {
-             prevPrice = oldProd.price;
-             prevDiscount = oldProd.discount_percent || 0;
-         }
-         if (oldInv) {
-             prevStock = oldInv.stock_quantity || 0;
-         }
+         if (oldProd) { prevPrice = oldProd.price; prevDiscount = oldProd.discount_percent || 0; }
+         if (oldInv) { prevStock = oldInv.stock_quantity || 0; }
       }
 
-      // 2. SAVE PRODUCT DATA
       if (editingId) {
           const { error } = await supabase.from("products").update(productData).eq("product_id", editingId);
           if (error) throw error;
@@ -215,47 +234,22 @@ export default function Admin_Products() {
           if (data) productId = data[0].product_id;
       }
 
-      // 3. SAVE INVENTORY DATA
       if (productId) {
           const newStock = parseInt(stock) || 0;
           const newPrice = parseFloat(price) || 0;
           const newDiscount = parseInt(discount) || 0;
 
           const { data: existingInv } = await supabase.from('inventory').select('inventory_id').eq('product_id', productId).maybeSingle();
-          
-          if (existingInv) {
-             await supabase.from("inventory").update({ stock_quantity: newStock }).eq('product_id', productId);
-          } else {
-             await supabase.from("inventory").insert({ product_id: productId, stock_quantity: newStock });
-          }
+          if (existingInv) await supabase.from("inventory").update({ stock_quantity: newStock }).eq('product_id', productId);
+          else await supabase.from("inventory").insert({ product_id: productId, stock_quantity: newStock });
 
-          // 4. TRIGGER NOTIFICATIONS (Only if Editing existing product)
           if (isEditMode && productId) {
-             
-             // A. Back in Stock (0 -> >0)
-             if (prevStock === 0 && newStock > 0) {
-                 await notifyWishlistUsers(productId, 'Back in Stock 🎸', `Good news ${name} is available again.`, 'update');
-             }
-             
-             // B. Stock Ran Out (>0 -> 0)
-             if (prevStock > 0 && newStock === 0) {
-                 await notifyWishlistUsers(productId, 'Sold Out 😔', `${name} has just run out of stock.`, 'update');
-             }
-
-             // C. Price Drop (Old > New)
-             if (prevPrice > newPrice) {
-                 await notifyWishlistUsers(productId, 'Price Drop 📉', `${name} is now only ₱${newPrice.toLocaleString()}`, 'sale');
-             }
-
-             // D. Discount Applied/Increased
+             if (prevStock === 0 && newStock > 0) await notifyWishlistUsers(productId, 'Back in Stock 🎸', `Good news ${name} is available again.`, 'update');
+             if (prevStock > 0 && newStock === 0) await notifyWishlistUsers(productId, 'Sold Out 😔', `${name} has just run out of stock.`, 'update');
+             if (prevPrice > newPrice) await notifyWishlistUsers(productId, 'Price Drop 📉', `${name} is now only ₱${newPrice.toLocaleString()}`, 'sale');
              if (newDiscount > prevDiscount && newDiscount > 0) {
                  const finalPrice = newPrice * (1 - newDiscount / 100);
-                 await notifyWishlistUsers(
-                     productId, 
-                     'Big Sale 🎉', 
-                     `${name} is now ${newDiscount}% OFF New price: ₱${finalPrice.toLocaleString(undefined, {maximumFractionDigits: 0})}`, 
-                     'sale'
-                 );
+                 await notifyWishlistUsers(productId, 'Big Sale 🎉', `${name} is now ${newDiscount}% OFF New price: ₱${finalPrice.toLocaleString(undefined, {maximumFractionDigits: 0})}`, 'sale');
              }
           }
       }
@@ -276,7 +270,6 @@ export default function Admin_Products() {
   const toggleProductStatus = async (id: number, currentStatus: boolean | null) => {
     const newStatus = !currentStatus;
     setProducts(prev => prev.map(p => p.product_id === id ? { ...p, is_active: newStatus } : p));
-
     const { error } = await supabase.from("products").update({ is_active: newStatus }).eq("product_id", id);
     if (error) { fetchProducts(); }
   };
@@ -293,20 +286,108 @@ export default function Admin_Products() {
     setBase64Image(null);
   };
 
+  // --- Navigation Helpers ---
+  const handleLogout = async () => {
+      await supabase.auth.signOut();
+      router.replace('/login');
+  };
+
+  const handleMenuPress = (item: any) => {
+      if (item.route) router.push(item.route as any);
+      if (!isDesktop) setIsSidebarOpen(false);
+  };
+
   return (
-    <View className="flex-1 bg-gray-50">
+    <View className="flex-1 bg-gray-50 flex-row">
       <Stack.Screen options={{ headerShown: false }} />
-      
-      {/* === HEADER === */}
-      <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center sticky top-0 z-10 shadow-sm">
-        <View className="flex-row items-center flex-1 mr-4">
-            <TouchableOpacity onPress={() => router.back()} className="p-2 rounded-full hover:bg-gray-100 mr-4">
-               <Feather name="arrow-left" size={24} color="#374151" />
-            </TouchableOpacity>
-            <Text className="text-2xl font-bold text-gray-900 mr-8">Products</Text>
-            
-            {/* SEARCH BAR */}
-            <View className="flex-1 flex-row items-center bg-gray-100 rounded-full px-4 py-2 border border-gray-200 max-w-md">
+      <StatusBar barStyle="dark-content" />
+
+      {/* ================= SIDEBAR ================= */}
+      {showSidebar && (
+        <View className={`h-full bg-white border-r border-gray-200 z-50 ${isDesktop ? 'w-64' : 'absolute w-64 shadow-2xl'}`}>
+          <View className="p-6 border-b border-gray-100 flex-row items-center justify-between">
+            <View className="flex-row items-center">
+                <View className="w-8 h-8 bg-yellow-400 rounded-lg items-center justify-center mr-3">
+                    <Text className="font-bold text-lg">C</Text>
+                </View>
+                <Text className="text-xl font-extrabold text-gray-900">Cliftunes</Text>
+            </View>
+            {!isDesktop && (
+                <TouchableOpacity onPress={() => setIsSidebarOpen(false)}>
+                    <Feather name="x" size={24} color="#9CA3AF" />
+                </TouchableOpacity>
+            )}
+          </View>
+
+            {/* User Profile Card */}
+          {currentUser && (
+            <View className="px-4 py-6 border-b border-gray-50 bg-gray-50/50">
+              <View className="flex-row items-center">
+                <View className="w-10 h-10 bg-blue-600 rounded-full items-center justify-center shadow-sm">
+                  <Text className="text-white font-bold text-lg">
+                    {currentUser?.user_metadata?.username?.charAt(0).toUpperCase() || "A"}
+                  </Text>
+                </View>
+                <View className="ml-3">
+                  <Text className="text-sm font-bold text-gray-900" numberOfLines={1}>
+                     {currentUser.user_metadata?.username || "Admin User"}
+                  </Text>
+                  <Text className="text-xs text-gray-500" numberOfLines={1}>
+                     {currentUser.email}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
+
+          <ScrollView className="flex-1 px-3 pt-6">
+            <Text className="text-xs font-bold text-gray-400 uppercase mb-4 ml-3">Admin Menu</Text>
+            {menuItems.map((item) => (
+              <TouchableOpacity 
+                key={item.id}
+                onPress={() => handleMenuPress(item)}
+                className={`flex-row items-center px-4 py-3 mb-1 rounded-lg transition-all ${
+                  activeSidebarTab === item.id ? 'bg-yellow-50' : 'hover:bg-gray-50'
+                }`}
+              >
+                <Feather 
+                  name={item.icon as any} 
+                  size={20} 
+                  color={activeSidebarTab === item.id ? '#F59E0B' : '#6B7280'} 
+                />
+                <Text className={`ml-3 font-medium ${
+                  activeSidebarTab === item.id ? 'text-yellow-600' : 'text-gray-600'
+                }`}>
+                    {item.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <View className="p-4 border-t border-gray-100">
+             <TouchableOpacity onPress={handleLogout} className="flex-row items-center px-4 py-2 text-red-500 hover:bg-red-50 rounded-lg">
+                <Feather name="log-out" size={20} color="#EF4444" />
+                <Text className="ml-3 font-medium text-red-500">Sign Out</Text>
+             </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* ================= MAIN CONTENT ================= */}
+      <View className="flex-1 h-full bg-gray-50 flex-col">
+        
+        {/* Header Bar */}
+        <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center shadow-sm z-30">
+          <View className="flex-row items-center flex-1">
+             {!isDesktop && (
+                <TouchableOpacity onPress={() => setIsSidebarOpen(true)} className="mr-4">
+                    <Feather name="menu" size={24} color="#374151" />
+                </TouchableOpacity>
+             )}
+             <Text className="text-2xl font-bold text-gray-900 mr-8">Products</Text>
+             
+             {/* SEARCH BAR (Desktop) */}
+             <View className="hidden md:flex flex-1 flex-row items-center bg-gray-100 rounded-full px-4 py-2 border border-gray-200 max-w-md">
                 <Feather name="search" size={18} color="#9CA3AF" style={{marginRight: 8}} />
                 <TextInput 
                     placeholder="Search products"
@@ -321,239 +402,255 @@ export default function Admin_Products() {
                         <Feather name="x" size={16} color="#9CA3AF" />
                     </TouchableOpacity>
                 )}
-            </View>
+             </View>
+          </View>
+
+          <TouchableOpacity 
+             onPress={() => { resetForm(); setModalVisible(true); }} 
+             className="flex-row items-center bg-blue-600 hover:bg-blue-700 px-5 py-2.5 rounded-lg shadow-sm transition-all"
+          >
+            <Feather name="plus" size={18} color="#FFF" />
+            <Text className="text-white font-bold ml-2">Add Product</Text>
+          </TouchableOpacity>
         </View>
 
-        <TouchableOpacity 
-            onPress={() => { resetForm(); setModalVisible(true); }} 
-            className="flex-row items-center bg-blue-600 hover:bg-blue-700 px-5 py-2.5 rounded-lg shadow-sm transition-all"
-        >
-          <Feather name="plus" size={18} color="#FFF" />
-          <Text className="text-white font-bold ml-2">Add Product</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* === CONTENT === */}
-      <ScrollView className="flex-1 p-6" contentContainerStyle={{ paddingBottom: 50 }}>
-        
-        {/* TABLE HEADER */}
-        {isDesktop && products.length > 0 && (
-            <View className="flex-row px-6 py-3 mb-2 bg-gray-200 rounded-t-lg border-b border-gray-300">
-                <Text className="w-20 font-bold text-gray-600 text-xs uppercase">Image</Text>
-                <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">Product Name</Text>
-                <Text className="w-32 font-bold text-gray-600 text-xs uppercase">Price</Text>
-                <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">Stock</Text>
-                <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">Status</Text>
-                <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">Actions</Text>
-            </View>
-        )}
-
-        {loading ? (
-          <ActivityIndicator size="large" color="#3B82F6" className="mt-20" />
-        ) : filteredProducts.length === 0 ? (
-            <View className="items-center justify-center mt-20 opacity-50">
-                <Feather name="package" size={64} color="#9CA3AF" />
-                <Text className="text-gray-500 mt-4 text-lg">No products found.</Text>
-            </View>
-        ) : (
-          filteredProducts.map((item) => (
-            <View 
-                key={item.product_id} 
-                className={`bg-white rounded-lg mb-2 border transition-all hover:shadow-md 
-                    ${isDesktop ? 'flex-row items-center px-6 py-4' : 'p-4 flex-col items-start'}
-                    ${item.is_active ? 'border-gray-200' : 'border-red-200 bg-red-50/50'}
-                `}
-            >
-              <View className={`${isDesktop ? 'w-20 mr-4' : 'w-full items-center mb-4'}`}>
-                  <Image
-                    source={{ uri: item.image_url || 'https://via.placeholder.com/100' }}
-                    className="w-12 h-12 rounded-md bg-gray-100 border border-gray-200"
-                    resizeMode="cover"
-                  />
-              </View>
-              
-              <View className="flex-1 mr-4">
-                <Text className="font-bold text-gray-900 text-sm">{item.product_name}</Text>
-                <Text className="text-gray-500 text-xs mt-1">{item.category}</Text>
-              </View>
-
-              {/* PRICE */}
-              <View className={`${isDesktop ? 'w-32' : 'w-full flex-row justify-between mt-2'}`}>
-                 {!isDesktop && <Text className="text-gray-500 text-xs">Price:</Text>}
-                 { (item.discount_percent || 0) > 0 ? (
-                    <View>
-                        <Text className="text-gray-400 text-xs line-through">₱{item.price.toLocaleString()}</Text>
-                        <Text className="text-red-600 font-bold text-sm">
-                            ₱{(item.price * (1 - (item.discount_percent || 0) / 100)).toLocaleString(undefined, {minimumFractionDigits: 2})}
-                        </Text>
-                    </View>
-                ) : (
-                    <Text className="text-gray-900 font-bold text-sm">₱{item.price.toLocaleString()}</Text>
-                )}
-              </View>
-
-              {/* 📦 STOCK DISPLAY (From Inventory Table) */}
-              <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between mt-2'}`}>
-                 {!isDesktop && <Text className="text-gray-500 text-xs">Stock:</Text>}
-                 <View className={`px-2 py-1 rounded ${
-                    (item.inventory?.[0]?.stock_quantity || 0) > 0 ? 'bg-green-100' : 'bg-red-100'
-                 }`}>
-                    <Text className={`text-xs font-bold ${
-                        (item.inventory?.[0]?.stock_quantity || 0) > 0 ? 'text-green-700' : 'text-red-700'
-                    }`}>
-                        {item.inventory?.[0]?.stock_quantity || 0} Units
-                    </Text>
+        {/* Mobile Search Bar */}
+        {!isDesktop && (
+             <View className="bg-white px-4 pb-4 border-b border-gray-200 z-20">
+                 <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200">
+                    <Feather name="search" size={18} color="#9CA3AF" style={{marginRight: 8}} />
+                    <TextInput 
+                        placeholder="Search products..."
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        className="flex-1 text-sm text-gray-700"
+                        placeholderTextColor="#9CA3AF"
+                    />
                  </View>
-              </View>
-
-              {/* STATUS */}
-              <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between items-center mt-4'}`}>
-                 {!isDesktop && <Text className="text-gray-500 text-xs font-bold">Visibility</Text>}
-                 <Switch
-                    trackColor={{ false: "#EF4444", true: "#10B981" }}
-                    thumbColor={"#FFFFFF"}
-                    onValueChange={() => toggleProductStatus(item.product_id, item.is_active || false)}
-                    value={item.is_active || false}
-                    style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }} 
-                 />
-              </View>
-
-              {/* ACTIONS */}
-              <View className={`${isDesktop ? 'w-24 items-center' : 'absolute top-4 right-4'}`}>
-                 <TouchableOpacity 
-                    onPress={() => openEditModal(item)}
-                    className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-                 >
-                    <Feather name="edit-2" size={18} color="#6B7280" />
-                 </TouchableOpacity>
-              </View>
-            </View>
-          ))
+             </View>
         )}
-      </ScrollView>
 
-      {/* === WEB-STYLE MODAL === */}
-      <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={() => setModalVisible(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
-            <View className="flex-1 bg-black/40 justify-center items-center p-4">
-                <View className={`bg-white rounded-2xl shadow-2xl overflow-hidden ${isDesktop ? 'w-[600px] max-h-[90%]' : 'w-full max-h-full flex-1'}`}>
-                    <View className="px-6 py-4 border-b border-gray-100 flex-row justify-between items-center bg-white">
-                        <Text className="text-lg font-bold text-gray-900">{editingId ? 'Edit Product' : 'New Product'}</Text>
-                        <TouchableOpacity onPress={() => setModalVisible(false)} className="p-1 rounded-full hover:bg-gray-100">
-                            <Feather name="x" size={24} color="#6B7280" />
-                        </TouchableOpacity>
-                    </View>
+        {/* === PRODUCT LIST === */}
+        <ScrollView className="flex-1 p-6" contentContainerStyle={{ paddingBottom: 50 }}>
+          
+          {/* TABLE HEADER */}
+          {isDesktop && products.length > 0 && (
+              <View className="flex-row px-6 py-3 mb-2 bg-gray-200 rounded-t-lg border-b border-gray-300">
+                  <Text className="w-20 font-bold text-gray-600 text-xs uppercase">Image</Text>
+                  <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">Product Name</Text>
+                  <Text className="w-32 font-bold text-gray-600 text-xs uppercase">Price</Text>
+                  <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">Stock</Text>
+                  <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">Status</Text>
+                  <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">Actions</Text>
+              </View>
+          )}
 
-                    <ScrollView className="p-6" showsVerticalScrollIndicator={false}>
-                        <View className="flex-row gap-6 mb-6">
-                            <TouchableOpacity onPress={pickImage} className="w-32 h-32 bg-gray-50 rounded-xl border-2 border-dashed border-gray-300 flex items-center justify-center hover:bg-gray-100 transition-colors">
-                                {image ? (
-                                    <Image source={{ uri: image }} className="w-full h-full rounded-lg" resizeMode="cover" />
-                                ) : (
-                                    <View className="items-center p-2">
-                                        <Feather name="camera" size={24} color="#9CA3AF" />
-                                        <Text className="text-[10px] text-gray-400 text-center mt-1">Add Photo</Text>
-                                    </View>
-                                )}
-                            </TouchableOpacity>
-                            
-                            <View className="flex-1 gap-3">
-                                <View>
-                                    <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Product Name</Text>
-                                    <TextInput value={name} onChangeText={setName} className="bg-gray-50 border border-gray-200 p-2 rounded-lg text-sm" placeholder="e.g. Cliftunes" />
-                                </View>
-                                <View>
-                                    <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Category</Text>
-                                    <TouchableOpacity onPress={() => setCategoryModalVisible(true)} className="bg-gray-50 border border-gray-200 p-2 rounded-lg flex-row justify-between items-center">
-                                        <Text className={`text-sm ${category ? "text-gray-900" : "text-gray-400"}`}>{category || "Select"}</Text>
-                                        <Feather name="chevron-down" size={16} color="#9CA3AF" />
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-                        </View>
+          {loading ? (
+            <ActivityIndicator size="large" color="#3B82F6" className="mt-20" />
+          ) : filteredProducts.length === 0 ? (
+              <View className="items-center justify-center mt-20 opacity-50">
+                  <Feather name="package" size={64} color="#9CA3AF" />
+                  <Text className="text-gray-500 mt-4 text-lg">No products found.</Text>
+              </View>
+          ) : (
+            filteredProducts.map((item) => (
+              <View 
+                  key={item.product_id} 
+                  className={`bg-white rounded-lg mb-2 border transition-all hover:shadow-md 
+                      ${isDesktop ? 'flex-row items-center px-6 py-4' : 'p-4 flex-col items-start'}
+                      ${item.is_active ? 'border-gray-200' : 'border-red-200 bg-red-50/50'}
+                  `}
+              >
+                <View className={`${isDesktop ? 'w-20 mr-4' : 'w-full items-center mb-4'}`}>
+                    <Image
+                      source={{ uri: item.image_url || 'https://via.placeholder.com/100' }}
+                      className="w-12 h-12 rounded-md bg-gray-100 border border-gray-200"
+                      resizeMode="cover"
+                    />
+                </View>
+                
+                <View className="flex-1 mr-4">
+                  <Text className="font-bold text-gray-900 text-sm">{item.product_name}</Text>
+                  <Text className="text-gray-500 text-xs mt-1">{item.category}</Text>
+                </View>
 
-                        <View className="flex-row gap-4 mb-4">
-                            <View className="flex-1">
-                                <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Price (₱)</Text>
-                                <TextInput value={price} onChangeText={setPrice} keyboardType="numeric" className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm" placeholder="0.00" />
-                            </View>
-                            
-                            {/* 📦 STOCK INPUT */}
-                            <View className="flex-1">
-                                <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Stock Quantity</Text>
-                                <TextInput value={stock} onChangeText={setStock} keyboardType="numeric" className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm" placeholder="0" />
-                            </View>
+                {/* PRICE */}
+                <View className={`${isDesktop ? 'w-32' : 'w-full flex-row justify-between mt-2'}`}>
+                    {!isDesktop && <Text className="text-gray-500 text-xs">Price:</Text>}
+                    { (item.discount_percent || 0) > 0 ? (
+                      <View>
+                          <Text className="text-gray-400 text-xs line-through">₱{item.price.toLocaleString()}</Text>
+                          <Text className="text-red-600 font-bold text-sm">
+                              ₱{(item.price * (1 - (item.discount_percent || 0) / 100)).toLocaleString(undefined, {minimumFractionDigits: 2})}
+                          </Text>
+                      </View>
+                  ) : (
+                      <Text className="text-gray-900 font-bold text-sm">₱{item.price.toLocaleString()}</Text>
+                  )}
+                </View>
 
-                            <View className="flex-1">
-                                <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Discount (%)</Text>
-                                <TextInput value={discount} onChangeText={setDiscount} keyboardType="numeric" className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm" placeholder="0" />
-                            </View>
-                        </View>
-
-                        <View className="mb-6">
-                            <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Description</Text>
-                            <TextInput value={description} onChangeText={setDescription} multiline numberOfLines={4} className="bg-gray-50 border border-gray-200 p-3 rounded-lg text-sm h-24" placeholder="Description..." style={{ textAlignVertical: 'top' }} />
-                        </View>
-                    </ScrollView>
-
-                    <View className="p-4 border-t border-gray-100 bg-gray-50 flex-row justify-end gap-3">
-                        <TouchableOpacity onPress={() => setModalVisible(false)} className="px-4 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50">
-                            <Text className="text-gray-700 font-medium">Cancel</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={handleSaveProduct} disabled={uploading} className={`px-6 py-2 rounded-lg shadow-sm ${uploading ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'}`}>
-                            {uploading ? <ActivityIndicator size="small" color="#fff"/> : <Text className="text-white font-bold">{editingId ? 'Update' : 'Create'}</Text>}
-                        </TouchableOpacity>
+                {/* STOCK DISPLAY */}
+                <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between mt-2'}`}>
+                    {!isDesktop && <Text className="text-gray-500 text-xs">Stock:</Text>}
+                    <View className={`px-2 py-1 rounded ${
+                      (item.inventory?.[0]?.stock_quantity || 0) > 0 ? 'bg-green-100' : 'bg-red-100'
+                    }`}>
+                      <Text className={`text-xs font-bold ${
+                          (item.inventory?.[0]?.stock_quantity || 0) > 0 ? 'text-green-700' : 'text-red-700'
+                      }`}>
+                          {item.inventory?.[0]?.stock_quantity || 0} Units
+                      </Text>
                     </View>
                 </View>
-            </View>
-        </KeyboardAvoidingView>
-      </Modal>
-      
-      {/* === CATEGORY SELECTION MODAL === */}
-      <Modal visible={categoryModalVisible} transparent animationType="fade" onRequestClose={() => setCategoryModalVisible(false)}>
-         <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            {/* 1. Made width wider (max-w-2xl) for desktop */}
-            <View className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden max-h-[80%]">
-                
-                <View className="p-5 border-b border-gray-100 flex-row justify-between items-center bg-gray-50">
-                    <Text className="text-lg font-bold text-gray-800">Select Category</Text>
-                    <TouchableOpacity onPress={() => setCategoryModalVisible(false)} className="p-1 bg-white rounded-full border border-gray-200">
-                        <Feather name="x" size={20} color="#666" />
+
+                {/* STATUS */}
+                <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between items-center mt-4'}`}>
+                    {!isDesktop && <Text className="text-gray-500 text-xs font-bold">Visibility</Text>}
+                    <Switch
+                      trackColor={{ false: "#EF4444", true: "#10B981" }}
+                      thumbColor={"#FFFFFF"}
+                      onValueChange={() => toggleProductStatus(item.product_id, item.is_active || false)}
+                      value={item.is_active || false}
+                      style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }} 
+                    />
+                </View>
+
+                {/* ACTIONS */}
+                <View className={`${isDesktop ? 'w-24 items-center' : 'absolute top-4 right-4'}`}>
+                    <TouchableOpacity 
+                      onPress={() => openEditModal(item)}
+                      className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                    >
+                      <Feather name="edit-2" size={18} color="#6B7280" />
                     </TouchableOpacity>
                 </View>
+              </View>
+            ))
+          )}
+        </ScrollView>
 
-                <ScrollView className="p-6">
-                    {/* 2. Changed to Flex Row + Wrap (Grid Layout) */}
-                    <View className="flex-row flex-wrap gap-3 justify-start">
-                        {CATEGORIES.map((cat, index) => {
-                            const isSelected = category === cat;
-                            return (
-                                <TouchableOpacity 
-                                    key={index} 
-                                    onPress={() => { setCategory(cat); setCategoryModalVisible(false); }}
-                                    className={`px-4 py-2.5 rounded-full border transition-all ${
-                                        isSelected 
-                                            ? 'bg-blue-600 border-blue-600 shadow-md' 
-                                            : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300'
-                                    }`}
-                                >
-                                    <Text className={`text-sm font-medium ${
-                                        isSelected ? 'text-white' : 'text-gray-700'
-                                    }`}>
-                                        {cat}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </View>
-                </ScrollView>
-                
-                <View className="p-4 bg-gray-50 border-t border-gray-100">
-                    <Text className="text-xs text-gray-400 text-center">Select the category that best fits the product.</Text>
-                </View>
+        {/* === MODALS (Rendered at the bottom of the main content view) === */}
+        
+        {/* EDIT/ADD PRODUCT MODAL */}
+        <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={() => setModalVisible(false)}>
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} className="flex-1">
+              <View className="flex-1 bg-black/40 justify-center items-center p-4">
+                  <View className={`bg-white rounded-2xl shadow-2xl overflow-hidden ${isDesktop ? 'w-[600px] max-h-[90%]' : 'w-full max-h-full flex-1'}`}>
+                      <View className="px-6 py-4 border-b border-gray-100 flex-row justify-between items-center bg-white">
+                          <Text className="text-lg font-bold text-gray-900">{editingId ? 'Edit Product' : 'New Product'}</Text>
+                          <TouchableOpacity onPress={() => setModalVisible(false)} className="p-1 rounded-full hover:bg-gray-100">
+                              <Feather name="x" size={24} color="#6B7280" />
+                          </TouchableOpacity>
+                      </View>
+
+                      <ScrollView className="p-6" showsVerticalScrollIndicator={false}>
+                          <View className="flex-row gap-6 mb-6">
+                              <TouchableOpacity onPress={pickImage} className="w-32 h-32 bg-gray-50 rounded-xl border-2 border-dashed border-gray-300 flex items-center justify-center hover:bg-gray-100 transition-colors">
+                                  {image ? (
+                                      <Image source={{ uri: image }} className="w-full h-full rounded-lg" resizeMode="cover" />
+                                  ) : (
+                                      <View className="items-center p-2">
+                                          <Feather name="camera" size={24} color="#9CA3AF" />
+                                          <Text className="text-[10px] text-gray-400 text-center mt-1">Add Photo</Text>
+                                      </View>
+                                  )}
+                              </TouchableOpacity>
+                              
+                              <View className="flex-1 gap-3">
+                                  <View>
+                                      <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Product Name</Text>
+                                      <TextInput value={name} onChangeText={setName} className="bg-gray-50 border border-gray-200 p-2 rounded-lg text-sm" placeholder="e.g. Cliftunes" />
+                                  </View>
+                                  <View>
+                                      <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Category</Text>
+                                      <TouchableOpacity onPress={() => setCategoryModalVisible(true)} className="bg-gray-50 border border-gray-200 p-2 rounded-lg flex-row justify-between items-center">
+                                          <Text className={`text-sm ${category ? "text-gray-900" : "text-gray-400"}`}>{category || "Select"}</Text>
+                                          <Feather name="chevron-down" size={16} color="#9CA3AF" />
+                                      </TouchableOpacity>
+                                  </View>
+                              </View>
+                          </View>
+
+                          <View className="flex-row gap-4 mb-4">
+                              <View className="flex-1">
+                                  <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Price (₱)</Text>
+                                  <TextInput value={price} onChangeText={setPrice} keyboardType="numeric" className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm" placeholder="0.00" />
+                              </View>
+                              
+                              <View className="flex-1">
+                                  <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Stock Quantity</Text>
+                                  <TextInput value={stock} onChangeText={setStock} keyboardType="numeric" className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm" placeholder="0" />
+                              </View>
+
+                              <View className="flex-1">
+                                  <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Discount (%)</Text>
+                                  <TextInput value={discount} onChangeText={setDiscount} keyboardType="numeric" className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm" placeholder="0" />
+                              </View>
+                          </View>
+
+                          <View className="mb-6">
+                              <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">Description</Text>
+                              <TextInput value={description} onChangeText={setDescription} multiline numberOfLines={4} className="bg-gray-50 border border-gray-200 p-3 rounded-lg text-sm h-24" placeholder="Description..." style={{ textAlignVertical: 'top' }} />
+                          </View>
+                      </ScrollView>
+
+                      <View className="p-4 border-t border-gray-100 bg-gray-50 flex-row justify-end gap-3">
+                          <TouchableOpacity onPress={() => setModalVisible(false)} className="px-4 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50">
+                              <Text className="text-gray-700 font-medium">Cancel</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={handleSaveProduct} disabled={uploading} className={`px-6 py-2 rounded-lg shadow-sm ${uploading ? 'bg-blue-400' : 'bg-blue-600 hover:bg-blue-700'}`}>
+                              {uploading ? <ActivityIndicator size="small" color="#fff"/> : <Text className="text-white font-bold">{editingId ? 'Update' : 'Create'}</Text>}
+                          </TouchableOpacity>
+                      </View>
+                  </View>
+              </View>
+          </KeyboardAvoidingView>
+        </Modal>
+        
+        {/* CATEGORY SELECTION MODAL */}
+        <Modal visible={categoryModalVisible} transparent animationType="fade" onRequestClose={() => setCategoryModalVisible(false)}>
+            <View className="flex-1 bg-black/50 justify-center items-center p-4">
+              <View className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden max-h-[80%]">
+                  <View className="p-5 border-b border-gray-100 flex-row justify-between items-center bg-gray-50">
+                      <Text className="text-lg font-bold text-gray-800">Select Category</Text>
+                      <TouchableOpacity onPress={() => setCategoryModalVisible(false)} className="p-1 bg-white rounded-full border border-gray-200">
+                          <Feather name="x" size={20} color="#666" />
+                      </TouchableOpacity>
+                  </View>
+
+                  <ScrollView className="p-6">
+                      <View className="flex-row flex-wrap gap-3 justify-start">
+                          {CATEGORIES.map((cat, index) => {
+                              const isSelected = category === cat;
+                              return (
+                                  <TouchableOpacity 
+                                      key={index} 
+                                      onPress={() => { setCategory(cat); setCategoryModalVisible(false); }}
+                                      className={`px-4 py-2.5 rounded-full border transition-all ${
+                                          isSelected 
+                                              ? 'bg-blue-600 border-blue-600 shadow-md' 
+                                              : 'bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300'
+                                      }`}
+                                  >
+                                      <Text className={`text-sm font-medium ${
+                                          isSelected ? 'text-white' : 'text-gray-700'
+                                      }`}>
+                                          {cat}
+                                      </Text>
+                                  </TouchableOpacity>
+                              );
+                          })}
+                      </View>
+                  </ScrollView>
+                  
+                  <View className="p-4 bg-gray-50 border-t border-gray-100">
+                      <Text className="text-xs text-gray-400 text-center">Select the category that best fits the product.</Text>
+                  </View>
+              </View>
             </View>
-         </View>
-      </Modal>
+        </Modal>
+
+      </View>
     </View>
   );
 }

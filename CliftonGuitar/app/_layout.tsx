@@ -1,5 +1,5 @@
 import { Stack } from "expo-router";
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Animated } from 'react-native';
 import './globals.css';
 

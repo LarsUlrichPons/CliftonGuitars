@@ -1,20 +1,21 @@
-import React, { useEffect, useState, useCallback } from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ScrollView,
-  Image,
-  Alert,
-  Platform,
-  ActivityIndicator,
-  useWindowDimensions,
-  Modal,
-  TextInput,
-  TouchableWithoutFeedback
-} from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter, Stack, useFocusEffect } from "expo-router";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+    ActivityIndicator,
+    Alert,
+    Image,
+    Modal,
+    Platform,
+    ScrollView,
+    StatusBar,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    TouchableWithoutFeedback,
+    useWindowDimensions,
+    View
+} from "react-native";
 import { supabase } from "../lib/supabase";
 
 // --- Type Definitions ---
@@ -73,7 +74,13 @@ const SEARCH_FILTERS = ["All", "Order ID", "Customer", "Item", "Payment"];
 export default function Admin_Orders() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 768;
+  const isDesktop = width >= 1024; // Matched with Customers breakpoint
+
+  // --- Sidebar State ---
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const showSidebar = isDesktop || isSidebarOpen;
+  const [activeSidebarTab, setActiveSidebarTab] = useState('orders');
+  const [currentUser, setCurrentUser] = useState<any>(null);
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,6 +115,16 @@ export default function Admin_Orders() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchFilter, setSearchFilter] = useState("All");
   const [showFilterDropdown, setShowFilterDropdown] = useState(false);
+
+  // --- Menu Items ---
+  const menuItems = [
+    { id: 'dashboard', name: 'Dashboard', icon: 'grid', route: '/Admin_DashBoard' },
+    { id: 'messages', name: 'Messages', icon: 'message-square', route: '/Admin_Messages' },
+    { id: 'products', name: 'Products', icon: 'package', route: '/Admin_Products' },
+    { id: 'orders', name: 'Orders', icon: 'shopping-cart', route: '/Admin_Orders' },
+    { id: 'customers', name: 'Customers', icon: 'users', route: '/Admin_Customers' },
+    { id: 'reports', name: 'Reports', icon: 'bar-chart-2', route: '/Admin_Reports' },
+  ];
 
   // HELPER: Send Notification
   const notifyUser = async (userId: string, title: string, message: string, type: 'update' | 'system' | 'sale' = 'update') => {
@@ -163,7 +180,9 @@ export default function Admin_Orders() {
   });
 
   const fetchOrders = async () => {
-    setLoading(true);
+    // Only set loading on initial fetch if empty to prevent flickering on updates
+    if(orders.length === 0) setLoading(true);
+    
     let query = supabase
       .from('orders')
       .select(`
@@ -258,11 +277,9 @@ export default function Admin_Orders() {
       } catch (error: any) { Alert.alert("Error", error.message); } finally { setProcessingId(null); }
   };
 
-  // --- NEW: Mark as Delivered (Update Shipment Status ONLY) ---
   const handleDeliverOrder = async (orderId: number, userId: string) => {
       setProcessingId(orderId);
       try {
-          // Update shipment status to Delivered but keep order status as 'To Receive'
           await supabase.from('shipments').update({ 
               status: 'Delivered' as any, 
               actual_delivery_date: new Date().toISOString() 
@@ -286,7 +303,6 @@ export default function Admin_Orders() {
   const handleCompleteOrder = async (orderId: number, userId: string) => {
       setProcessingId(orderId);
       try {
-          // Force complete (Admin Override)
           await supabase.from('shipments').update({ status: 'Delivered' as any, actual_delivery_date: new Date().toISOString() }).eq('order_id', orderId);
           const { error } = await supabase.from('orders').update({ status: 'Completed' as any }).eq('id', orderId);
           if (error) throw error;
@@ -324,120 +340,86 @@ export default function Admin_Orders() {
       setShowRefundDetailsModal(true);
   };
 
- // Add this helper function to restore product quantities
-const restoreProductQuantities = async (orderId: number) => {
-  try {
-    // First, get all order items with their quantities and product IDs
-    const { data: orderItems, error: itemsError } = await supabase
-      .from('order_items')
-      .select('product_id, quantity')
-      .eq('order_id', orderId);
+  const restoreProductQuantities = async (orderId: number) => {
+    try {
+      const { data: orderItems, error: itemsError } = await supabase.from('order_items').select('product_id, quantity').eq('order_id', orderId);
+      if (itemsError) throw itemsError;
 
-    if (itemsError) throw itemsError;
+      if (orderItems && orderItems.length > 0) {
+        for (const item of orderItems) {
+          if (item.product_id && item.quantity) {
+            const { data: inventory, error: inventoryError } = await supabase.from('inventory').select('inventory_id, stock_quantity').eq('product_id', item.product_id).single();
+            if (inventoryError) continue;
 
-    if (orderItems && orderItems.length > 0) {
-      // For each product in the order, restore the quantity in inventory
-      for (const item of orderItems) {
-        if (item.product_id && item.quantity) {
-          // Get current inventory quantity
-          const { data: inventory, error: inventoryError } = await supabase
-            .from('inventory')
-            .select('inventory_id, stock_quantity')
-            .eq('product_id', item.product_id)
-            .single();
-
-          if (inventoryError) {
-            console.error(`Error fetching inventory for product ${item.product_id}:`, inventoryError);
-            continue; // Skip this product but continue with others
-          }
-
-          if (inventory) {
-            // Calculate new quantity (current + ordered quantity)
-            const newQuantity = (inventory.stock_quantity || 0) + item.quantity;
-
-            // Update inventory quantity
-            const { error: updateError } = await supabase
-              .from('inventory')
-              .update({ 
-                stock_quantity: newQuantity,
-                last_update: new Date().toISOString()
-              })
-              .eq('inventory_id', inventory.inventory_id);
-
-            if (updateError) {
-              console.error(`Error updating inventory for product ${item.product_id}:`, updateError);
-            } else {
-              console.log(`Restored ${item.quantity} units to product ${item.product_id}, new quantity: ${newQuantity}`);
+            if (inventory) {
+              const newQuantity = (inventory.stock_quantity || 0) + item.quantity;
+              await supabase.from('inventory').update({ stock_quantity: newQuantity, last_update: new Date().toISOString() }).eq('inventory_id', inventory.inventory_id);
             }
-          } else {
-            console.warn(`No inventory record found for product ${item.product_id}`);
           }
         }
       }
+    } catch (error) {
+      console.error("Error restoring product quantities:", error);
+      throw error;
     }
-  } catch (error) {
-    console.error("Error restoring product quantities:", error);
-    throw error;
-  }
-};
+  };
 
-// Then modify your handleReviewRequest function to include quantity restoration:
-const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
-  setProcessingId(order.id);
-  try {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error("Admin not logged in");
+  const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejected', type: 'Cancel' | 'Return') => {
+    setProcessingId(order.id);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Admin not logged in");
 
-    const updatePayload: any = { cancellation_status: decision };
-    
-    if (decision === 'Approved') {
-      updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
+      const updatePayload: any = { cancellation_status: decision };
       
-      // RESTORE PRODUCT QUANTITIES WHEN CANCELLATION IS APPROVED
-      if (type === 'Cancel') {
-        await restoreProductQuantities(order.id);
+      if (decision === 'Approved') {
+        updatePayload.status = type === 'Cancel' ? 'Cancelled' : 'Return/Refunded';
+        if (type === 'Cancel') {
+          await restoreProductQuantities(order.id);
+        }
+        
+        const { error: refundError } = await supabase.from('refunds').insert({
+          order_id: order.id,
+          processed_by_employee_id: user.id, 
+          refund_amount: order.total_amount,
+          refund_reason: order.cancellation_reason || "Request Approved",
+          refund_proof_url: order.cancellation_proof_url 
+        });
+        if (refundError) throw refundError;
+        await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved.`);
+      } else {
+        updatePayload.cancellation_status = 'Rejected';
+        await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
       }
       
-      const { error: refundError } = await supabase.from('refunds').insert({
-        order_id: order.id,
-        processed_by_employee_id: user.id, 
-        refund_amount: order.total_amount,
-        refund_reason: order.cancellation_reason || "Request Approved",
-        refund_proof_url: order.cancellation_proof_url 
-      });
+      const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
+      if (error) throw error;
       
-      if (refundError) throw refundError;
-      await notifyUser(order.user_id, `${type} Approved ✅`, `Your request for Order #${order.id} has been approved. Product quantities have been restored to inventory.`);
-    } else {
-      updatePayload.cancellation_status = 'Rejected';
-      await notifyUser(order.user_id, `${type} Update ❌`, `Your request for Order #${order.id} was not approved.`);
+      setShowRefundModal(false); 
+      fetchOrders(); 
+      Alert.alert("Success", `Request ${decision}`);
+    } catch (error: any) { 
+      Alert.alert("Error", error.message); 
+    } finally { 
+      setProcessingId(null); 
     }
-    
-    const { error } = await supabase.from('orders').update(updatePayload).eq('id', order.id);
-    if (error) throw error;
-    
-    setShowRefundModal(false); 
-    fetchOrders(); 
-    Alert.alert("Success", `Request ${decision}${decision === 'Approved' ? ' - Product quantities restored' : ''}`);
-  } catch (error: any) { 
-    Alert.alert("Error", error.message); 
-  } finally { 
-    setProcessingId(null); 
-  }
-};
+  };
+
   const toggleExpand = (orderId: number) => {
     if (expandedOrderIds.includes(orderId)) setExpandedOrderIds(prev => prev.filter(id => id !== orderId));
     else setExpandedOrderIds(prev => [...prev, orderId]);
   };
   
   const openPaymentModal = (order: Order) => { setSelectedOrder(order); setShowPaymentModal(true); };
-  
-  const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/Admin_DashBoard');
-    }
+
+  const handleLogout = async () => {
+      await supabase.auth.signOut();
+      router.replace('/login');
+  };
+
+  const handleMenuPress = (item: any) => {
+      if (item.route) router.push(item.route as any);
+      if (!isDesktop) setIsSidebarOpen(false);
   };
 
   const getStatusColor = (status: string | null) => {
@@ -457,331 +439,464 @@ const handleReviewRequest = async (order: Order, decision: 'Approved' | 'Rejecte
       return Array.isArray(raw) ? raw[0] : raw;
   };
 
+
+  useEffect(() => {
+        const fetchUser = async () => {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (user) {
+            setCurrentUser(user);
+          }
+        };
+        fetchUser();
+      }, []);
   return (
-    <View className="flex-1 bg-gray-50">
+    <View className="flex-1 bg-gray-50 flex-row">
       <Stack.Screen options={{ headerShown: false }} />
-      
-      {showFilterDropdown && (
-          <TouchableWithoutFeedback onPress={() => setShowFilterDropdown(false)}>
-              <View className="absolute top-0 left-0 right-0 bottom-0 z-40" />
-          </TouchableWithoutFeedback>
-      )}
-      
-      {/* Header */}
-      <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center sticky top-0 z-50 shadow-sm pt-12">
-        <View className="flex-row items-center">
-            <TouchableOpacity onPress={handleBack} className="p-2 rounded-full hover:bg-gray-100 mr-4">
-               <Feather name="arrow-left" size={24} color="#374151" />
-            </TouchableOpacity>
-            <Text className="text-2xl font-bold text-gray-900">Client Orders</Text>
-        </View>
+      <StatusBar barStyle="dark-content" />
 
-        {/* SEARCH & FILTER BAR */}
-        <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200 flex-1 max-w-lg mx-4 relative z-50">
-            <TouchableOpacity 
-                onPress={() => setShowFilterDropdown(!showFilterDropdown)}
-                className="flex-row items-center border-r border-gray-300 pr-3 mr-3"
-            >
-                <Text className="text-sm font-medium text-gray-700 mr-1">{searchFilter}</Text>
-                <Feather name="chevron-down" size={16} color="#666" />
-            </TouchableOpacity>
-
-            <TextInput 
-                placeholder={`Search ${searchFilter}`} 
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                className="flex-1 text-sm text-gray-700"
-                style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
-                placeholderTextColor="#9CA3AF"
-            />
-            <Feather name="search" size={18} color="#9CA3AF" />
-
-            {/* DROPDOWN MENU */}
-            {showFilterDropdown && (
-                <View className="absolute top-12 left-0 bg-white border border-gray-200 rounded-lg shadow-xl w-40 overflow-hidden z-50">
-                    {SEARCH_FILTERS.map((option) => (
-                        <TouchableOpacity
-                            key={option}
-                            onPress={() => {
-                                setSearchFilter(option);
-                                setShowFilterDropdown(false);
-                            }}
-                            className={`px-4 py-3 border-b border-gray-50 ${searchFilter === option ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
-                        >
-                            <Text className={`text-sm ${searchFilter === option ? 'text-blue-600 font-bold' : 'text-gray-700'}`}>
-                                {option}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
+      {/* ================= SIDEBAR ================= */}
+      {showSidebar && (
+        <View className={`h-full bg-white border-r border-gray-200 z-50 ${isDesktop ? 'w-64' : 'absolute w-64 shadow-2xl'}`}>
+          <View className="p-6 border-b border-gray-100 flex-row items-center justify-between">
+            <View className="flex-row items-center">
+                <View className="w-8 h-8 bg-yellow-400 rounded-lg items-center justify-center mr-3">
+                    <Text className="font-bold text-lg">C</Text>
                 </View>
+                <Text className="text-xl font-extrabold text-gray-900">Cliftunes</Text>
+            </View>
+            {!isDesktop && (
+                <TouchableOpacity onPress={() => setIsSidebarOpen(false)}>
+                    <Feather name="x" size={24} color="#9CA3AF" />
+                </TouchableOpacity>
             )}
+          </View>
+
+          
+            {/* User Profile Card */}
+          {currentUser && (
+            <View className="px-4 py-6 border-b border-gray-50 bg-gray-50/50">
+              <View className="flex-row items-center">
+                <View className="w-10 h-10 bg-blue-600 rounded-full items-center justify-center shadow-sm">
+                  <Text className="text-white font-bold text-lg">
+                    {currentUser?.user_metadata?.username?.charAt(0).toUpperCase() || "A"}
+                  </Text>
+                </View>
+                <View className="ml-3">
+                  <Text className="text-sm font-bold text-gray-900" numberOfLines={1}>
+                     {currentUser.user_metadata?.username || "Admin User"}
+                  </Text>
+                  <Text className="text-xs text-gray-500" numberOfLines={1}>
+                     {currentUser.email}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
+
+          <ScrollView className="flex-1 px-3 pt-6">
+            <Text className="text-xs font-bold text-gray-400 uppercase mb-4 ml-3">Admin Menu</Text>
+            {menuItems.map((item) => (
+              <TouchableOpacity 
+                key={item.id}
+                onPress={() => handleMenuPress(item)}
+                className={`flex-row items-center px-4 py-3 mb-1 rounded-lg transition-all ${
+                  activeSidebarTab === item.id ? 'bg-yellow-50' : 'hover:bg-gray-50'
+                }`}
+              >
+                <Feather 
+                  name={item.icon as any} 
+                  size={20} 
+                  color={activeSidebarTab === item.id ? '#F59E0B' : '#6B7280'} 
+                />
+                <Text className={`ml-3 font-medium ${
+                  activeSidebarTab === item.id ? 'text-yellow-600' : 'text-gray-600'
+                }`}>
+                    {item.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          <View className="p-4 border-t border-gray-100">
+             <TouchableOpacity onPress={handleLogout} className="flex-row items-center px-4 py-2 text-red-500 hover:bg-red-50 rounded-lg">
+                <Feather name="log-out" size={20} color="#EF4444" />
+                <Text className="ml-3 font-medium text-red-500">Sign Out</Text>
+             </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* ================= MAIN CONTENT ================= */}
+      <View className="flex-1 h-full relative">
+      
+        {/* Dropdown Overlay for Search Filter */}
+        {showFilterDropdown && (
+            <TouchableWithoutFeedback onPress={() => setShowFilterDropdown(false)}>
+                <View className="absolute top-0 left-0 right-0 bottom-0 z-40" />
+            </TouchableWithoutFeedback>
+        )}
+
+        {/* Header Bar */}
+        <View className="bg-white px-6 py-4 border-b border-gray-200 flex-row justify-between items-center z-50 shadow-sm">
+            <View className="flex-row items-center gap-4">
+                {!isDesktop && (
+                    <TouchableOpacity onPress={() => setIsSidebarOpen(true)}>
+                        <Feather name="menu" size={24} color="#374151" />
+                    </TouchableOpacity>
+                )}
+                <Text className="text-2xl font-bold text-gray-900">Client Orders</Text>
+            </View>
+
+            {/* SEARCH & FILTER BAR */}
+            <View className="hidden md:flex flex-row items-center gap-2">
+                <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200 w-full max-w-md relative">
+                    <TouchableOpacity 
+                        onPress={() => setShowFilterDropdown(!showFilterDropdown)}
+                        className="flex-row items-center border-r border-gray-300 pr-3 mr-3"
+                    >
+                        <Text className="text-sm font-medium text-gray-700 mr-1">{searchFilter}</Text>
+                        <Feather name="chevron-down" size={16} color="#666" />
+                    </TouchableOpacity>
+
+                    <TextInput 
+                        placeholder={`Search ${searchFilter}`} 
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        className="flex-1 text-sm text-gray-700 min-w-[150px]"
+                        style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
+                        placeholderTextColor="#9CA3AF"
+                    />
+                    <Feather name="search" size={18} color="#9CA3AF" />
+
+                    {/* DROPDOWN MENU */}
+                    {showFilterDropdown && (
+                        <View className="absolute top-12 left-0 bg-white border border-gray-200 rounded-lg shadow-xl w-40 overflow-hidden z-50">
+                            {SEARCH_FILTERS.map((option) => (
+                                <TouchableOpacity
+                                    key={option}
+                                    onPress={() => {
+                                        setSearchFilter(option);
+                                        setShowFilterDropdown(false);
+                                    }}
+                                    className={`px-4 py-3 border-b border-gray-50 ${searchFilter === option ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
+                                >
+                                    <Text className={`text-sm ${searchFilter === option ? 'text-blue-600 font-bold' : 'text-gray-700'}`}>
+                                        {option}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    )}
+                </View>
+                <View className="bg-gray-100 px-3 py-1 rounded-full">
+                    <Text className="text-xs font-bold text-gray-600">{filteredOrders.length}</Text>
+                </View>
+            </View>
         </View>
 
-        <View className="bg-gray-100 px-3 py-1 rounded-full">
-             <Text className="text-xs font-bold text-gray-600">{filteredOrders.length} Orders</Text>
-        </View>
-      </View>
+        {/* Mobile Search Bar (Only shows below header on small screens) */}
+        {!isDesktop && (
+             <View className="bg-white px-4 pb-4 border-b border-gray-200 z-30">
+                 <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200 relative z-30">
+                    <TouchableOpacity 
+                        onPress={() => setShowFilterDropdown(!showFilterDropdown)}
+                        className="flex-row items-center border-r border-gray-300 pr-3 mr-3"
+                    >
+                        <Text className="text-sm font-medium text-gray-700 mr-1">{searchFilter}</Text>
+                        <Feather name="chevron-down" size={16} color="#666" />
+                    </TouchableOpacity>
+                    <TextInput 
+                        placeholder={`Search...`} 
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        className="flex-1 text-sm text-gray-700"
+                        placeholderTextColor="#9CA3AF"
+                    />
+                     {/* Mobile Dropdown */}
+                    {showFilterDropdown && (
+                        <View className="absolute top-12 left-0 bg-white border border-gray-200 rounded-lg shadow-xl w-40 overflow-hidden z-50">
+                            {SEARCH_FILTERS.map((option) => (
+                                <TouchableOpacity
+                                    key={option}
+                                    onPress={() => {
+                                        setSearchFilter(option);
+                                        setShowFilterDropdown(false);
+                                    }}
+                                    className={`px-4 py-3 border-b border-gray-50 ${searchFilter === option ? 'bg-blue-50' : 'hover:bg-gray-50'}`}
+                                >
+                                    <Text className={`text-sm ${searchFilter === option ? 'text-blue-600 font-bold' : 'text-gray-700'}`}>
+                                        {option}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    )}
+                 </View>
+             </View>
+        )}
 
-      {/* Tabs */}
-      <View className="bg-white border-b border-gray-200 z-30">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-4 py-2">
-              {TABS.map(tab => (
-                  <TouchableOpacity 
+        {/* Tabs */}
+        <View className="bg-white border-b border-gray-200 z-20">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-4 py-2">
+                {TABS.map(tab => (
+                    <TouchableOpacity 
                     key={tab} 
                     onPress={() => setActiveTab(tab)}
                     className={`mr-2 px-4 py-2 rounded-full border ${activeTab === tab ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-200'}`}
+                    >
+                        <Text className={`text-sm font-bold ${activeTab === tab ? 'text-blue-600' : 'text-gray-500'}`}>{tab}</Text>
+                    </TouchableOpacity>
+                ))}
+            </ScrollView>
+        </View>
+
+        {/* Orders List */}
+        <ScrollView className="flex-1 p-6" contentContainerStyle={{ paddingBottom: 50 }}>
+          {isDesktop && orders.length > 0 && (
+              <View className="flex-row px-6 py-3 mb-2 bg-gray-200 rounded-t-lg border-b border-gray-300">
+                  <Text className="w-20 font-bold text-gray-600 text-xs uppercase">ID</Text>
+                  <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">Customer</Text>
+                  <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">Items</Text>
+                  <Text className="w-24 font-bold text-gray-600 text-xs uppercase">Total</Text>
+                  <Text className="w-32 font-bold text-gray-600 text-xs uppercase">Payment</Text>
+                  <Text className="w-28 font-bold text-gray-600 text-xs uppercase text-center">Status</Text>
+                  <Text className="w-48 font-bold text-gray-600 text-xs uppercase text-center">Actions</Text>
+              </View>
+          )}
+
+          {loading ? (
+            <ActivityIndicator size="large" color="#3B82F6" className="mt-20" />
+          ) : orders.length === 0 ? (
+              <View className="items-center justify-center mt-20 opacity-50">
+                  <Feather name="inbox" size={64} color="#9CA3AF" />
+                  <Text className="text-gray-500 mt-4 text-lg">No orders found.</Text>
+              </View>
+          ) : (
+            filteredOrders.map((order) => {
+              const isExpanded = expandedOrderIds.includes(order.id);
+              const itemsToDisplay = isExpanded ? order.order_items : [order.order_items[0]];
+              const isProcessing = processingId === order.id;
+              
+              const hasCancelRequest = (order.cancellation_status === 'Processing' || order.cancellation_status === 'Pending');
+              const orderDate = order.created_at ? new Date(order.created_at).toLocaleDateString() : 'N/A';
+              const statusColor = getStatusColor(order.status);
+              const isRejected = order.cancellation_status === 'Rejected';
+              const isApproved = order.cancellation_status === 'Approved';
+              const hasRefundData = order.refunds && order.refunds.length > 0;
+              const canViewInfo = isRejected || isApproved || hasRefundData;
+
+              // Check if shipment is already delivered
+              const isShipmentDelivered = order.shipments?.some(shipment => 
+                  shipment.status === 'Delivered' || shipment.actual_delivery_date !== null
+              );
+
+              return (
+                  <View 
+                      key={order.id} 
+                      className={`bg-white rounded-lg mb-3 border border-gray-200 transition-all hover:shadow-md 
+                          ${isDesktop ? 'flex-row items-start px-6 py-4' : 'p-4 flex-col items-start'}
+                          ${hasCancelRequest ? 'border-orange-200 bg-orange-50/50' : ''}
+                      `}
                   >
-                      <Text className={`text-sm font-bold ${activeTab === tab ? 'text-blue-600' : 'text-gray-500'}`}>{tab}</Text>
-                  </TouchableOpacity>
-              ))}
-          </ScrollView>
-      </View>
-
-      {/* Orders List */}
-      <ScrollView className="flex-1 p-6" contentContainerStyle={{ paddingBottom: 50 }}>
-        {isDesktop && orders.length > 0 && (
-            <View className="flex-row px-6 py-3 mb-2 bg-gray-200 rounded-t-lg border-b border-gray-300">
-                <Text className="w-20 font-bold text-gray-600 text-xs uppercase">ID</Text>
-                <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">Customer</Text>
-                <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">Items</Text>
-                <Text className="w-24 font-bold text-gray-600 text-xs uppercase">Total</Text>
-                <Text className="w-32 font-bold text-gray-600 text-xs uppercase">Payment</Text>
-                <Text className="w-28 font-bold text-gray-600 text-xs uppercase text-center">Status</Text>
-                <Text className="w-48 font-bold text-gray-600 text-xs uppercase text-center">Actions</Text>
-            </View>
-        )}
-
-        {loading ? (
-          <ActivityIndicator size="large" color="#3B82F6" className="mt-20" />
-        ) : orders.length === 0 ? (
-            <View className="items-center justify-center mt-20 opacity-50">
-                <Feather name="inbox" size={64} color="#9CA3AF" />
-                <Text className="text-gray-500 mt-4 text-lg">No orders found.</Text>
-            </View>
-        ) : (
-          filteredOrders.map((order) => {
-            const isExpanded = expandedOrderIds.includes(order.id);
-            const itemsToDisplay = isExpanded ? order.order_items : [order.order_items[0]];
-            const isProcessing = processingId === order.id;
-            
-            const hasCancelRequest = (order.cancellation_status === 'Processing' || order.cancellation_status === 'Pending');
-            const orderDate = order.created_at ? new Date(order.created_at).toLocaleDateString() : 'N/A';
-            const statusColor = getStatusColor(order.status);
-            const isRejected = order.cancellation_status === 'Rejected';
-            const isApproved = order.cancellation_status === 'Approved';
-            const hasRefundData = order.refunds && order.refunds.length > 0;
-            const canViewInfo = isRejected || isApproved || hasRefundData;
-
-            // Check if shipment is already delivered
-            const isShipmentDelivered = order.shipments?.some(shipment => 
-                shipment.status === 'Delivered' || shipment.actual_delivery_date !== null
-            );
-
-            return (
-                <View 
-                    key={order.id} 
-                    className={`bg-white rounded-lg mb-3 border border-gray-200 transition-all hover:shadow-md 
-                        ${isDesktop ? 'flex-row items-start px-6 py-4' : 'p-4 flex-col items-start'}
-                        ${hasCancelRequest ? 'border-orange-200 bg-orange-50/50' : ''}
-                    `}
-                >
-                    <View className={`${isDesktop ? 'w-20 pt-2' : 'w-full mb-2 flex-row justify-between'}`}>
-                        <Text className="font-bold text-gray-500">#{order.id}</Text>
-                        {!isDesktop && (<View className={`px-2 py-1 rounded ${statusColor}`}><Text className="text-xs font-bold">{order.status || 'Unknown'}</Text></View>)}
-                    </View>
-                    <View className={`${isDesktop ? 'flex-1 pt-2' : 'w-full mb-2'}`}>
-                        <Text className="font-bold text-gray-900">{order.customers?.first_name || 'Guest'} {order.customers?.last_name || ''}</Text>
-                        <Text className="text-xs text-gray-400">{orderDate}</Text>
-                    </View>
-                    <View className={`${isDesktop ? 'flex-1' : 'w-full mb-2'}`}>
-                         {itemsToDisplay.map((item, idx) => {
-                             const product = getProductInfo(item);
-                             return (
-                                 <View key={idx} className="flex-row items-center mb-2">
-                                    {product?.image_url && <Image source={{ uri: product.image_url }} className="w-8 h-8 rounded bg-gray-100 mr-2" />}
-                                    <Text className="text-sm text-gray-600 flex-1" numberOfLines={1}>{product?.product_name || 'Unknown Item'} <Text className="font-bold text-xs text-gray-400"> x{item?.quantity}</Text></Text>
-                                 </View>
-                             );
-                         })}
-                         {order.order_items.length > 1 && (
-                             <TouchableOpacity onPress={() => toggleExpand(order.id)} className="mt-1"><Text className="text-xs text-blue-600 font-bold">{isExpanded ? 'Show Less' : `+${order.order_items.length - 1} more items`}</Text></TouchableOpacity>
-                         )}
-                    </View>
-                    <View className={`${isDesktop ? 'w-24 pt-2' : 'w-full mb-2'}`}>
-                        <Text className="font-bold text-gray-900">₱{order.total_amount.toLocaleString()}</Text>
-                    </View>
-                    <View className={`${isDesktop ? 'w-32 pt-2' : 'w-full mb-4 flex-row justify-between items-center'}`}>
-                        {!isDesktop && <Text className="text-xs text-gray-500 font-bold mr-2">Payment:</Text>}
-                        <View className="flex-col items-start">
-                            <Text className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">{order.payment_method || 'Unknown'}</Text>
-                            {order.payment_proof_url && (<TouchableOpacity onPress={() => openPaymentModal(order)} className="mt-1 flex-row items-center"><Feather name="image" size={12} color="#666" /><Text className="text-xs text-gray-500 underline ml-1">View Proof</Text></TouchableOpacity>)}
-                        </View>
-                    </View>
-                    <View className={`${isDesktop ? 'w-28 items-center pt-1' : 'hidden'}`}>
-                        <View className={`px-3 py-1 rounded-full ${statusColor}`}><Text className="text-xs font-bold">{order.status || 'Unknown'}</Text></View>
-                        {/* Status Badges */}
-                        {hasCancelRequest && <Text className="text-[10px] text-orange-600 font-bold mt-1 text-center bg-orange-100 px-1 rounded">Action Needed</Text>}
-                        {isRejected && <Text className="text-[10px] text-red-500 font-bold mt-1 text-center">Request Rejected</Text>}
-                        {isApproved && <Text className="text-[10px] text-green-600 font-bold mt-1 text-center">Request Accepted</Text>}
-                        {canViewInfo && (<TouchableOpacity onPress={() => openRefundDetails(order)} className="mt-1"><Text className="text-[10px] text-blue-600 underline font-bold text-center">View Details</Text></TouchableOpacity>)}
-                        
-                        {/* NEW: Delivery Status Badge */}
-                        {isShipmentDelivered && order.status === 'To Receive' && (
-                            <Text className="text-[10px] text-green-600 font-bold mt-1 text-center bg-green-100 px-1 rounded">
-                                Delivered - Waiting Customer
-                            </Text>
-                        )}
-                    </View>
-
-                    {/* ACTIONS */}
-                    <View className={`${isDesktop ? 'w-48 items-center flex-row justify-end gap-2 pt-1' : 'w-full flex-row justify-end gap-2 border-t border-gray-100 pt-3'}`}>
-                        
-                        {/* Standard Actions (Only if no active request) */}
-                        {order.status === 'To Pay' && !hasCancelRequest && <TouchableOpacity onPress={() => updateStatus(order.id, 'To Ship')} disabled={isProcessing} className="bg-indigo-600 px-3 py-1.5 rounded shadow-sm">{isProcessing ? <ActivityIndicator color="#fff" size="small"/> : <Text className="text-white text-xs font-bold">Confirm Payment</Text>}</TouchableOpacity>}
-                        {order.status === 'To Ship' && !hasCancelRequest && <TouchableOpacity onPress={() => handleShipOrder(order, false)} disabled={isProcessing} className="bg-blue-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"><Feather name="truck" size={12} color="white" style={{marginRight: 4}} /><Text className="text-white text-xs font-bold">Ship Order</Text></TouchableOpacity>}
-                        
-                        {/* MODIFIED: To Receive Actions */}
-                        {order.status === 'To Receive' && !hasCancelRequest && (
-                            <View className="flex-row gap-2">
-                                <TouchableOpacity onPress={() => handleShipOrder(order, false)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200">
-                                    <Feather name="edit-2" size={12} color="#666" />
-                                </TouchableOpacity>
-                                
-                                {/* Show "Mark Delivered" button if not delivered yet, otherwise show status */}
-                                {!isShipmentDelivered ? (
-                                    <TouchableOpacity 
-                                        onPress={() => handleDeliverOrder(order.id, order.user_id)} 
-                                        disabled={isProcessing}
-                                        className="bg-green-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"
-                                    >
-                                        <Feather name="package" size={12} color="white" style={{marginRight: 4}} />
-                                        <Text className="text-white text-xs font-bold">Mark Delivered</Text>
-                                    </TouchableOpacity>
-                                ) : (
-                                    <View className="bg-green-100 px-3 py-1.5 rounded border border-green-300 flex-row items-center">
-                                        <Feather name="check" size={12} color="green" style={{marginRight: 4}} />
-                                        <Text className="text-green-700 text-xs font-bold">Delivered</Text>
+                      <View className={`${isDesktop ? 'w-20 pt-2' : 'w-full mb-2 flex-row justify-between'}`}>
+                          <Text className="font-bold text-gray-500">#{order.id}</Text>
+                          {!isDesktop && (<View className={`px-2 py-1 rounded ${statusColor}`}><Text className="text-xs font-bold">{order.status || 'Unknown'}</Text></View>)}
+                      </View>
+                      <View className={`${isDesktop ? 'flex-1 pt-2' : 'w-full mb-2'}`}>
+                          <Text className="font-bold text-gray-900">{order.customers?.first_name || 'Guest'} {order.customers?.last_name || ''}</Text>
+                          <Text className="text-xs text-gray-400">{orderDate}</Text>
+                      </View>
+                      <View className={`${isDesktop ? 'flex-1' : 'w-full mb-2'}`}>
+                            {itemsToDisplay.map((item, idx) => {
+                                const product = getProductInfo(item);
+                                return (
+                                    <View key={idx} className="flex-row items-center mb-2">
+                                        {product?.image_url && <Image source={{ uri: product.image_url }} className="w-8 h-8 rounded bg-gray-100 mr-2" />}
+                                        <Text className="text-sm text-gray-600 flex-1" numberOfLines={1}>{product?.product_name || 'Unknown Item'} <Text className="font-bold text-xs text-gray-400"> x{item?.quantity}</Text></Text>
                                     </View>
-                                )}
-                            </View>
-                        )}
-                        
-                        {order.status === 'Completed' && <TouchableOpacity onPress={() => handleShipOrder(order, true)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200 flex-row items-center"><Feather name="eye" size={12} color="#666" style={{marginRight: 4}} /><Text className="text-gray-600 text-xs font-bold">Shipment</Text></TouchableOpacity>}
-                        
-                        {/* Review Request Button */}
-                        {hasCancelRequest && (
-                            <TouchableOpacity onPress={() => openRefundModal(order)} className="bg-orange-100 px-3 py-1.5 rounded-lg border border-orange-300 flex-row items-center">
-                                <Feather name="alert-circle" size={14} color="#EA580C" style={{marginRight: 4}} />
-                                <Text className="text-orange-700 text-xs font-bold">Review Request</Text>
-                            </TouchableOpacity>
-                        )}
-                        
-                        {!isDesktop && canViewInfo && <TouchableOpacity onPress={() => openRefundDetails(order)} className="bg-red-50 px-3 py-2 rounded-lg border border-red-100"><Text className="text-red-600 text-xs font-bold">View Refund Info</Text></TouchableOpacity>}
-                    </View>
-                </View>
-            );
-          })
-        )}
-      </ScrollView>
-      
-      {/* ... [MODALS - SAME AS BEFORE] ... */}
-      <Modal visible={showRefundDetailsModal} transparent animationType="fade" onRequestClose={() => setShowRefundDetailsModal(false)}>
-         <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
-                <View className="flex-row justify-between items-center mb-4">
-                    <Text className="text-xl font-bold text-gray-900">Request Details</Text>
-                    <TouchableOpacity onPress={() => setShowRefundDetailsModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
-                </View>
-                {selectedRefundInfo && (
-                    <ScrollView className="max-h-[500px]" showsVerticalScrollIndicator={false}>
-                        <View className="space-y-4">
-                            <View className={`p-3 rounded-lg flex-row justify-center items-center mb-2 ${selectedRefundInfo.status === 'Approved' ? 'bg-green-100' : 'bg-red-100'}`}>
-                                <Feather name={selectedRefundInfo.status === 'Approved' ? "check-circle" : "x-circle"} size={18} color={selectedRefundInfo.status === 'Approved' ? "green" : "red"} style={{marginRight: 8}} />
-                                <Text className={`font-bold ${selectedRefundInfo.status === 'Approved' ? 'text-green-800' : 'text-red-800'}`}>This request was {selectedRefundInfo.status}</Text>
-                            </View>
-                            <View className="flex-row gap-4">
-                                <View className="flex-1 bg-gray-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 font-bold uppercase">Date Processed</Text><Text className="text-gray-900 font-bold text-sm mt-1">{new Date(selectedRefundInfo.date).toLocaleDateString()}</Text></View>
-                                <View className="flex-1 bg-red-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 font-bold uppercase">Amount</Text><Text className="text-red-700 font-bold text-sm mt-1">₱{selectedRefundInfo.amount.toLocaleString()}</Text></View>
-                            </View>
-                            <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedRefundInfo.reason || "No reason recorded"}</Text></View>
-                            <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Proof Image</Text>{selectedRefundInfo.proofUrl ? (<TouchableOpacity onPress={() => setViewImage(selectedRefundInfo.proofUrl)}><Image source={{ uri: selectedRefundInfo.proofUrl }} className="w-full h-56 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" /><View className="absolute bottom-2 right-2 bg-black/50 px-2 py-1 rounded"><Text className="text-white text-xs">Tap to zoom</Text></View></TouchableOpacity>) : (<View className="w-full h-24 bg-gray-50 rounded-lg items-center justify-center border border-dashed border-gray-300"><Text className="text-gray-400 italic text-sm">No image proof provided</Text></View>)}</View>
-                        </View>
-                    </ScrollView>
-                )}
-            </View>
-         </View>
-      </Modal>
+                                );
+                            })}
+                            {order.order_items.length > 1 && (
+                                <TouchableOpacity onPress={() => toggleExpand(order.id)} className="mt-1"><Text className="text-xs text-blue-600 font-bold">{isExpanded ? 'Show Less' : `+${order.order_items.length - 1} more items`}</Text></TouchableOpacity>
+                            )}
+                      </View>
+                      <View className={`${isDesktop ? 'w-24 pt-2' : 'w-full mb-2'}`}>
+                          <Text className="font-bold text-gray-900">₱{order.total_amount.toLocaleString()}</Text>
+                      </View>
+                      <View className={`${isDesktop ? 'w-32 pt-2' : 'w-full mb-4 flex-row justify-between items-center'}`}>
+                          {!isDesktop && <Text className="text-xs text-gray-500 font-bold mr-2">Payment:</Text>}
+                          <View className="flex-col items-start">
+                              <Text className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">{order.payment_method || 'Unknown'}</Text>
+                              {order.payment_proof_url && (<TouchableOpacity onPress={() => openPaymentModal(order)} className="mt-1 flex-row items-center"><Feather name="image" size={12} color="#666" /><Text className="text-xs text-gray-500 underline ml-1">View Proof</Text></TouchableOpacity>)}
+                          </View>
+                      </View>
+                      <View className={`${isDesktop ? 'w-28 items-center pt-1' : 'hidden'}`}>
+                          <View className={`px-3 py-1 rounded-full ${statusColor}`}><Text className="text-xs font-bold">{order.status || 'Unknown'}</Text></View>
+                          {/* Status Badges */}
+                          {hasCancelRequest && <Text className="text-[10px] text-orange-600 font-bold mt-1 text-center bg-orange-100 px-1 rounded">Action Needed</Text>}
+                          {isRejected && <Text className="text-[10px] text-red-500 font-bold mt-1 text-center">Request Rejected</Text>}
+                          {isApproved && <Text className="text-[10px] text-green-600 font-bold mt-1 text-center">Request Accepted</Text>}
+                          {canViewInfo && (<TouchableOpacity onPress={() => openRefundDetails(order)} className="mt-1"><Text className="text-[10px] text-blue-600 underline font-bold text-center">View Details</Text></TouchableOpacity>)}
+                          
+                          {/* NEW: Delivery Status Badge */}
+                          {isShipmentDelivered && order.status === 'To Receive' && (
+                              <Text className="text-[10px] text-green-600 font-bold mt-1 text-center bg-green-100 px-1 rounded">
+                                  Delivered - Waiting Customer
+                              </Text>
+                          )}
+                      </View>
 
-      <Modal visible={showRefundModal} transparent animationType="fade" onRequestClose={() => setShowRefundModal(false)}>
-        <View className="flex-1 bg-black/50 justify-center items-center p-4">
+                      {/* ACTIONS */}
+                      <View className={`${isDesktop ? 'w-48 items-center flex-row justify-end gap-2 pt-1' : 'w-full flex-row justify-end gap-2 border-t border-gray-100 pt-3'}`}>
+                          
+                          {/* Standard Actions (Only if no active request) */}
+                          {order.status === 'To Pay' && !hasCancelRequest && <TouchableOpacity onPress={() => updateStatus(order.id, 'To Ship')} disabled={isProcessing} className="bg-indigo-600 px-3 py-1.5 rounded shadow-sm">{isProcessing ? <ActivityIndicator color="#fff" size="small"/> : <Text className="text-white text-xs font-bold">Confirm Payment</Text>}</TouchableOpacity>}
+                          {order.status === 'To Ship' && !hasCancelRequest && <TouchableOpacity onPress={() => handleShipOrder(order, false)} disabled={isProcessing} className="bg-blue-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"><Feather name="truck" size={12} color="white" style={{marginRight: 4}} /><Text className="text-white text-xs font-bold">Ship Order</Text></TouchableOpacity>}
+                          
+                          {/* MODIFIED: To Receive Actions */}
+                          {order.status === 'To Receive' && !hasCancelRequest && (
+                              <View className="flex-row gap-2">
+                                  <TouchableOpacity onPress={() => handleShipOrder(order, false)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200">
+                                      <Feather name="edit-2" size={12} color="#666" />
+                                  </TouchableOpacity>
+                                  
+                                  {/* Show "Mark Delivered" button if not delivered yet, otherwise show status */}
+                                  {!isShipmentDelivered ? (
+                                      <TouchableOpacity 
+                                          onPress={() => handleDeliverOrder(order.id, order.user_id)} 
+                                          disabled={isProcessing}
+                                          className="bg-green-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"
+                                      >
+                                          <Feather name="package" size={12} color="white" style={{marginRight: 4}} />
+                                          <Text className="text-white text-xs font-bold">Mark Delivered</Text>
+                                      </TouchableOpacity>
+                                  ) : (
+                                      <View className="bg-green-100 px-3 py-1.5 rounded border border-green-300 flex-row items-center">
+                                          <Feather name="check" size={12} color="green" style={{marginRight: 4}} />
+                                          <Text className="text-green-700 text-xs font-bold">Delivered</Text>
+                                      </View>
+                                  )}
+                              </View>
+                          )}
+                          
+                          {order.status === 'Completed' && <TouchableOpacity onPress={() => handleShipOrder(order, true)} className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200 flex-row items-center"><Feather name="eye" size={12} color="#666" style={{marginRight: 4}} /><Text className="text-gray-600 text-xs font-bold">Shipment</Text></TouchableOpacity>}
+                          
+                          {/* Review Request Button */}
+                          {hasCancelRequest && (
+                              <TouchableOpacity onPress={() => openRefundModal(order)} className="bg-orange-100 px-3 py-1.5 rounded-lg border border-orange-300 flex-row items-center">
+                                  <Feather name="alert-circle" size={14} color="#EA580C" style={{marginRight: 4}} />
+                                  <Text className="text-orange-700 text-xs font-bold">Review Request</Text>
+                              </TouchableOpacity>
+                          )}
+                          
+                          {!isDesktop && canViewInfo && <TouchableOpacity onPress={() => openRefundDetails(order)} className="bg-red-50 px-3 py-2 rounded-lg border border-red-100"><Text className="text-red-600 text-xs font-bold">View Refund Info</Text></TouchableOpacity>}
+                      </View>
+                  </View>
+              );
+            })
+          )}
+        </ScrollView>
+        
+        {/* ... [MODALS] ... */}
+        {/* All Modals are kept exactly as they were, rendered here at the bottom of the content view */}
+        <Modal visible={showRefundDetailsModal} transparent animationType="fade" onRequestClose={() => setShowRefundDetailsModal(false)}>
+            <View className="flex-1 bg-black/50 justify-center items-center p-4">
+              <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+                  <View className="flex-row justify-between items-center mb-4">
+                      <Text className="text-xl font-bold text-gray-900">Request Details</Text>
+                      <TouchableOpacity onPress={() => setShowRefundDetailsModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
+                  </View>
+                  {selectedRefundInfo && (
+                      <ScrollView className="max-h-[500px]" showsVerticalScrollIndicator={false}>
+                          <View className="space-y-4">
+                              <View className={`p-3 rounded-lg flex-row justify-center items-center mb-2 ${selectedRefundInfo.status === 'Approved' ? 'bg-green-100' : 'bg-red-100'}`}>
+                                  <Feather name={selectedRefundInfo.status === 'Approved' ? "check-circle" : "x-circle"} size={18} color={selectedRefundInfo.status === 'Approved' ? "green" : "red"} style={{marginRight: 8}} />
+                                  <Text className={`font-bold ${selectedRefundInfo.status === 'Approved' ? 'text-green-800' : 'text-red-800'}`}>This request was {selectedRefundInfo.status}</Text>
+                              </View>
+                              <View className="flex-row gap-4">
+                                  <View className="flex-1 bg-gray-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 font-bold uppercase">Date Processed</Text><Text className="text-gray-900 font-bold text-sm mt-1">{new Date(selectedRefundInfo.date).toLocaleDateString()}</Text></View>
+                                  <View className="flex-1 bg-red-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 font-bold uppercase">Amount</Text><Text className="text-red-700 font-bold text-sm mt-1">₱{selectedRefundInfo.amount.toLocaleString()}</Text></View>
+                              </View>
+                              <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedRefundInfo.reason || "No reason recorded"}</Text></View>
+                              <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Proof Image</Text>{selectedRefundInfo.proofUrl ? (<TouchableOpacity onPress={() => setViewImage(selectedRefundInfo.proofUrl)}><Image source={{ uri: selectedRefundInfo.proofUrl }} className="w-full h-56 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" /><View className="absolute bottom-2 right-2 bg-black/50 px-2 py-1 rounded"><Text className="text-white text-xs">Tap to zoom</Text></View></TouchableOpacity>) : (<View className="w-full h-24 bg-gray-50 rounded-lg items-center justify-center border border-dashed border-gray-300"><Text className="text-gray-400 italic text-sm">No image proof provided</Text></View>)}</View>
+                          </View>
+                      </ScrollView>
+                  )}
+              </View>
+            </View>
+        </Modal>
+
+        <Modal visible={showRefundModal} transparent animationType="fade" onRequestClose={() => setShowRefundModal(false)}>
+          <View className="flex-1 bg-black/50 justify-center items-center p-4">
+              <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+                  <View className="flex-row justify-between items-center mb-4">
+                      <Text className="text-xl font-bold text-gray-900">Review Request</Text>
+                      <TouchableOpacity onPress={() => setShowRefundModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
+                  </View>
+                  {selectedOrder && (
+                      <ScrollView className="max-h-[500px]" showsVerticalScrollIndicator={false}>
+                          <View className="space-y-4">
+                              <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Customer s Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedOrder.cancellation_reason || "No reason provided"}</Text></View>
+                              <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Proof Image</Text>{selectedOrder.cancellation_proof_url ? (<TouchableOpacity onPress={() => setViewImage(selectedOrder.cancellation_proof_url)}><Image source={{ uri: selectedOrder.cancellation_proof_url }} className="w-full h-48 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" /><View className="absolute bottom-2 right-2 bg-black/50 px-2 py-1 rounded"><Text className="text-white text-xs">Tap to zoom</Text></View></TouchableOpacity>) : (<View className="w-full h-24 bg-gray-50 rounded-lg items-center justify-center border border-dashed border-gray-300"><Text className="text-gray-400 italic text-sm">No image proof provided</Text></View>)}</View>
+                              
+                              <View className="flex-row gap-3 mt-4 border-t border-gray-100 pt-4">
+                                  <TouchableOpacity 
+                                      onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Rejected', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} 
+                                      className="flex-1 bg-red-100 py-3 rounded-xl items-center border border-red-200"
+                                  >
+                                      <Text className="text-red-700 font-bold">Reject</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity 
+                                      onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Approved', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} 
+                                      className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md"
+                                  >
+                                      <Text className="text-white font-bold">Approve</Text>
+                                  </TouchableOpacity>
+                              </View>
+                          </View>
+                      </ScrollView>
+                  )}
+              </View>
+            </View>
+        </Modal>
+
+        <Modal visible={showPaymentModal} transparent animationType="fade" onRequestClose={() => setShowPaymentModal(false)}>
+          <View className="flex-1 bg-black/50 justify-center items-center p-4">
             <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
-                <View className="flex-row justify-between items-center mb-4">
-                    <Text className="text-xl font-bold text-gray-900">Review Request</Text>
-                    <TouchableOpacity onPress={() => setShowRefundModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity>
-                </View>
+                <View className="flex-row justify-between items-center mb-4"><Text className="text-xl font-bold text-gray-900">Payment Details</Text><TouchableOpacity onPress={() => setShowPaymentModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity></View>
                 {selectedOrder && (
-                    <ScrollView className="max-h-[500px]" showsVerticalScrollIndicator={false}>
-                        <View className="space-y-4">
-                            <View className="bg-gray-50 p-3 rounded-lg border border-gray-100"><Text className="text-xs text-gray-500 font-bold uppercase mb-1">Customer s Reason</Text><Text className="text-gray-800 text-sm leading-5">{selectedOrder.cancellation_reason || "No reason provided"}</Text></View>
-                            <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Proof Image</Text>{selectedOrder.cancellation_proof_url ? (<TouchableOpacity onPress={() => setViewImage(selectedOrder.cancellation_proof_url)}><Image source={{ uri: selectedOrder.cancellation_proof_url }} className="w-full h-48 rounded-lg bg-gray-100 border border-gray-200" resizeMode="cover" /><View className="absolute bottom-2 right-2 bg-black/50 px-2 py-1 rounded"><Text className="text-white text-xs">Tap to zoom</Text></View></TouchableOpacity>) : (<View className="w-full h-24 bg-gray-50 rounded-lg items-center justify-center border border-dashed border-gray-300"><Text className="text-gray-400 italic text-sm">No image proof provided</Text></View>)}</View>
-                            
-                            <View className="flex-row gap-3 mt-4 border-t border-gray-100 pt-4">
-                                <TouchableOpacity 
-                                    onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Rejected', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} 
-                                    className="flex-1 bg-red-100 py-3 rounded-xl items-center border border-red-200"
-                                >
-                                    <Text className="text-red-700 font-bold">Reject</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity 
-                                    onPress={() => selectedOrder && handleReviewRequest(selectedOrder, 'Approved', selectedOrder.status === 'Return/Refunded' ? 'Return' : 'Cancel')} 
-                                    className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md"
-                                >
-                                    <Text className="text-white font-bold">Approve</Text>
-                                </TouchableOpacity>
-                            </View>
+                    <View className="space-y-4">
+                        <View className="flex-row gap-4">
+                            <View className="flex-1 bg-blue-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">Reference No.</Text><Text className="text-blue-800 font-bold text-sm mt-1">{selectedOrder.payment_ref_no || 'N/A'}</Text></View>
+                            <View className="flex-1 bg-green-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">GCash Number</Text><Text className="text-green-800 font-bold text-sm mt-1">{selectedOrder.payment_phone_no || 'N/A'}</Text></View>
                         </View>
-                    </ScrollView>
+                        <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Screenshot</Text>{selectedOrder.payment_proof_url ? (<TouchableOpacity onPress={() => setViewImage(selectedOrder.payment_proof_url)}><Image source={{ uri: selectedOrder.payment_proof_url }} className="w-full h-64 rounded-lg bg-gray-100 border border-gray-200" resizeMode="contain" /></TouchableOpacity>) : (<Text className="text-gray-400 italic">No screenshot available</Text>)}</View>
+                    </View>
                 )}
             </View>
-         </View>
-      </Modal>
+          </View>
+        </Modal>
 
-      <Modal visible={showPaymentModal} transparent animationType="fade" onRequestClose={() => setShowPaymentModal(false)}>
-        <View className="flex-1 bg-black/50 justify-center items-center p-4">
-           <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
-               <View className="flex-row justify-between items-center mb-4"><Text className="text-xl font-bold text-gray-900">Payment Details</Text><TouchableOpacity onPress={() => setShowPaymentModal(false)}><Feather name="x" size={24} color="#666" /></TouchableOpacity></View>
-               {selectedOrder && (
-                   <View className="space-y-4">
-                       <View className="flex-row gap-4">
-                           <View className="flex-1 bg-blue-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">Reference No.</Text><Text className="text-blue-800 font-bold text-sm mt-1">{selectedOrder.payment_ref_no || 'N/A'}</Text></View>
-                           <View className="flex-1 bg-green-50 p-3 rounded-lg"><Text className="text-xs text-gray-500 uppercase font-bold">GCash Number</Text><Text className="text-green-800 font-bold text-sm mt-1">{selectedOrder.payment_phone_no || 'N/A'}</Text></View>
-                       </View>
-                       <View><Text className="text-xs text-gray-500 font-bold uppercase mb-2">Screenshot</Text>{selectedOrder.payment_proof_url ? (<TouchableOpacity onPress={() => setViewImage(selectedOrder.payment_proof_url)}><Image source={{ uri: selectedOrder.payment_proof_url }} className="w-full h-64 rounded-lg bg-gray-100 border border-gray-200" resizeMode="contain" /></TouchableOpacity>) : (<Text className="text-gray-400 italic">No screenshot available</Text>)}</View>
-                   </View>
-               )}
-           </View>
-        </View>
-      </Modal>
-
-      <Modal visible={showShipmentModal} transparent animationType="slide" onRequestClose={() => setShowShipmentModal(false)}>
-         <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
-                <Text className="text-xl font-bold text-gray-900 mb-4">{isShipmentReadOnly ? "Shipment Details" : "Edit Shipment"}</Text>
-                <View className="mb-4"><Text className="text-sm font-medium text-gray-700 mb-1">courier Name</Text><TextInput value={courier} onChangeText={setcourier} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="e.g. LBC, J&T" /></View>
-                <View className="mb-4"><Text className="text-sm font-medium text-gray-700 mb-1">Tracking Number</Text><TextInput value={trackingNumber} onChangeText={setTrackingNumber} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="TRACK-12345" /></View>
-                <View className="mb-6"><Text className="text-sm font-medium text-gray-700 mb-1">Estimated Delivery</Text><TextInput value={estimatedDate} onChangeText={setEstimatedDate} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="YYYY-MM-DD" /></View>
-                <View className="flex-row gap-3"><TouchableOpacity onPress={() => setShowShipmentModal(false)} className="flex-1 bg-gray-200 py-3 rounded-xl items-center"><Text className="text-gray-700 font-bold">Close</Text></TouchableOpacity>{!isShipmentReadOnly && <TouchableOpacity onPress={saveShipment} className="flex-1 bg-blue-600 py-3 rounded-xl items-center"><Text className="text-white font-bold">Save</Text></TouchableOpacity>}</View>
+        <Modal visible={showShipmentModal} transparent animationType="slide" onRequestClose={() => setShowShipmentModal(false)}>
+            <View className="flex-1 bg-black/50 justify-center items-center p-4">
+              <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+                  <Text className="text-xl font-bold text-gray-900 mb-4">{isShipmentReadOnly ? "Shipment Details" : "Edit Shipment"}</Text>
+                  <View className="mb-4"><Text className="text-sm font-medium text-gray-700 mb-1">courier Name</Text><TextInput value={courier} onChangeText={setcourier} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="e.g. LBC, J&T" /></View>
+                  <View className="mb-4"><Text className="text-sm font-medium text-gray-700 mb-1">Tracking Number</Text><TextInput value={trackingNumber} onChangeText={setTrackingNumber} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="TRACK-12345" /></View>
+                  <View className="mb-6"><Text className="text-sm font-medium text-gray-700 mb-1">Estimated Delivery</Text><TextInput value={estimatedDate} onChangeText={setEstimatedDate} className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? 'bg-gray-100 border-gray-200 text-gray-500' : 'border-gray-300 bg-white'}`} editable={!isShipmentReadOnly} placeholder="YYYY-MM-DD" /></View>
+                  <View className="flex-row gap-3"><TouchableOpacity onPress={() => setShowShipmentModal(false)} className="flex-1 bg-gray-200 py-3 rounded-xl items-center"><Text className="text-gray-700 font-bold">Close</Text></TouchableOpacity>{!isShipmentReadOnly && <TouchableOpacity onPress={saveShipment} className="flex-1 bg-blue-600 py-3 rounded-xl items-center"><Text className="text-white font-bold">Save</Text></TouchableOpacity>}</View>
+              </View>
             </View>
-         </View>
-      </Modal>
+        </Modal>
 
-      <Modal visible={!!viewImage} transparent={true} animationType="fade" onRequestClose={() => setViewImage(null)}>
-        <View className="flex-1 bg-black/95 justify-center items-center p-4 relative">
-            <TouchableOpacity onPress={() => setViewImage(null)} className="absolute top-10 right-6 p-3 bg-white/10 rounded-full z-50"><Feather name="x" size={24} color="white" /></TouchableOpacity>
-            {viewImage && (<Image source={{ uri: viewImage }} className="w-full h-full" resizeMode="contain" />)}
-        </View>
-      </Modal>
+        <Modal visible={!!viewImage} transparent={true} animationType="fade" onRequestClose={() => setViewImage(null)}>
+          <View className="flex-1 bg-black/95 justify-center items-center p-4 relative">
+              <TouchableOpacity onPress={() => setViewImage(null)} className="absolute top-10 right-6 p-3 bg-white/10 rounded-full z-50"><Feather name="x" size={24} color="white" /></TouchableOpacity>
+              {viewImage && (<Image source={{ uri: viewImage }} className="w-full h-full" resizeMode="contain" />)}
+          </View>
+        </Modal>
 
+      </View>
     </View>
   );
 }
