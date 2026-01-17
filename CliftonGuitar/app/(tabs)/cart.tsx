@@ -175,7 +175,7 @@ const Cart = () => {
         }));
 
         router.push({
-            pathname: "/Checkout",
+            pathname: "/Client_side/Checkout",
             params: {
                 selectedItems: JSON.stringify(checkoutData),
                 subtotal: subtotal.toString(),
@@ -266,7 +266,7 @@ const Cart = () => {
                 <View className="flex-1 items-center justify-center p-8">
                     <MaterialCommunityIcons name="cart-outline" size={80} color="#E5E7EB" />
                     <Text className="text-lg font-medium text-gray-500 mt-4">Your cart is empty</Text>
-                    <TouchableOpacity onPress={() => router.push('/products')} className="mt-6 bg-[#2E2F2A] px-8 py-3 rounded-full shadow-lg">
+                    <TouchableOpacity onPress={() => router.push('/Client_side/products')} className="mt-6 bg-[#2E2F2A] px-8 py-3 rounded-full shadow-lg">
                         <Text className="text-white font-bold text-base">Start Shopping</Text>
                     </TouchableOpacity>
                 </View>

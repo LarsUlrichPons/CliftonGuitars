@@ -22,7 +22,7 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 interface ToastProps {
     visible: boolean;
@@ -344,7 +344,7 @@ const EditProfile = () => {
     }
   };
   
-  const handlePasswordChange = () => router.push('/ChangePassword');
+  const handlePasswordChange = () => router.push('/Client_side/ChangePassword');
   
   const dismissKeyboard = () => {
     if (Platform.OS !== 'web') Keyboard.dismiss();

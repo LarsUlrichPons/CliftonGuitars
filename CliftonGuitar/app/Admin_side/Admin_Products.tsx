@@ -19,9 +19,9 @@ import {
   useWindowDimensions,
   View
 } from "react-native";
-import { supabase } from "../lib/supabase";
+import { supabase } from "../../lib/supabase";
 // 1. IMPORT SIDEBAR
-import AdminSidebar from "../components/AdminSidebar";
+import AdminSidebar from "../../components/AdminSidebar";
 
 // --- Type Definition ---
 type Product = {
@@ -46,7 +46,8 @@ const CATEGORIES = [
 export default function Admin_Products() {
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 1024; // Standardized breakpoint
+  // Breakpoint for switching between Card View and Table View
+  const isDesktop = width >= 1024; 
 
   // --- Sidebar State ---
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -78,16 +79,13 @@ export default function Admin_Products() {
   useEffect(() => {
       const fetchUser = async () => {
         const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          setCurrentUser(user);
-        }
+        if (user) setCurrentUser(user);
       };
       fetchUser();
     }, []);
 
   // --- Data Fetching ---
   const fetchProducts = async () => {
-    // Only show full loader on initial mount if empty
     if(products.length === 0) setLoading(true);
     
     const { data, error } = await supabase
@@ -109,7 +107,6 @@ export default function Admin_Products() {
     }, [])
   );
 
-  // Filter logic
   const filteredProducts = products.filter(product => 
     product.product_name.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -132,7 +129,6 @@ export default function Admin_Products() {
 
   const uploadImage = async () => {
     if (!base64Image) return image; 
-
     try {
         const fileName = `${Date.now()}.jpg`;
         const { error } = await supabase.storage
@@ -167,7 +163,6 @@ export default function Admin_Products() {
 
   const notifyWishlistUsers = async (productId: number, title: string, message: string, type: 'sale' | 'update' | 'system') => {
       const { data: wishlists } = await supabase.from('wishlist').select('user_id').eq('product_id', productId);
-
       if (wishlists && wishlists.length > 0) {
           const notifications = wishlists.map(w => ({
               user_id: w.user_id,
@@ -296,7 +291,7 @@ export default function Admin_Products() {
         
         {/* Header Bar */}
         <View className="bg-white px-8 py-4 border-b border-gray-200 flex-row justify-between items-center shadow-sm z-30">
-          <View className="flex-row items-center flex-1">
+          <View className="flex-row items-center flex-1 mr-4">
              {!isDesktop && (
                 <TouchableOpacity onPress={() => setIsSidebarOpen(true)} className="mr-4">
                     <Feather name="menu" size={24} color="#374151" />
@@ -305,22 +300,24 @@ export default function Admin_Products() {
              <Text className="text-2xl font-bold text-gray-900 mr-8">Products</Text>
              
              {/* SEARCH BAR (Desktop) */}
-             <View className="hidden md:flex flex-1 flex-row items-center bg-gray-100 rounded-full px-4 py-2 border border-gray-200 max-w-md">
-                <Feather name="search" size={18} color="#9CA3AF" style={{marginRight: 8}} />
-                <TextInput 
-                    placeholder="Search products"
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    className="flex-1 text-sm text-gray-700"
-                    placeholderTextColor="#9CA3AF"
-                    style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
-                />
-                {searchQuery.length > 0 && (
-                    <TouchableOpacity onPress={() => setSearchQuery("")}>
-                        <Feather name="x" size={16} color="#9CA3AF" />
-                    </TouchableOpacity>
-                )}
-             </View>
+             {isDesktop && (
+               <View className="flex-1 flex-row items-center bg-gray-100 rounded-full px-4 py-2 border border-gray-200 max-w-md">
+                  <Feather name="search" size={18} color="#9CA3AF" style={{marginRight: 8}} />
+                  <TextInput 
+                      placeholder="Search products"
+                      value={searchQuery}
+                      onChangeText={setSearchQuery}
+                      className="flex-1 text-sm text-gray-700"
+                      placeholderTextColor="#9CA3AF"
+                      style={Platform.OS === 'web' ? { outlineStyle: 'none' } as any : {}}
+                  />
+                  {searchQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => setSearchQuery("")}>
+                          <Feather name="x" size={16} color="#9CA3AF" />
+                      </TouchableOpacity>
+                  )}
+               </View>
+             )}
           </View>
 
           <TouchableOpacity 
@@ -351,7 +348,7 @@ export default function Admin_Products() {
         {/* === PRODUCT LIST === */}
         <ScrollView className="flex-1 p-6" contentContainerStyle={{ paddingBottom: 50 }}>
           
-          {/* TABLE HEADER */}
+          {/* TABLE HEADER (Only visible on Desktop) */}
           {isDesktop && products.length > 0 && (
               <View className="flex-row px-6 py-3 mb-2 bg-gray-200 rounded-t-lg border-b border-gray-300">
                   <Text className="w-20 font-bold text-gray-600 text-xs uppercase">Image</Text>
@@ -375,10 +372,14 @@ export default function Admin_Products() {
               <View 
                   key={item.product_id} 
                   className={`bg-white rounded-lg mb-2 border transition-all hover:shadow-md 
-                      ${isDesktop ? 'flex-row items-center px-6 py-4' : 'p-4 flex-col items-start'}
+                      ${isDesktop 
+                        ? 'flex-row items-center px-6 py-4' // Desktop: Row Layout
+                        : 'p-4 flex-col items-start'        // Mobile: Card Layout
+                      }
                       ${item.is_active ? 'border-gray-200' : 'border-red-200 bg-red-50/50'}
                   `}
               >
+                {/* 1. IMAGE */}
                 <View className={`${isDesktop ? 'w-20 mr-4' : 'w-full items-center mb-4'}`}>
                     <Image
                       source={{ uri: item.image_url || 'https://via.placeholder.com/100' }}
@@ -387,13 +388,14 @@ export default function Admin_Products() {
                     />
                 </View>
                 
-                <View className="flex-1 mr-4">
-                  <Text className="font-bold text-gray-900 text-sm">{item.product_name}</Text>
+                {/* 2. NAME & CATEGORY */}
+                <View className={`${isDesktop ? 'flex-1 mr-4' : 'w-full mb-2'}`}>
+                  <Text className="font-bold text-gray-900 text-sm" numberOfLines={2}>{item.product_name}</Text>
                   <Text className="text-gray-500 text-xs mt-1">{item.category}</Text>
                 </View>
 
-                {/* PRICE */}
-                <View className={`${isDesktop ? 'w-32' : 'w-full flex-row justify-between mt-2'}`}>
+                {/* 3. PRICE */}
+                <View className={`${isDesktop ? 'w-32' : 'w-full flex-row justify-between mb-2 border-t border-gray-50 pt-2'}`}>
                     {!isDesktop && <Text className="text-gray-500 text-xs">Price:</Text>}
                     { (item.discount_percent || 0) > 0 ? (
                       <View>
@@ -407,8 +409,8 @@ export default function Admin_Products() {
                   )}
                 </View>
 
-                {/* STOCK DISPLAY */}
-                <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between mt-2'}`}>
+                {/* 4. STOCK */}
+                <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between mb-2'}`}>
                     {!isDesktop && <Text className="text-gray-500 text-xs">Stock:</Text>}
                     <View className={`px-2 py-1 rounded ${
                       (item.inventory?.[0]?.stock_quantity || 0) > 0 ? 'bg-green-100' : 'bg-red-100'
@@ -421,8 +423,8 @@ export default function Admin_Products() {
                     </View>
                 </View>
 
-                {/* STATUS */}
-                <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between items-center mt-4'}`}>
+                {/* 5. STATUS */}
+                <View className={`${isDesktop ? 'w-24 items-center' : 'w-full flex-row justify-between items-center mb-2'}`}>
                     {!isDesktop && <Text className="text-gray-500 text-xs font-bold">Visibility</Text>}
                     <Switch
                       trackColor={{ false: "#EF4444", true: "#10B981" }}
@@ -433,7 +435,7 @@ export default function Admin_Products() {
                     />
                 </View>
 
-                {/* ACTIONS */}
+                {/* 6. ACTIONS */}
                 <View className={`${isDesktop ? 'w-24 items-center' : 'absolute top-4 right-4'}`}>
                     <TouchableOpacity 
                       onPress={() => openEditModal(item)}
@@ -447,7 +449,7 @@ export default function Admin_Products() {
           )}
         </ScrollView>
 
-        {/* === MODALS (Rendered at the bottom of the main content view) === */}
+        {/* === MODALS === */}
         
         {/* EDIT/ADD PRODUCT MODAL */}
         <Modal visible={modalVisible} transparent animationType="fade" onRequestClose={() => setModalVisible(false)}>

@@ -13,7 +13,7 @@ import {
   ActivityIndicator,
   RefreshControl // 1. Import RefreshControl
 } from "react-native";
-import { supabase } from "../lib/supabase";
+import { supabase } from "../../lib/supabase";
 
 const CATEGORY_PILLS = [
   "All", "Acoustic Guitar", "Electric Guitar", "Bass Guitar", "Ukulele", 
@@ -160,7 +160,7 @@ export default function ProductsScreen() {
                     disabled={isOutOfStock}
                     className={`w-[48%] mb-6 bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 ${isOutOfStock ? 'opacity-70' : ''}`}
                     onPress={() => router.push({
-                        pathname: "/products_detail",
+                        pathname: "/Client_side/products_detail",
                         params: { 
                             id: product.product_id,
                             name: product.product_name,

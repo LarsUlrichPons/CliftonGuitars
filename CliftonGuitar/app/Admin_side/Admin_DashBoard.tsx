@@ -3,9 +3,8 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StatusBar, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { LineChart } from "react-native-chart-kit";
-import { supabase } from '../lib/supabase';
-// 1. IMPORT THE SIDEBAR COMPONENT
-import AdminSidebar from '../components/AdminSidebar'; 
+import { supabase } from '../../lib/supabase';
+import AdminSidebar from '../../components/AdminSidebar'; 
 
 const getMonthName = (monthIndex: number) => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][monthIndex];
 
@@ -26,7 +25,7 @@ export default function Admin_DashBoard() {
       pendingShipments: 0
   });
 
-  // NEW: Widget Data States
+  // Widget Data States
   const [lowStockItems, setLowStockItems] = useState<any[]>([]);
   const [recentChats, setRecentChats] = useState<any[]>([]);
   const [attentionOrders, setAttentionOrders] = useState<{
@@ -44,6 +43,7 @@ export default function Admin_DashBoard() {
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
 
+  // Responsive Chart Width
   const chartWidth = isDesktop ? (width - 350) : (width - 48);
 
   useEffect(() => {
@@ -85,9 +85,7 @@ export default function Admin_DashBoard() {
                       labels = Array.from({ length: 12 }, (_, i) => getMonthName(i));
                       dataPoints = new Array(12).fill(0);
                       revenueData.forEach(order => {
-                          if (order.created_at) {
-                              dataPoints[new Date(order.created_at).getMonth()] += order.total_amount;
-                          }
+                          if(order.created_at) dataPoints[new Date(order.created_at).getMonth()] += order.total_amount;
                       });
                   } else {
                       const daysMap = new Map<string, number>();
@@ -108,36 +106,18 @@ export default function Admin_DashBoard() {
                   setRevenueChartData({ labels: labels, datasets: [{ data: dataPoints }] });
               }
 
-              // --- D. NEW: WIDGET DATA FETCHING ---
-              
-              // 1. Attention Needed (Pending Cancellations/Refunds)
+              // --- D. WIDGET DATA ---
               const { count: cancelCount } = await supabase.from('orders').select('*', { count: 'exact', head: true }).eq('cancellation_status', 'Pending');
-              const { count: refundCount } = await supabase.from('orders').select('*', { count: 'exact', head: true }).eq('cancellation_status', 'Processing'); // Assuming 'Processing' for returns
+              const { count: refundCount } = await supabase.from('orders').select('*', { count: 'exact', head: true }).eq('cancellation_status', 'Processing'); 
               setAttentionOrders({ cancellations: cancelCount || 0, refunds: refundCount || 0 });
 
-              // 2. Low Stock (Limit 5)
-              const { data: stockData } = await supabase
-                  .from('inventory')
-                  .select(`stock_quantity, products ( product_name, image_url )`)
-                  .lt('stock_quantity', 10) // Threshold < 10
-                  .order('stock_quantity', { ascending: true })
-                  .limit(5);
+              const { data: stockData } = await supabase.from('inventory').select(`stock_quantity, products ( product_name, image_url )`).lt('stock_quantity', 10).order('stock_quantity', { ascending: true }).limit(5);
               setLowStockItems(stockData || []);
 
-              // 3. Recent Chats (Limit 3)
-              const { data: chatData } = await supabase
-                  .from('admin_chat_list')
-                  .select('*')
-                  .order('last_message_at', { ascending: false })
-                  .limit(3);
+              const { data: chatData } = await supabase.from('admin_chat_list').select('*').order('last_message_at', { ascending: false }).limit(3);
               setRecentChats(chatData || []);
 
-              // --- E. RECENT ORDERS ---
-              const { data: recentData } = await supabase
-                .from('orders')
-                .select(`id, total_amount, status, customers ( first_name, last_name ), order_items ( products ( product_name ) )`)
-                .order('created_at', { ascending: false })
-                .limit(5);
+              const { data: recentData } = await supabase.from('orders').select(`id, total_amount, status, customers ( first_name, last_name ), order_items ( products ( product_name ) )`).order('created_at', { ascending: false }).limit(5);
               setRecentOrders(recentData || []);
 
           } catch (error) {
@@ -190,9 +170,9 @@ export default function Admin_DashBoard() {
            ) : (
                <>
                    {/* 1. MAIN STATS GRID */}
-                   <View className={`flex-row flex-wrap gap-6 mb-8 ${isDesktop ? 'justify-between' : 'justify-center'}`}>
+                   <View className="flex-row flex-wrap gap-6 mb-8">
                       {businessStats.map((stat, index) => (
-                        <View key={index} className={`bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[220px]`}>
+                        <View key={index} className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[220px]">
                            <View className="flex-row justify-between items-start mb-4">
                               <View className={`p-3 rounded-lg ${stat.bg}`}>
                                  <Feather name={stat.icon as any} size={22} color={stat.color} />
@@ -204,99 +184,98 @@ export default function Admin_DashBoard() {
                       ))}
                    </View>
 
-                   {/* 2. ATTENTION NEEDED WIDGETS (New Row) */}
-                   <View className="flex-col md:flex-row gap-6 mb-8">
+                   {/* 2. ATTENTION NEEDED WIDGETS ROW (Responsive Wrap) */}
+                   <View className="flex-row flex-wrap gap-6 mb-8">
                        
                        {/* A. CANCELLATION / REFUND ALERTS */}
-                       <View className="flex-1 bg-white p-5 rounded-xl border border-red-100 shadow-sm">
+                       <View className="bg-white p-5 rounded-xl border border-red-100 shadow-sm flex-1 min-w-[300px]">
                            <View className="flex-row items-center mb-4 border-b border-gray-100 pb-3">
                                <Feather name="alert-circle" size={20} color="#EF4444" style={{marginRight: 8}} />
                                <Text className="text-lg font-bold text-gray-900">Attention Needed</Text>
                            </View>
                            <View className="flex-row gap-4">
-                               <TouchableOpacity 
-                                   onPress={() => router.push('/Admin_Orders')} 
-                                   className="flex-1 bg-red-50 p-4 rounded-xl border border-red-100 items-center"
-                               >
+                               <TouchableOpacity onPress={() => router.push('/Admin_side/Admin_Orders')} className="flex-1 bg-red-50 p-4 rounded-xl border border-red-100 items-center">
                                    <Text className="text-2xl font-bold text-red-600">{attentionOrders.cancellations}</Text>
                                    <Text className="text-xs font-bold text-red-400 uppercase mt-1 text-center">Pending Cancels</Text>
                                </TouchableOpacity>
-                               
-                               <TouchableOpacity 
-                                   onPress={() => router.push('/Admin_Orders')} 
-                                   className="flex-1 bg-orange-50 p-4 rounded-xl border border-orange-100 items-center"
-                               >
+                               <TouchableOpacity onPress={() => router.push('/Admin_side/Admin_Orders')} className="flex-1 bg-orange-50 p-4 rounded-xl border border-orange-100 items-center">
                                    <Text className="text-2xl font-bold text-orange-600">{attentionOrders.refunds}</Text>
                                    <Text className="text-xs font-bold text-orange-400 uppercase mt-1 text-center">Return Requests</Text>
                                </TouchableOpacity>
                            </View>
                        </View>
 
-                       {/* B. LOW STOCK ALERTS */}
-                       <View className="flex-1 bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+                       {/* B. LOW STOCK ALERTS (Responsive & Vertical Scroll) */}
+                       <View className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex-1 min-w-[300px]">
                            <View className="flex-row justify-between items-center mb-4 border-b border-gray-100 pb-3">
                                <View className="flex-row items-center">
                                    <Feather name="package" size={20} color="#F59E0B" style={{marginRight: 8}} />
                                    <Text className="text-lg font-bold text-gray-900">Low Stock Alerts</Text>
                                </View>
-                               <TouchableOpacity onPress={() => router.push('/Admin_Products')}>
+                               <TouchableOpacity onPress={() => router.push('/Admin_side/Admin_Products')}>
                                    <Text className="text-blue-600 text-xs font-bold">Manage</Text>
                                </TouchableOpacity>
                            </View>
                            {lowStockItems.length === 0 ? (
                                <View className="items-center py-4"><Text className="text-gray-400 italic">Inventory looks good.</Text></View>
                            ) : (
-                               <View className="flex-col gap-2">
-                                   {lowStockItems.map((item, i) => (
-                                       <View key={i} className="flex-row items-center p-3 bg-red-50/50 rounded-lg border border-red-100">
-                                           <Image 
-                                              source={{ uri: item.products?.image_url || 'https://via.placeholder.com/50' }} 
-                                              className="w-10 h-10 rounded mr-3 bg-white" 
-                                           />
-                                           <View className="flex-1">
-                                               <Text className="text-sm font-semibold text-gray-800" numberOfLines={1}>
-                                                   {item.products?.product_name}
-                                               </Text>
+                               // Added explicit height limit and nested scrolling for vertical lists
+                               <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled={true} showsVerticalScrollIndicator={true}>
+                                   <View className="flex-col gap-2">
+                                       {lowStockItems.map((item, i) => (
+                                           <View key={i} className="flex-row items-center p-3 bg-red-50/50 rounded-lg border border-red-100">
+                                               <Image 
+                                                  source={{ uri: item.products?.image_url || 'https://via.placeholder.com/50' }} 
+                                                  className="w-10 h-10 rounded mr-3 bg-white" 
+                                                  resizeMode="cover"
+                                               />
+                                               <View className="flex-1 mr-2">
+                                                   <Text className="text-sm font-semibold text-gray-800" numberOfLines={1}>
+                                                       {item.products?.product_name}
+                                                   </Text>
+                                               </View>
+                                               <View className="items-end">
+                                                   <Text className="text-base font-bold text-red-600">{item.stock_quantity}</Text>
+                                                   <Text className="text-[10px] text-red-400 font-bold uppercase">Left</Text>
+                                               </View>
                                            </View>
-                                           <View className="items-end ml-2">
-                                               <Text className="text-base font-bold text-red-600">{item.stock_quantity}</Text>
-                                               <Text className="text-[10px] text-red-400 font-bold uppercase">Left</Text>
-                                           </View>
-                                       </View>
-                                   ))}
-                               </View>
+                                       ))}
+                                   </View>
+                               </ScrollView>
                            )}
                        </View>
 
-                       {/* C. RECENT CHATS */}
-                       <View className="flex-1 bg-white p-5 rounded-xl border border-gray-200 shadow-sm">
+                       {/* C. RECENT CHATS (Responsive) */}
+                       <View className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex-1 min-w-[300px]">
                            <View className="flex-row justify-between items-center mb-4 border-b border-gray-100 pb-3">
                                <View className="flex-row items-center">
                                    <Feather name="message-circle" size={20} color="#3B82F6" style={{marginRight: 8}} />
                                    <Text className="text-lg font-bold text-gray-900">New Messages</Text>
                                </View>
-                               <TouchableOpacity onPress={() => router.push('/Admin_Messages')}>
+                               <TouchableOpacity onPress={() => router.push('/Admin_side/Admin_Messages')}>
                                    <Text className="text-blue-600 text-xs font-bold">View All</Text>
                                </TouchableOpacity>
                            </View>
-                           <View className="gap-2">
-                               {recentChats.length === 0 ? (
-                                   <Text className="text-gray-400 italic text-center py-4">No recent messages.</Text>
-                               ) : (
-                                   recentChats.map((chat) => (
-                                       <TouchableOpacity key={chat.user_id} onPress={() => router.push('/Admin_Messages')} className="flex-row items-center p-2 hover:bg-gray-50 rounded-lg border border-transparent hover:border-gray-100">
-                                           <View className="w-8 h-8 bg-gray-200 rounded-full items-center justify-center mr-3">
-                                               {chat.avatar_url ? <Image source={{ uri: chat.avatar_url }} className="w-full h-full rounded-full" /> : <Text className="font-bold text-xs">{chat.first_name?.[0]}</Text>}
-                                           </View>
-                                           <View className="flex-1">
-                                               <Text className="text-xs font-bold text-gray-900">{chat.first_name} {chat.last_name}</Text>
-                                               <Text className="text-[10px] text-gray-500" numberOfLines={1}>{chat.last_message}</Text>
-                                           </View>
-                                           <Text className="text-[10px] text-gray-400">{new Date(chat.last_message_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</Text>
-                                       </TouchableOpacity>
-                                   ))
-                               )}
-                           </View>
+                           <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled={true}>
+                               <View className="gap-2">
+                                   {recentChats.length === 0 ? (
+                                       <Text className="text-gray-400 italic text-center py-4">No recent messages.</Text>
+                                   ) : (
+                                       recentChats.map((chat) => (
+                                           <TouchableOpacity key={chat.user_id} onPress={() => router.push('/Admin_side/Admin_Messages')} className="flex-row items-center p-2 hover:bg-gray-50 rounded-lg border border-transparent hover:border-gray-100">
+                                               <View className="w-8 h-8 bg-gray-200 rounded-full items-center justify-center mr-3">
+                                                   {chat.avatar_url ? <Image source={{ uri: chat.avatar_url }} className="w-full h-full rounded-full" /> : <Text className="font-bold text-xs">{chat.first_name?.[0]}</Text>}
+                                               </View>
+                                               <View className="flex-1">
+                                                   <Text className="text-xs font-bold text-gray-900">{chat.first_name} {chat.last_name}</Text>
+                                                   <Text className="text-[10px] text-gray-500" numberOfLines={1}>{chat.last_message}</Text>
+                                               </View>
+                                               <Text className="text-[10px] text-gray-400">{new Date(chat.last_message_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</Text>
+                                           </TouchableOpacity>
+                                       ))
+                                   )}
+                               </View>
+                           </ScrollView>
                        </View>
                    </View>
 
@@ -343,7 +322,7 @@ export default function Admin_DashBoard() {
                    <View className="bg-white rounded-xl border border-gray-200 shadow-sm mb-10 overflow-hidden">
                       <View className="p-6 border-b border-gray-100 flex-row justify-between items-center">
                          <Text className="text-lg font-bold text-gray-900">Recent Orders</Text>
-                         <TouchableOpacity onPress={() => router.push('/Admin_Orders')}>
+                         <TouchableOpacity onPress={() => router.push('/Admin_side/Admin_Orders')}>
                             <Text className="text-blue-600 font-medium">View All</Text>
                          </TouchableOpacity>
                       </View>

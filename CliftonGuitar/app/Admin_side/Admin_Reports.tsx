@@ -13,9 +13,9 @@ import {
   useWindowDimensions,
   View
 } from "react-native";
-import { supabase } from "../lib/supabase";
+import { supabase } from "../../lib/supabase";
 // 1. IMPORT SIDEBAR
-import AdminSidebar from "../components/AdminSidebar";
+import AdminSidebar from "../../components/AdminSidebar";
 
 // --- Types ---
 type ReportStats = {

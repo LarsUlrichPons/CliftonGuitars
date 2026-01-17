@@ -32,9 +32,9 @@ const ORDER_STATUS_GRID = [
 ];
 
 const MENU_LINKS = [
-    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "EditProfile" }, 
-    { label: "Edit Shipping Address", icon: "location-outline", library: "Ionicons", route: "Address" }, 
-    { label: "Contact Us", icon: "mail-outline", library: "Ionicons", route: "contactus" },
+    { label: "Edit Profile", icon: "person-outline", library: "Ionicons", route: "/Client_side/EditProfile" }, 
+    { label: "Edit Shipping Address", icon: "location-outline", library: "Ionicons", route: "/Client_side/Address" }, 
+    { label: "Contact Us", icon: "mail-outline", library: "Ionicons", route: "/Client_side/contactus" },
 ];
 
 // ==============================
@@ -57,7 +57,7 @@ const StatusIcon = ({ label, icon, library, route }: any) => {
     const handlePress = () => {
         if (route === "MyOrders") {
             router.push({
-                pathname: "/MyOrders", 
+                pathname: "/Client_side/MyOrders", 
                 params: { activeTab: label } 
             });
         } 
@@ -137,7 +137,7 @@ export default function Profile() {
             const { data: { user } } = await supabase.auth.getUser();
             
             if (!user) {
-                router.replace("/login");
+                router.replace("/Client_side/login");
                 return;
             }
 
@@ -192,7 +192,7 @@ export default function Profile() {
             const { error } = await supabase.auth.signOut();
             
             if (error) throw error;
-            router.replace("/login"); 
+            router.replace("/Client_side/login"); 
         } 
         catch (error: any) {
            console.error("Logout error",error)

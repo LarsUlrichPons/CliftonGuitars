@@ -18,7 +18,7 @@ import {
   RefreshControl // 1. Import RefreshControl
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -174,7 +174,7 @@ const Wishlist = () => {
     // Note: Assuming products_detail page accepts 'id' not 'productId' based on previous file context
     // If your detail page expects 'productId', change key below.
     router.push({
-      pathname: "/products_detail",
+      pathname: "/Client_side/products_detail",
       params: {
         id: item.product.product_id.toString(), // Adjusted to match typical DB id param
         name: item.product.product_name,

@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, Stack } from "expo-router";
 import React, { useState } from "react";
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import {
   View,
   Text,

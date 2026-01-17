@@ -16,7 +16,7 @@ import {
     RefreshControl
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "../lib/supabase";
+import { supabase } from "../../lib/supabase";
 
 // START: Type Definitions
 type SetQuantity = React.Dispatch<React.SetStateAction<number>>;
@@ -225,7 +225,7 @@ const ProductDetailScreen = () => {
                 setAddingToCart(false);
                 setShowModal(false);
                 Alert.alert("Login Required", "Please log in to add items to your cart.", [
-                    { text: "Login", onPress: () => router.push('/login') },
+                    { text: "Login", onPress: () => router.push('/Client_side/login') },
                     { text: "Cancel" }
                 ]);
                 return;
@@ -299,7 +299,7 @@ const ProductDetailScreen = () => {
         const total = subtotal + shippingFee;
 
         router.push({
-            pathname: "/Checkout",
+            pathname: "/Client_side/Checkout",
             params: {
                 selectedItems: JSON.stringify(itemForCheckout),
                 subtotal: subtotal.toString(),
@@ -324,7 +324,7 @@ const ProductDetailScreen = () => {
             if (!user) {
                 setWishlistLoading(false);
                 Alert.alert("Login Required", "Please log in to add items to your wishlist.", [
-                    { text: "Login", onPress: () => router.push('/login') },
+                    { text: "Login", onPress: () => router.push('/Client_side/login') },
                     { text: "Cancel" }
                 ]);
                 return;
@@ -366,7 +366,7 @@ const ProductDetailScreen = () => {
     };
 
     const handleNavigateToWishlist = () => {
-        router.push('/Wishlist');
+        router.push('/Client_side/Wishlist');
     };
     
     const renderStars = (rating: number, size: number = 14) => {

@@ -19,7 +19,7 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 interface ProfileFormData {
   firstName: string;
@@ -275,9 +275,9 @@ const User_Setup = () => {
   const handleCancelSetup = async () => {
     try {
       await supabase.auth.signOut();
-      router.replace('/login');
+      router.replace('/Client_side/login');
     } catch (error) {
-      router.replace('/login');
+      router.replace('/Client_side/login');
     }
   };
 

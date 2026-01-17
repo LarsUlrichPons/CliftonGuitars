@@ -19,7 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 const RateProduct = () => {
   const router = useRouter();
@@ -202,7 +202,7 @@ const RateProduct = () => {
       setShowSuccessPopup(false);
       // Navigate back to MyOrders, refreshing the 'Completed' tab
       router.replace({
-        pathname: '/MyOrders',
+        pathname: '/Client_side/MyOrders',
         params: { activeTab: 'Completed' }
       });
     });

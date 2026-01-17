@@ -13,7 +13,7 @@ import {
     View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
 // START: Interface Definition
 interface CartItem {
@@ -300,7 +300,7 @@ const Checkout = () => {
 
         if (selectedPayment === 'Gcash') {
             router.replace({
-                pathname: "/PaymentGcash", 
+                pathname: "/Client_side/PaymentGcash", 
                 params: { total: total.toString(),
                           selectedItems: JSON.stringify(checkoutItems)
                  }  
@@ -313,7 +313,7 @@ const Checkout = () => {
     };
     
     const handleAddressChange = () => {
-        router.replace('/Address');
+        router.replace('/Client_side/Address');
     }
 
     return (

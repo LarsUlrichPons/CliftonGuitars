@@ -12,7 +12,7 @@ const Splashart = () => {
     // Set a timeout to navigate to the login screen after 2.5 seconds (2500ms)
     const timer = setTimeout(() => {
       // Use replace to ensure the user cannot navigate back to the splash screen
-      router.replace("/login");
+      router.replace("/Client_side/login");
     }, 2500);
 
     // Clean up the timeout if the component unmounts before navigation occurs

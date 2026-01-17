@@ -17,7 +17,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BackHandler } from "react-native";
-import { supabase } from "../lib/supabase";
+import { supabase } from "../../lib/supabase";
 
 // --- Type Definitions ---
 type Order = {
@@ -173,7 +173,7 @@ export default function MyOrders() {
   }, [activeTab]);
 
   const handleOrderPress = (orderId: number, currentStatus: string | null) => {
-    router.push(`/OrderDetails?id=${orderId}&status=${currentStatus || ''}`);
+    router.push(`/Client_side/OrderDetails?id=${orderId}&status=${currentStatus || ''}`);
   };
 
   // ACTION: Click "Order Received"
@@ -215,12 +215,12 @@ export default function MyOrders() {
   };
   
   const handleCancelOrder = (orderId: number) => {
-    router.push(`/CancelOrder?orderId=${orderId}`);
+    router.push(`/Client_side/CancelOrder?orderId=${orderId}`);
 };
 
   const handleRateProduct = (orderId: number, productId: number) => {
     router.push({
-      pathname: "/RateProduct",
+      pathname: "/Client_side/RateProduct",
       params: { 
           orderId: orderId.toString(),
           productId: productId.toString()
@@ -229,7 +229,7 @@ export default function MyOrders() {
 };
 
   const handleRequestRefundReturn = (orderId: number) => {
-      router.push(`/Return_Refunded?orderId=${orderId}`);
+      router.push(`/Client_side/Return_Refunded?orderId=${orderId}`);
   };
 
   const getCancellationStatusColor = (status: string | null) => {

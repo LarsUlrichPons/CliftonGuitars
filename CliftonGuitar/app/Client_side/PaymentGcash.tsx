@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 import { decode } from 'base64-arraybuffer';
 
 interface OrderDetails {
@@ -410,7 +410,7 @@ const PaymentGcash = () => {
               <Text className="text-base font-bold text-black mb-3">1. Scan to Pay</Text>
               <View className="w-full items-center mb-4">
                   <View className="w-48 h-48 bg-blue-100 items-center justify-center border-2 border-green-500 rounded-md">
-                      <Image source={require('../assets/images/qrcode.jpg')} className='size-full'/>
+                      <Image source={require('@/assets/images/qrcode.jpg')} className='size-full'/>
                   </View>
               </View>
               <Text className="text-sm text-center text-gray-700 mb-4">Send exactly <Text className="font-bold">₱{amountDueDisplay}</Text> to the Gcash number below:</Text>

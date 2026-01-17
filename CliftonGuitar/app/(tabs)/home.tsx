@@ -21,7 +21,7 @@ export default function HomeScreen() {
 
   const handleCategoryPress = (category: string) => {
     router.push({
-      pathname: "/products",
+      pathname: "/Client_side/products",
       params: { category },
     });
   };
@@ -145,7 +145,7 @@ export default function HomeScreen() {
                   disabled={isOutOfStock}
                   className={`w-[48%] mb-6 bg-white rounded-xl overflow-hidden shadow-sm border border-gray-100 ${isOutOfStock ? 'opacity-70' : ''}`}
                   onPress={() => router.push({
-                    pathname: "/products_detail",
+                    pathname: "/Client_side/products_detail",
                     params: { 
                       id: product.product_id,
                       name: product.product_name,

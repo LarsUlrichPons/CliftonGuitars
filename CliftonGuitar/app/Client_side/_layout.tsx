@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import { useRef } from 'react';
 import { Animated } from 'react-native';
-import './globals.css';
+import '../globals.css';
 
 export default function RootLayout() {
   return <AnimatedStack />;
@@ -31,11 +31,8 @@ function AnimatedStack() {
         <Stack.Screen name="index" options={{ headerShown: false, animation: 'fade' }} />
         
         {/* --- ADMIN SCREENS --- */}
-        <Stack.Screen name="Admin_DashBoard" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
-        <Stack.Screen name="Admin_Products" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
-        <Stack.Screen name="Admin_Login" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
-        <Stack.Screen name="Admin_Messages" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
-        <Stack.Screen name="Admin_Customers" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
+        <Stack.Screen name="Admin_side" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
+       
         
         {/* --- CHECKOUT & DETAILS --- */}
         <Stack.Screen name="products_detail" options={{ headerShown: false, animation: 'slide_from_bottom', animationDuration: 350 }} />
@@ -60,7 +57,7 @@ function AnimatedStack() {
         {/* ForgotPassword now handles both the email entry AND the code/reset */}
         <Stack.Screen name="ForgotPassword" options={{ headerShown: false, animation: 'fade', animationDuration: 5000 }} />
         
-        {/* REMOVED: Stack.Screen name="NewPassword" - This file is deleted/unused now */}
+       
 
         <Stack.Screen name="modal" options={{ presentation: 'modal', animation: 'fade', animationDuration: 400 }} />
       </Stack>

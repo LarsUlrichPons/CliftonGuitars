@@ -1,11 +1,10 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Animated,
   ImageBackground,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   Text,
@@ -14,9 +13,9 @@ import {
   useWindowDimensions,
   View
 } from "react-native";
-import { supabase } from '../lib/supabase';
+import { supabase } from '../../lib/supabase';
 
-
+// Shake animation for errors
 const shakeAnimation = new Animated.Value(0);
 
 const startShake = () => {
@@ -39,266 +38,220 @@ const shake = {
   ],
 };
 
-const Login = () => {
+
+interface ModalProps {
+  visible: boolean;
+  title: string;
+  message: string;
+}
+
+const SuccessModal: React.FC<ModalProps> = ({ visible, title, message }) => {
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  React.useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: visible ? 1 : 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start();
+  }, [visible, opacity]);
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View
+      style={[{ opacity }]}
+      className="absolute inset-0 items-center justify-center z-50 bg-black/30" 
+      pointerEvents="box-none"
+    >
+      <View className="mx-6 max-w-sm w-full">
+        <View className="items-center justify-center bg-white rounded-xl p-8 shadow-2xl elevation-5">
+          {/* Success Icon */}
+          <View className="mb-4">
+            <Ionicons name="checkmark-circle" size={52} color="#10B981" />
+          </View>
+          
+          {/* Title */}
+          <Text className="text-2xl font-bold text-black text-center mb-3">
+            {title}
+          </Text>
+          
+          {/* Message */}
+          <Text className="text-base text-gray-600 text-center leading-6">
+            {message}
+          </Text>
+        </View>
+      </View>
+    </Animated.View>
+  );
+};
+const Signup = () => {
   const [username, setUsername] = useState<string>("");
+  const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
+  const [confirmPassword, setConfirmPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
-
-  // NEW: Custom Modal States
-  const [showCustomModal, setShowCustomModal] = useState(false);
-  const [modalConfig, setModalConfig] = useState({
-    title: '',
-    message: '',
-    type: 'info' as 'info' | 'success' | 'error'
-  });
-  const [fadeAnim] = useState(new Animated.Value(0));
   
+  
+  const [showSuccess, setShowSuccess] = useState<boolean>(false);
+
   const { width, height } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
   const isLargeScreen = width >= 768;
   const isExtraLargeScreen = width >= 1024;
 
-  // NEW: Custom Modal Functions
-  const showCustomAlert = (title: string, message: string, type: 'info' | 'success' | 'error' = 'info') => {
-    if (Platform.OS === 'web') {
-      // Fallback to browser alert for web
-      window.alert(`${title}\n\n${message}`);
+  const emailRegex = /\S+@\S+\.\S+/;
+
+ const handleSignup = async () => {
+    setError(null);
+
+    // --- 1. Validation Checks ---
+    if (!username || !email || !password || !confirmPassword) {
+      setError("Please fill in all fields.");
+      startShake();
       return;
     }
 
-    setModalConfig({ title, message, type });
-    setShowCustomModal(true);
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 300,
-      useNativeDriver: true,
-    }).start();
-  };
+    if (!emailRegex.test(email)) {
+      setError("Please enter a valid email address.");
+      startShake();
+      return;
+    }
 
-  const hideCustomAlert = () => {
-    Animated.timing(fadeAnim, {
-      toValue: 0,
-      duration: 200,
-      useNativeDriver: true,
-    }).start(() => {
-      setShowCustomModal(false);
-    });
-  };
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      startShake();
+      return;
+    }
 
-  // NEW: CustomModal Component
-  const CustomModal = () => (
-    <Modal
-      visible={showCustomModal}
-      transparent
-      animationType="none"
-      onRequestClose={hideCustomAlert}
-    >
-      <View className="flex-1 justify-center items-center bg-black/50">
-        <Animated.View 
-          style={{ 
-            opacity: fadeAnim,
-            transform: [{
-              scale: fadeAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.8, 1],
-              })
-            }]
-          }}
-          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
-        >
-          <View className="items-center mb-4">
-            <View className={`w-12 h-12 rounded-full items-center justify-center mb-3 ${
-              modalConfig.type === 'success' ? 'bg-green-100' :
-              modalConfig.type === 'error' ? 'bg-red-100' :
-              'bg-blue-100'
-            }`}>
-              <MaterialCommunityIcons 
-                name={
-                  modalConfig.type === 'success' ? 'check-circle' :
-                  modalConfig.type === 'error' ? 'close-circle' :
-                  'information'
-                } 
-                size={24} 
-                color={
-                  modalConfig.type === 'success' ? '#10B981' :
-                  modalConfig.type === 'error' ? '#EF4444' :
-                  '#3B82F6'
-                } 
-              />
-            </View>
-            <Text className="text-xl font-bold text-gray-800 text-center">
-              {modalConfig.title}
-            </Text>
-          </View>
-
-          <View className="items-center mb-6">
-            <Text className="text-base text-gray-600 text-center leading-6">
-              {modalConfig.message}
-            </Text>
-          </View>
-
-          <TouchableOpacity
-            onPress={hideCustomAlert}
-            className={`py-3 rounded-xl ${
-              modalConfig.type === 'success' ? 'bg-green-500' :
-              modalConfig.type === 'error' ? 'bg-red-500' :
-              'bg-blue-500'
-            }`}
-          >
-            <Text className="text-white text-center font-bold text-base">
-              OK
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
-    </Modal>
-  );
-
-  const handleLogin = async () => {
-    setError(null);
-    if (!username || !password) {
-      setError("Please enter both username and password.");
+    if (
+      password.length < 8 ||
+      !/[0-9]/.test(password) ||
+      !/[A-Z]/.test(password) ||
+      !/[^a-zA-Z0-9]/.test(password)
+    ) {
+      setError(
+        "Password must be at least 8 characters, with a number, capital letter, and symbol."
+      );
       startShake();
       return;
     }
 
     setSubmitting(true);
 
+    // --- 2. Supabase Integration ---
     try {
-      let loginEmail = username;
+      // Step A: Check if USERNAME is taken in the 'customers' table
+      const { data: existingUser, error: userCheckError } = await supabase
+        .from('customers')
+        .select('username')
+        .eq('username', username)
+        .maybeSingle();
 
-      // --- Step 1: Determine if input is Email or Username ---
-      
-      const isEmail = /\S+@\S+\.\S+/.test(username);
-
-      if (!isEmail) {
-        // It is a username. Look up the associated email in the 'customers' table.
-        const { data, error: lookupError } = await supabase
-          .from('customers')
-          .select('email')
-          .eq('username', username)
-          .maybeSingle(); // returns null if not found, instead of crashing
-
-        // If username doesn't exist, or has no email attached
-        if (lookupError || !data || !data.email) {
-          throw new Error("Invalid username or password.");
-        }
-
-        loginEmail = data.email;
+      if (userCheckError) throw userCheckError;
+      if (existingUser) {
+        throw new Error("This username is already taken.");
       }
 
-      // --- Step 2: Perform the actual Login ---
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: loginEmail,
+    
+      const { data: existingEmail, error: emailCheckError } = await supabase
+        .from('customers')
+        .select('email')
+        .eq('email', email)
+        .maybeSingle();
+
+      if (emailCheckError) throw emailCheckError;
+      if (existingEmail) {
+        throw new Error("This email is already taken.");
+      }
+
+      const { error: signUpError } = await supabase.auth.signUp({
+        email: email,
         password: password,
+        options: {
+          data: {
+            username: username,
+          },
+        },
       });
 
-      if (authError) {
-        // CHECK FOR UNVERIFIED EMAIL HERE 
-        if (authError.message.includes("Email not confirmed")) {
-          // CHANGED: Use custom modal instead of native alert
-          showCustomAlert(
-            "Verification Required",
-            "Please check your email to verify your account before logging in.",
-            "info"
-          );
-          return; // Stop here so we don't show the red error text
+      // Handle Supabase Auth specific errors (e.g. if email exists in Auth but not in customers table)
+      if (signUpError) {
+        if (signUpError.message.includes("already registered") || signUpError.message.includes("unique")) {
+           throw new Error("This email is already registered.");
         }
-
-        throw new Error("Invalid username or password.");
+        throw signUpError;
       }
 
-      // ============================================================
-      // Step 3
-      // Check if they have finished setting up their profile
-      // ============================================================
-      if (authData.user) {
-        const { data: profile } = await supabase
-            .from('customers')
-            .select('first_name, address') // Check key fields
-            .eq('user_id', authData.user.id)
-            .single();
-
-        // Rule: If "First Name" is missing, they haven't finished setup.
-        if (!profile || !profile.first_name) {
-            console.log("Profile incomplete. Redirecting to Setup");
-            router.replace("/User_Setup");
-        } 
-        else {
-            console.log("Profile complete. Redirecting to Home");
-            router.replace("/(tabs)/home");
-        }
-      }
+      // --- 3. Success - Show Modal Instead of Alert ---
+      setShowSuccess(true);
       
+      // Auto navigate after delay
+      setTimeout(() => {
+        setShowSuccess(false);
+        router.replace("/Client_side/login");
+      }, 2000);
 
     } catch (err: any) {
-      
-      setError("Invalid username or password."); 
-      setPassword("");
+      console.error(err);
+      setError(err.message || "An error occurred during sign up");
       startShake();
     } finally {
       setSubmitting(false);
     }
   };
 
-  const navigateToSignUp = () => router.replace("/signup");
-
- 
   const backgroundSource = isWeb 
      
     ? require('@/assets/images/catalogs/LoadingPage.jpg')
     : require('@/assets/images/catalogs/Login_SignUp_bg.png');
 
   return (
-
-    
     <ImageBackground
       source={backgroundSource}
       resizeMode="cover"
       className="flex-1"
       blurRadius={5}
-
     >
       
+      <SuccessModal 
+        visible={showSuccess}
+        title="Sign Up Successful!"
+        message="Please check your email to verify your account, then log in."
+      />
+     
       {isWeb && (
-        <View className="absolute inset-0 bg-black/30" 
-       
-      
-        />
-
-        
+        <View className="absolute inset-0 bg-black/30" />
       )}
       
       <KeyboardAvoidingView
         behavior={isWeb ? "height" : "padding"}
         className="flex-1"
-         keyboardVerticalOffset={Platform.OS === "ios" ? 60 : 0}
-        
+        keyboardVerticalOffset={0}
       >
         <ScrollView
           contentContainerStyle={{ 
             flexGrow: 1, 
-            justifyContent: 'flex-start',
-            paddingTop: height * 0.15 ,
+            justifyContent: 'center'
           }}
           className={`flex-1 ${isWeb ? 'py-2' : 'py-4'} ${isLargeScreen ? 'py-12' : ''}`}
           keyboardShouldPersistTaps="handled"
         >
-          
+          {/* Main Container */}
           <View className={`
             w-full items-center
-            
-            ${isWeb ? 'max-w-[420px] self-center mt-20' : ''} 
+            ${isWeb ? 'max-w-[420px] self-center mt-8' : ''}
             ${isLargeScreen ? 'max-w-[480px]' : ''}
             ${isExtraLargeScreen ? 'max-w-[520px]' : ''}
           `}>
             
-          
+            {/* Logo Section */}
             <View className={`
               justify-center items-center px-8
-              ${isWeb ? 'pt-4 pb-8' : 'pt-40 pb-14'} 
+              ${isWeb ? 'pt-4 pb-8' : 'pt-40 pb-14'}
               ${isLargeScreen ? 'pb-10' : ''}
             `}>
               <Text className={`
@@ -314,10 +267,10 @@ const Login = () => {
               </Text>
             </View>
 
-            {/* Form Section - Adjusted padding */}
+            {/* Signup Form */}
             <View className={`
               w-full
-              ${isWeb ? 'px-10 pb-8' : 'px-8 pb-8'} 
+              ${isWeb ? 'px-10 pb-8' : 'px-8 pb-8'}
               ${isLargeScreen ? 'px-12' : ''}
             `}>
               {/* Username Input */}
@@ -335,11 +288,31 @@ const Login = () => {
                   ${isWeb ? 'p-4 text-lg bg-white/95' : 'p-4 text-base'}
                   ${isLargeScreen ? 'p-5 text-xl rounded-2xl' : ''}
                 `}
+                returnKeyType="next"
+              />
+
+              {/* Email Input */}
+              <TextInput
+                placeholder="Email"
+                placeholderTextColor="#888"
+                value={email}
+                onChangeText={(t) => {
+                  setEmail(t);
+                  if (error) setError(null);
+                }}
+                autoCapitalize="none"
+                keyboardType="email-address"
+                className={`
+                  w-full bg-white rounded-xl text-gray-800 mb-4 shadow-md
+                  ${isWeb ? 'p-4 text-lg bg-white/95' : 'p-4 text-base'}
+                  ${isLargeScreen ? 'p-5 text-xl rounded-2xl' : ''}
+                `}
+                returnKeyType="next"
               />
 
               {/* Password Input */}
               <View className={`
-                w-full bg-white rounded-xl flex-row items-center mb-3 shadow-md
+                w-full bg-white rounded-xl flex-row items-center mb-4 shadow-md
                 ${isWeb ? 'bg-white/95' : ''}
                 ${isLargeScreen ? 'rounded-2xl' : ''}
               `}>
@@ -357,6 +330,7 @@ const Login = () => {
                     ${isWeb ? 'p-4 text-lg' : 'p-4 text-base'}
                     ${isLargeScreen ? 'p-5 text-xl' : ''}
                   `}
+                  returnKeyType="next"
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword(!showPassword)}
@@ -369,17 +343,39 @@ const Login = () => {
                   />
                 </TouchableOpacity>
               </View>
-              
-              {/* Forgot Password Link */}
-              <View className="w-full items-end mb-4">
-                <TouchableOpacity onPress={() => router.push("/ForgotPassword")}>
-                  <Text className="text-yellow-300 text-sm font-semibold underline" style={{
-                    textShadowColor: 'rgba(0, 0, 0, 0.7)',
-                    textShadowOffset: { width: 1, height: 1 },
-                    textShadowRadius: 3,
-                  }}>
-                    Forgot Password?
-                  </Text>
+
+              {/* Confirm Password Input */}
+              <View className={`
+                w-full bg-white rounded-xl flex-row items-center mb-4 shadow-md
+                ${isWeb ? 'bg-white/95' : ''}
+                ${isLargeScreen ? 'rounded-2xl' : ''}
+              `}>
+                <TextInput
+                  placeholder="Confirm Password"
+                  placeholderTextColor="#888"
+                  value={confirmPassword}
+                  onChangeText={(t) => {
+                    setConfirmPassword(t);
+                    if (error) setError(null);
+                  }}
+                  secureTextEntry={!showConfirmPassword}
+                  className={`
+                    flex-1 text-gray-800
+                    ${isWeb ? 'p-4 text-lg' : 'p-4 text-base'}
+                    ${isLargeScreen ? 'p-5 text-xl' : ''}
+                  `}
+                  returnKeyType="done"
+                  onSubmitEditing={handleSignup}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="p-3"
+                >
+                  <MaterialCommunityIcons
+                    name={showConfirmPassword ? "eye-off-outline" : "eye-outline"}
+                    size={isLargeScreen ? 28 : 24}
+                    color="#888"
+                  />
                 </TouchableOpacity>
               </View>
 
@@ -392,52 +388,52 @@ const Login = () => {
                 <View className="h-3" />
               )}
 
-              {/* Login Button */}
+              {/* Sign Up Button */}
               <Animated.View style={shake}>
                 <TouchableOpacity
-                  onPress={handleLogin}
+                  onPress={handleSignup}
+                  disabled={submitting}
                   className={`
                     w-full rounded-full items-center shadow-lg bg-yellow-400
                     ${submitting ? 'opacity-70' : ''}
                     ${isWeb ? 'p-4' : 'p-4'}
                     ${isLargeScreen ? 'p-5' : ''}
                   `}
-                  disabled={submitting}
                 >
                   <Text className={`
                     font-bold text-gray-900
                     ${isWeb ? 'text-lg' : 'text-lg'}
                     ${isLargeScreen ? 'text-xl' : ''}
                   `}>
-                    {submitting ? "Signing in..." : "Log in"}
+                    {submitting ? "Registering..." : "Sign Up"}
                   </Text>
                 </TouchableOpacity>
               </Animated.View>
 
-              {/* Sign Up Link */}
+              {/* Login Link */}
               <View className="flex-row justify-center pt-6">
                 <Text className="text-white/70 text-sm" style={{
                   textShadowColor: 'rgba(0, 0, 0, 0.7)',
                   textShadowOffset: { width: 1, height: 1 },
                   textShadowRadius: 3,
                 }}>
-                  Do not have an account?{" "}
+                  Already have an account?{" "}
                 </Text>
-                <TouchableOpacity onPress={navigateToSignUp}>
+                <TouchableOpacity onPress={() => router.replace("/Client_side/login")}>
                   <Text className="text-yellow-300 font-semibold text-sm" style={{
                     textShadowColor: 'rgba(0, 0, 0, 0.7)',
                     textShadowOffset: { width: 1, height: 1 },
                     textShadowRadius: 3,
                   }}>
-                    Sign up
+                    Log in
                   </Text>
                 </TouchableOpacity>
               </View>
               
-              {/* Policy Links - Moved closer */}
+              {/* Terms and Privacy */}
               <View className={`
-                items-center mt-10 
-                ${isWeb ? 'mt-6' : ''} 
+                items-center mt-10
+                ${isWeb ? 'mt-6' : ''}
               `}>
                 <Text className="text-white/70 text-xs text-center mb-1" style={{
                   textShadowColor: 'rgba(0, 0, 0, 0.7)',
@@ -476,11 +472,8 @@ const Login = () => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {/* NEW: Custom Modal */}
-      <CustomModal />
     </ImageBackground>
   );
 };
 
-export default Login;
+export default Signup;

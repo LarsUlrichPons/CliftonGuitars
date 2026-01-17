@@ -4,7 +4,7 @@ import { MaterialCommunityIcons, Feather } from '@expo/vector-icons'
 import { useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import * as ImagePicker from "expo-image-picker";
-import { supabase } from '../lib/supabase'
+import { supabase } from '../../lib/supabase'
 import { decode } from 'base64-arraybuffer';
 
 export default function CustomerSupport() {
