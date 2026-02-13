@@ -1,20 +1,19 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router, Stack } from "expo-router";
-import React, { useState } from "react";
-import { supabase } from '../../lib/supabase';
+import { useState } from "react";
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
+  Animated,
+  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  ImageBackground,
-  Alert,
-  Animated,
+  Text,
+  TextInput,
+  TouchableOpacity,
   useWindowDimensions,
+  View
 } from "react-native";
+import { supabase } from "../../lib/supabase";
 
 // --- Animation Logic ---
 const shakeAnimation = new Animated.Value(0);
@@ -45,9 +44,9 @@ const Admin_Login = () => {
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
-  
+
   const { width, height } = useWindowDimensions();
-  const isWeb = Platform.OS === 'web';
+  const isWeb = Platform.OS === "web";
   const isLargeScreen = width >= 768;
   const isExtraLargeScreen = width >= 1024;
 
@@ -69,9 +68,9 @@ const Admin_Login = () => {
 
       if (!isEmail) {
         const { data, error: lookupError } = await supabase
-          .from('employees') // <--- LOOKING AT EMPLOYEES TABLE
-          .select('email')
-          .eq('username', username)
+          .from("employees") // <--- LOOKING AT EMPLOYEES TABLE
+          .select("email")
+          .eq("username", username)
           .maybeSingle();
 
         if (lookupError || !data || !data.email) {
@@ -81,41 +80,43 @@ const Admin_Login = () => {
       }
 
       // 2. Log in via Supabase Auth
-      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-        email: loginEmail,
-        password: password,
-      });
+      const { data: authData, error: authError } =
+        await supabase.auth.signInWithPassword({
+          email: loginEmail,
+          password: password,
+        });
 
       if (authError) throw new Error("Invalid credentials.");
 
-     
       if (authData.user) {
         const { data: employeeData, error: roleError } = await supabase
-          .from('employees')
-          .select('role, status')
-          .eq('employee_id', authData.user.id)
+          .from("employees")
+          .select("role, status")
+          .eq("employee_id", authData.user.id)
           .single();
 
         if (roleError || !employeeData) {
-            await supabase.auth.signOut(); // Boot them out
-            throw new Error("Access Denied: Not an employee.");
+          await supabase.auth.signOut(); // Boot them out
+          throw new Error("Access Denied: Not an employee.");
         }
 
-        if (employeeData.status !== 'Active') {
-            await supabase.auth.signOut();
-            throw new Error("Access Denied: Account suspended.");
+        if (employeeData.status !== "Active") {
+          await supabase.auth.signOut();
+          throw new Error("Access Denied: Account suspended.");
         }
 
         // Optional: Check specific role
-        if (employeeData.role !== 'Employee' && employeeData.role !== 'SuperAdmin') {
-             await supabase.auth.signOut();
-             throw new Error("Access Denied: Insufficient permissions.");
+        if (
+          employeeData.role !== "Employee" &&
+          employeeData.role !== "SuperAdmin"
+        ) {
+          await supabase.auth.signOut();
+          throw new Error("Access Denied: Insufficient permissions.");
         }
       }
 
       // 4. Success - Route to Admin Dashboard
-      router.replace("/Admin_DashBoard"); 
-
+      router.replace("/Admin_side/Admin_DashBoard");
     } catch (err: any) {
       setError(err.message || "Login failed.");
       setPassword("");
@@ -125,10 +126,10 @@ const Admin_Login = () => {
     }
   };
 
-  const backgroundSource = isWeb 
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    ? require('@/assets/images/catalogs/LoadingPage.jpg')
-    : require('@/assets/images/catalogs/Login_SignUp_bg.png');
+  const backgroundSource = isWeb
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      require("@/assets/images/catalogs/LoadingPage.jpg")
+    : require("@/assets/images/catalogs/Login_SignUp_bg.png");
 
   return (
     <ImageBackground
@@ -139,36 +140,45 @@ const Admin_Login = () => {
     >
       <Stack.Screen options={{ headerShown: false }} />
       {isWeb && <View className="absolute inset-0 bg-black/30" />}
-      
+
       <KeyboardAvoidingView
         behavior={isWeb ? "height" : "padding"}
         className="flex-1"
         keyboardVerticalOffset={Platform.OS === "ios" ? 60 : 0}
       >
         <ScrollView
-          contentContainerStyle={{ 
-            flexGrow: 1, 
-            justifyContent: 'flex-start',
-            paddingTop: height * 0.15 ,
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "flex-start",
+            paddingTop: height * 0.15,
           }}
-          className={`flex-1 ${isWeb ? 'py-2' : 'py-4'} ${isLargeScreen ? 'py-12' : ''}`}
+          className={`flex-1 ${isWeb ? "py-2" : "py-4"} ${isLargeScreen ? "py-12" : ""}`}
           keyboardShouldPersistTaps="handled"
         >
-          <View className={`
+          <View
+            className={`
             w-full items-center
-            ${isWeb ? 'max-w-[420px] self-center mt-20' : ''} 
-          `}>
-            
+            ${isWeb ? "max-w-[420px] self-center mt-20" : ""} 
+          `}
+          >
             {/* Logo Section */}
             <View className={`justify-center items-center px-8 pb-10 pt-20`}>
-              <Text className={`font-extrabold text-white text-center tracking-wider text-4xl`} style={{
-                textShadowColor: 'rgba(0, 0, 0, 0.9)',
-                textShadowOffset: { width: 2, height: 2 },
-                textShadowRadius: 8,
-              }}>
+              <Text
+                className={`font-extrabold text-white text-center tracking-wider text-4xl`}
+                style={{
+                  textShadowColor: "rgba(0, 0, 0, 0.9)",
+                  textShadowOffset: { width: 2, height: 2 },
+                  textShadowRadius: 8,
+                }}
+              >
                 Admin Panel
               </Text>
-              <MaterialCommunityIcons name="shield-account" size={40} color="#FCD34D" style={{marginTop: 10}}/>
+              <MaterialCommunityIcons
+                name="shield-account"
+                size={40}
+                color="#FCD34D"
+                style={{ marginTop: 10 }}
+              />
             </View>
 
             {/* Form Section */}
@@ -185,7 +195,9 @@ const Admin_Login = () => {
                 className={`w-full bg-white rounded-xl text-gray-800 mb-4 shadow-md p-4 text-base`}
               />
 
-              <View className={`w-full bg-white rounded-xl flex-row items-center mb-3 shadow-md`}>
+              <View
+                className={`w-full bg-white rounded-xl flex-row items-center mb-3 shadow-md`}
+              >
                 <TextInput
                   placeholder="Password"
                   placeholderTextColor="#888"
@@ -197,22 +209,30 @@ const Admin_Login = () => {
                   secureTextEntry={!showPassword}
                   className={`flex-1 text-gray-800 p-4 text-base`}
                 />
-                <TouchableOpacity onPress={() => setShowPassword(!showPassword)} className="p-3">
+                <TouchableOpacity
+                  onPress={() => setShowPassword(!showPassword)}
+                  className="p-3"
+                >
                   <MaterialCommunityIcons
                     name={showPassword ? "eye-off-outline" : "eye-outline"}
-                    size={24} color="#888"
+                    size={24}
+                    color="#888"
                   />
                 </TouchableOpacity>
               </View>
-              
+
               {error ? (
-                <Text className="text-red-400 text-sm font-medium mb-3 px-1">{error}</Text>
-              ) : (<View className="h-3" />)}
+                <Text className="text-red-400 text-sm font-medium mb-3 px-1">
+                  {error}
+                </Text>
+              ) : (
+                <View className="h-3" />
+              )}
 
               <Animated.View style={shake}>
                 <TouchableOpacity
                   onPress={handleAdminLogin}
-                  className={`w-full rounded-full items-center shadow-lg bg-yellow-400 p-4 ${submitting ? 'opacity-70' : ''}`}
+                  className={`w-full rounded-full items-center shadow-lg bg-yellow-400 p-4 ${submitting ? "opacity-70" : ""}`}
                   disabled={submitting}
                 >
                   <Text className={`font-bold text-gray-900 text-lg`}>
@@ -220,9 +240,6 @@ const Admin_Login = () => {
                   </Text>
                 </TouchableOpacity>
               </Animated.View>
-
-          
-              
             </View>
           </View>
         </ScrollView>
