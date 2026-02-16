@@ -1,18 +1,18 @@
+import { supabase } from "@/lib/supabase"; // Adjusted path to match standard
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
+  // 1. Import RefreshControl
+  RefreshControl,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
-  ActivityIndicator,
-  // 1. Import RefreshControl
-  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "@/lib/supabase"; // Adjusted path to match standard
 
 // Notification type definition matching DB
 interface NotificationItem {
@@ -42,7 +42,7 @@ const CustomAlert: React.FC<CustomAlertProps> = ({
   type = "info",
   confirmText = "OK",
   onConfirm,
-  onClose
+  onClose,
 }) => {
   const [fadeAnim] = useState(new Animated.Value(0));
 
@@ -73,7 +73,7 @@ const CustomAlert: React.FC<CustomAlertProps> = ({
           iconColor: "#10B981",
           iconName: "check-circle",
           buttonBg: "bg-green-500",
-          textColor: "text-green-800"
+          textColor: "text-green-800",
         };
       case "error":
         return {
@@ -82,7 +82,7 @@ const CustomAlert: React.FC<CustomAlertProps> = ({
           iconColor: "#EF4444",
           iconName: "alert-circle",
           buttonBg: "bg-red-500",
-          textColor: "text-red-800"
+          textColor: "text-red-800",
         };
       default:
         return {
@@ -91,7 +91,7 @@ const CustomAlert: React.FC<CustomAlertProps> = ({
           iconColor: "#3B82F6",
           iconName: "information",
           buttonBg: "bg-blue-500",
-          textColor: "text-blue-800"
+          textColor: "text-blue-800",
         };
     }
   };
@@ -108,49 +108,59 @@ const CustomAlert: React.FC<CustomAlertProps> = ({
 
   return (
     <View className="absolute inset-0 justify-center items-center bg-black/50 z-50">
-      <Animated.View 
-        style={{ 
+      <Animated.View
+        style={{
           opacity: fadeAnim,
-          transform: [{ 
-            scale: fadeAnim.interpolate({ 
-              inputRange: [0, 1], 
-              outputRange: [0.8, 1] 
-            }) 
-          }] 
+          transform: [
+            {
+              scale: fadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.8, 1],
+              }),
+            },
+          ],
         }}
         className={`bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg border ${styles.borderColor}`}
       >
         <View className="items-center mb-4">
-          <View className={`w-12 h-12 ${styles.bgColor} rounded-full items-center justify-center mb-3`}>
-            <MaterialCommunityIcons 
-              name={styles.iconName as any} 
-              size={24} 
-              color={styles.iconColor} 
+          <View
+            className={`w-12 h-12 ${styles.bgColor} rounded-full items-center justify-center mb-3`}
+          >
+            <MaterialCommunityIcons
+              name={styles.iconName as any}
+              size={24}
+              color={styles.iconColor}
             />
           </View>
           <Text className="text-xl font-bold text-gray-800">{title}</Text>
         </View>
-        
+
         <View className="items-center mb-6">
-          <Text className={`text-base text-center leading-6 ${styles.textColor}`}>
+          <Text
+            className={`text-base text-center leading-6 ${styles.textColor}`}
+          >
             {message}
           </Text>
         </View>
-        
+
         <View className="flex-row gap-3">
           {onClose && (
-            <TouchableOpacity 
+            <TouchableOpacity
               onPress={onClose}
               className="flex-1 bg-gray-200 py-3 rounded-xl"
             >
-              <Text className="text-gray-700 text-center font-bold text-base">Cancel</Text>
+              <Text className="text-gray-700 text-center font-bold text-base">
+                Cancel
+              </Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity 
+          <TouchableOpacity
             onPress={handleConfirm}
             className={`flex-1 ${styles.buttonBg} py-3 rounded-xl`}
           >
-            <Text className="text-white text-center font-bold text-base">{confirmText}</Text>
+            <Text className="text-white text-center font-bold text-base">
+              {confirmText}
+            </Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
@@ -164,7 +174,11 @@ const getNotificationStyles = (type: NotificationItem["type"]) => {
     case "sale":
       return { dot: "bg-red-500", icon: "sale-outline", color: "#ef4444" };
     case "update":
-      return { dot: "bg-blue-500", icon: "truck-check-outline", color: "#3b82f6" };
+      return {
+        dot: "bg-blue-500",
+        icon: "truck-check-outline",
+        color: "#3b82f6",
+      };
     case "system":
       return { dot: "bg-gray-400", icon: "cog-outline", color: "#9ca3af" };
     default:
@@ -174,22 +188,22 @@ const getNotificationStyles = (type: NotificationItem["type"]) => {
 
 // Helper for relative time (e.g. "2h ago")
 const getRelativeTime = (dateString: string) => {
-    if (!dateString) return "";
-    const date = new Date(dateString);
-    const now = new Date();
-    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-    
-    let interval = seconds / 31536000;
-    if (interval > 1) return Math.floor(interval) + "y ago";
-    interval = seconds / 2592000;
-    if (interval > 1) return Math.floor(interval) + "mo ago";
-    interval = seconds / 86400;
-    if (interval > 1) return Math.floor(interval) + "d ago";
-    interval = seconds / 3600;
-    if (interval > 1) return Math.floor(interval) + "h ago";
-    interval = seconds / 60;
-    if (interval > 1) return Math.floor(interval) + "m ago";
-    return "Just now";
+  if (!dateString) return "";
+  const date = new Date(dateString);
+  const now = new Date();
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+  let interval = seconds / 31536000;
+  if (interval > 1) return Math.floor(interval) + "y ago";
+  interval = seconds / 2592000;
+  if (interval > 1) return Math.floor(interval) + "mo ago";
+  interval = seconds / 86400;
+  if (interval > 1) return Math.floor(interval) + "d ago";
+  interval = seconds / 3600;
+  if (interval > 1) return Math.floor(interval) + "h ago";
+  interval = seconds / 60;
+  if (interval > 1) return Math.floor(interval) + "m ago";
+  return "Just now";
 };
 
 // --- Notification Item Component ---
@@ -218,21 +232,29 @@ const NotificationItem = ({
       activeOpacity={0.7}
       className={`bg-white border-b border-gray-100 ${isPressed ? "bg-blue-50" : ""}`}
     >
-      <View className={`flex-row p-4 items-start ${!notification.is_read ? "bg-blue-50" : "bg-white"}`}>
+      <View
+        className={`flex-row p-4 items-start ${!notification.is_read ? "bg-blue-50" : "bg-white"}`}
+      >
         <View className="flex-col items-center mr-3 pt-1">
-          <View className={`w-2 h-2 rounded-full ${!notification.is_read ? dot : "bg-transparent"} mb-2`} />
-          <MaterialCommunityIcons 
-            name={icon as any} 
-            size={26} 
-            color={!notification.is_read ? color : "#9ca3af"} 
+          <View
+            className={`w-2 h-2 rounded-full ${!notification.is_read ? dot : "bg-transparent"} mb-2`}
+          />
+          <MaterialCommunityIcons
+            name={icon as any}
+            size={26}
+            color={!notification.is_read ? color : "#9ca3af"}
           />
         </View>
 
         <View className="flex-1">
-          <Text className={`text-base text-[#1a1a1a] ${!notification.is_read ? "font-extrabold" : "font-semibold"}`}>
+          <Text
+            className={`text-base text-[#1a1a1a] ${!notification.is_read ? "font-extrabold" : "font-semibold"}`}
+          >
             {notification.title}
           </Text>
-          <Text className={`text-sm mt-1 ${!notification.is_read ? "text-gray-800" : "text-gray-600"}`}>
+          <Text
+            className={`text-sm mt-1 ${!notification.is_read ? "text-gray-800" : "text-gray-600"}`}
+          >
             {notification.message}
           </Text>
           <Text className="text-xs text-gray-400 mt-2">
@@ -255,7 +277,7 @@ const Notification = () => {
   const router = useRouter();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
-  
+
   // 2. Add Refreshing State
   const [refreshing, setRefreshing] = useState(false);
 
@@ -265,10 +287,14 @@ const Notification = () => {
   const [alertConfig, setAlertConfig] = useState({
     title: "",
     message: "",
-    type: "info" as "success" | "error" | "info"
+    type: "info" as "success" | "error" | "info",
   });
 
-  const showAlert = (title: string, message: string, type: "success" | "error" | "info" = "info") => {
+  const showAlert = (
+    title: string,
+    message: string,
+    type: "success" | "error" | "info" = "info",
+  ) => {
     setAlertConfig({ title, message, type });
     if (type === "error") {
       setShowErrorAlert(true);
@@ -278,26 +304,27 @@ const Notification = () => {
   };
 
   const fetchNotifications = async () => {
-      try {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (!user) return;
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
 
-          const { data, error } = await supabase
-            .from('notifications')
-            .select('*')
-            .eq('user_id', user.id)
-            .order('created_at', { ascending: false });
+      const { data, error } = await supabase
+        .from("notifications")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
 
-          if (error) throw error;
-          
-          setNotifications((data as unknown) as NotificationItem[] || []);
+      if (error) throw error;
 
-      } catch (error) {
-          console.error("Error fetching notifications:", error);
-          showAlert("Error", "Failed to load notifications", "error");
-      } finally {
-          setLoading(false);
-      }
+      setNotifications((data as unknown as NotificationItem[]) || []);
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+      showAlert("Error", "Failed to load notifications", "error");
+    } finally {
+      setLoading(false);
+    }
   };
 
   // 3. Create onRefresh Handler
@@ -308,52 +335,52 @@ const Notification = () => {
   };
 
   useEffect(() => {
-      fetchNotifications();
+    fetchNotifications();
 
-      const subscription = supabase
-        .channel('public:notifications')
-        .on(
-          'postgres_changes',
-          { 
-            event: '*', 
-            schema: 'public', 
-            table: 'notifications' 
-          },
-          (payload) => {
-            if (payload.eventType === 'INSERT') {
-              const newNotif = payload.new as NotificationItem;
-              setNotifications(prev => [newNotif, ...prev]);
-            } else if (payload.eventType === 'UPDATE') {
-              const updatedNotif = payload.new as NotificationItem;
-              setNotifications(prev => 
-                prev.map(n => n.id === updatedNotif.id ? updatedNotif : n)
-              );
-            }
+    const subscription = supabase
+      .channel("public:notifications")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+        },
+        (payload) => {
+          if (payload.eventType === "INSERT") {
+            const newNotif = payload.new as NotificationItem;
+            setNotifications((prev) => [newNotif, ...prev]);
+          } else if (payload.eventType === "UPDATE") {
+            const updatedNotif = payload.new as NotificationItem;
+            setNotifications((prev) =>
+              prev.map((n) => (n.id === updatedNotif.id ? updatedNotif : n)),
+            );
           }
-        )
-        .subscribe();
+        },
+      )
+      .subscribe();
 
-      return () => {
-          supabase.removeChannel(subscription);
-      };
+    return () => {
+      supabase.removeChannel(subscription);
+    };
   }, []);
 
   const handleMarkAsRead = async (id: number) => {
-    setNotifications(prev => 
-      prev.map(n => n.id === id ? { ...n, is_read: true } : n)
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
     );
-    
+
     try {
       const { error } = await supabase
-        .from('notifications')
+        .from("notifications")
         .update({ is_read: true })
-        .eq('id', id);
+        .eq("id", id);
 
       if (error) throw error;
     } catch (error) {
       console.error("Error marking notification as read:", error);
-      setNotifications(prev => 
-        prev.map(n => n.id === id ? { ...n, is_read: false } : n)
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, is_read: false } : n)),
       );
       showAlert("Error", "Failed to mark notification as read", "error");
     }
@@ -364,50 +391,57 @@ const Notification = () => {
   const handleReadAll = async () => {
     if (unreadCount === 0) return;
 
-    setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
-    
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (user) {
         const { error } = await supabase
-          .from('notifications')
+          .from("notifications")
           .update({ is_read: true })
-          .eq('user_id', user.id)
-          .eq('is_read', false);
+          .eq("user_id", user.id)
+          .eq("is_read", false);
 
         if (error) throw error;
-        
+
         showAlert("Success", "All notifications marked as read", "success");
       }
     } catch (error) {
       console.error("Error marking all as read:", error);
-      fetchNotifications(); 
+      fetchNotifications();
       showAlert("Error", "Failed to mark all notifications as read", "error");
     }
   };
 
-  const unreadCount = notifications.filter(n => !n.is_read).length;
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   if (loading) {
-      return (
-          <View className="flex-1 justify-center items-center bg-white">
-              <ActivityIndicator size="large" color="#2E2F2A" />
-          </View>
-      );
+    return (
+      <View className="flex-1 justify-center items-center bg-white">
+        <ActivityIndicator size="large" color="#2E2F2A" />
+      </View>
+    );
   }
 
   return (
     <View className="flex-1 bg-gray-100">
-     
-
-      <SafeAreaView edges={["top"]} className="bg-white border-b border-gray-200 z-10">
+      <SafeAreaView
+        edges={["top"]}
+        className="bg-white border-b border-gray-200 z-10"
+      >
         <View className="flex-row items-center justify-center py-5 px-4">
           <TouchableOpacity
             onPress={handleBack}
             className="absolute left-4 p-2"
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <MaterialCommunityIcons name="chevron-left" size={30} color="#1a1a1a" />
+            <MaterialCommunityIcons
+              name="chevron-left"
+              size={30}
+              color="#1a1a1a"
+            />
           </TouchableOpacity>
 
           <Text className="text-xl font-semibold text-[#1a1a1a]">
@@ -429,21 +463,21 @@ const Notification = () => {
         </View>
       </SafeAreaView>
 
-      <ScrollView 
-        className="flex-1" 
+      <ScrollView
+        className="flex-1"
         showsVerticalScrollIndicator={false}
         // 4. Attach RefreshControl
         refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
+          <RefreshControl
+            refreshing={refreshing}
             onRefresh={onRefresh}
-            colors={['#FF9500']} // Android spinner color (Matches your theme)
-          tintColor="#FF9500"  // iOS spinner color
+            colors={["#FF9500"]} // Android spinner color (Matches your theme)
+            tintColor="#FF9500" // iOS spinner color
           />
         }
       >
         {notifications.length > 0 ? (
-          notifications.map(n => (
+          notifications.map((n) => (
             <NotificationItem
               key={n.id}
               notification={n}
@@ -452,9 +486,17 @@ const Notification = () => {
           ))
         ) : (
           <View className="p-8 items-center justify-center bg-white m-4 rounded-xl shadow-md">
-            <MaterialCommunityIcons name="bell-off-outline" size={50} color="#9ca3af" />
-            <Text className="text-lg font-medium text-gray-500 mt-3">You re all caught up!</Text>
-            <Text className="text-sm text-gray-400 mt-1">No new notifications.</Text>
+            <MaterialCommunityIcons
+              name="bell-off-outline"
+              size={50}
+              color="#9ca3af"
+            />
+            <Text className="text-lg font-medium text-gray-500 mt-3">
+              You re all caught up!
+            </Text>
+            <Text className="text-sm text-gray-400 mt-1">
+              No new notifications.
+            </Text>
           </View>
         )}
       </ScrollView>
