@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
-import { TextInput, View, TouchableOpacity } from "react-native"; // 1. Import TouchableOpacity
+import { TextInput, TouchableOpacity, View } from "react-native"; // 1. Import TouchableOpacity
 
 interface SearchBarProps {
   placeholder?: string;
@@ -8,16 +7,15 @@ interface SearchBarProps {
   onChangeText?: (text: string) => void;
 }
 
-const SearchBar = ({ 
-  placeholder = "Search guitars...", 
-  value, 
-  onChangeText 
+const SearchBar = ({
+  placeholder = "Search guitars...",
+  value,
+  onChangeText,
 }: SearchBarProps) => {
-
   return (
     <View className="mt-5 bg-white flex-row items-center rounded-full px-4 py-2 shadow">
       <Ionicons name="search" size={20} color="#9ca3af" />
-      
+
       <TextInput
         className="flex-1 ml-2 text-gray-800"
         placeholder={placeholder}
@@ -30,7 +28,7 @@ const SearchBar = ({
 
       {/* 2. Logic: Only show 'X' if 'value' exists and is not empty */}
       {value && value.length > 0 && (
-        <TouchableOpacity 
+        <TouchableOpacity
           onPress={() => onChangeText && onChangeText("")} // 3. Clear the text
           className="ml-2"
         >

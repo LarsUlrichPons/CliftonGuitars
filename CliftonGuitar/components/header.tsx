@@ -97,10 +97,12 @@ export default function WebHeader() {
     if (text.length > 0) {
       setShowResults(true);
 
+      // 1. FIX: Select "*" to get description, discount, etc.
       const { data } = await supabase
         .from("products")
-        .select("product_id, product_name, image_url, price")
+        .select("*")
         .ilike("product_name", `%${text}%`)
+        .eq("is_active", true) // Ensure we only show active products
         .limit(5);
 
       if (data) setSearchResults(data);
@@ -112,10 +114,31 @@ export default function WebHeader() {
   const submitSearch = () => {
     if (searchQuery.trim()) {
       setShowResults(false);
-      router.push({
-        pathname: "/Client_side/products",
-        params: { search: searchQuery },
-      });
+
+      // Check if we have an exact match in our current results to go direct
+      const exactMatch = searchResults.find(
+        (p) => p.product_name.toLowerCase() === searchQuery.toLowerCase(),
+      );
+
+      if (exactMatch) {
+        router.push({
+          pathname: "/Client_side/products_detail",
+          params: {
+            id: exactMatch.product_id,
+            name: exactMatch.product_name,
+            price: exactMatch.price,
+            imageUrl: exactMatch.image_url,
+            description: exactMatch.description,
+            discount: exactMatch.discount || 0,
+          },
+        });
+      } else {
+        // Fallback to list view
+        router.push({
+          pathname: "/Client_side/products",
+          params: { search: searchQuery },
+        });
+      }
     }
   };
 
@@ -143,6 +166,7 @@ export default function WebHeader() {
               value={searchQuery}
               onChangeText={handleSearchChange}
               onSubmitEditing={submitSearch}
+              style={{ outlineStyle: "none" } as any} // Removes web focus outline
             />
 
             {searchQuery.length > 0 && (
@@ -156,16 +180,16 @@ export default function WebHeader() {
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity onPress={submitSearch}>
+            <TouchableOpacity onPress={submitSearch} className="ml-2">
               <Ionicons name="search" size={20} color="white" />
             </TouchableOpacity>
           </View>
 
-          {/* Search Results */}
+          {/* Search Results Dropdown */}
           {showResults && searchResults.length > 0 && (
             <View className="absolute top-[60px] left-0 right-0 bg-[#2A2A2A] rounded-xl shadow-2xl border border-white/10 overflow-hidden z-50">
               <ScrollView
-                className="max-h-[500px]" // 1. Sets a tall maximum height
+                className="max-h-[500px]"
                 showsVerticalScrollIndicator={true}
                 keyboardShouldPersistTaps="handled"
               >
@@ -173,23 +197,32 @@ export default function WebHeader() {
                   <TouchableOpacity
                     key={result.product_id}
                     onPress={() => {
+                      // 2. FIX: Pass ALL parameters required by ProductDetailScreenWeb
                       router.push({
                         pathname: "/Client_side/products_detail",
-                        params: { id: result.product_id },
+                        params: {
+                          id: result.product_id,
+                          name: result.product_name,
+                          price: result.price,
+                          imageUrl: result.image_url,
+                          description: result.description,
+                          discount: result.discount || 0,
+                        },
                       });
                       setShowResults(false);
+                      setSearchQuery(""); // Clear search on selection
                     }}
-                    // 2. Increased padding (py-4) and added a bottom border separator
-                    className="flex-row items-center px-5 py-4 border-b border-white/5 active:bg-white/5"
+                    className="flex-row items-center px-5 py-4 border-b border-white/5 hover:bg-white/5 transition-colors"
                   >
                     <Image
-                      source={{ uri: result.image_url }}
-                      // 3. Much larger image (w-16 h-16 is 64x64px)
+                      source={{
+                        uri:
+                          result.image_url || "https://via.placeholder.com/150",
+                      }}
                       className="w-16 h-16 rounded-lg bg-gray-700"
                       resizeMode="cover"
                     />
                     <View className="ml-4 flex-1 justify-center">
-                      {/* 4. Larger Font Sizes */}
                       <Text
                         className="text-white text-lg font-medium"
                         numberOfLines={1}
@@ -200,14 +233,14 @@ export default function WebHeader() {
                         ₱{result.price?.toLocaleString()}
                       </Text>
                     </View>
-
-                    {/* Optional: Add an arrow icon to indicate it's clickable */}
+                    <Ionicons name="chevron-forward" size={16} color="#666" />
                   </TouchableOpacity>
                 ))}
               </ScrollView>
             </View>
           )}
         </View>
+
         <TouchableOpacity onPress={() => router.push("/(tabs)/cart")}>
           <Ionicons name="bag-outline" size={25} color="white" />
         </TouchableOpacity>
