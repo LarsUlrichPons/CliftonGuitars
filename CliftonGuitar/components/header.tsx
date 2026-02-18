@@ -122,7 +122,7 @@ export default function WebHeader() {
   return (
     <View className="absolute top-0 left-0 right-0 z-[100] flex-row justify-between items-center px-6 py-4 bg-[#1A1A1A]/85 backdrop-blur-sm">
       {/* Logo */}
-      <TouchableOpacity onPress={() => router.push("/")}>
+      <TouchableOpacity onPress={() => router.push("/(tabs)/home")}>
         <Image
           source={require("@/assets/images/cliftunes_logo.png")}
           resizeMode="contain"
