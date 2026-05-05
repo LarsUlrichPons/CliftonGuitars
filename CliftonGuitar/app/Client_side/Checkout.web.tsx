@@ -1,10 +1,7 @@
 import WebFooter from "@/components/footer";
 import WebHeader from "@/components/header";
 import { supabase } from "@/lib/supabase";
-import {
-  Ionicons,
-  MaterialIcons
-} from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -311,6 +308,7 @@ export default function CheckoutWeb() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
+        scrollEnabled={false}
       >
         <View className="max-w-7xl mx-auto w-full px-6 pt-32">
           <View

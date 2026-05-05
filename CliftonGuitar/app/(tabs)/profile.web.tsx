@@ -156,6 +156,7 @@ export default function ProfileWebScreen() {
       <ScrollView
         className="flex-1 pt-14"
         contentContainerStyle={{ flexGrow: 1, alignItems: "center" }}
+        showsVerticalScrollIndicator={false}
       >
         <View
           className={`w-full max-w-[1200px] py-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}

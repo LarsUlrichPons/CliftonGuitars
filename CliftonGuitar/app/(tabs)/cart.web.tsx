@@ -6,14 +6,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    Image,
-    ScrollView,
-    Text,
-    TouchableOpacity,
-    View,
-    useWindowDimensions,
+  ActivityIndicator,
+  Animated,
+  Image,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
 } from "react-native";
 
 // --- TYPES ---
@@ -494,49 +494,67 @@ export default function CartScreenWeb() {
                             </View>
                           </TouchableOpacity>
 
-                          {/* Image (Styled like Product Details) */}
-                          <View className="w-24 h-24 bg-[#111] rounded-md items-center justify-center border border-white/5">
-                            <Image
-                              source={{ uri: item.products.image_url }}
-                              className={`w-[85%] h-[85%] ${!isBuyable ? "opacity-30" : ""}`}
-                              resizeMode="contain"
-                            />
-                          </View>
+                          {/* CLICKABLE PRODUCT INFO */}
+                          <TouchableOpacity
+                            activeOpacity={0.7}
+                            className="flex-row items-start gap-5 flex-1"
+                            onPress={() => {
+                              router.push({
+                                pathname: "/Client_side/products_detail",
+                                params: {
+                                  id: item.products.product_id,
+                                  name: item.products.product_name,
+                                  price: item.products.price,
+                                  imageUrl: item.products.image_url,
+                                  discount: item.products.discount_percent,
+                                },
+                              });
+                            }}
+                          >
+                            {/* Image (Styled like Product Details) */}
+                            <View className="w-24 h-24 bg-[#111] rounded-md items-center justify-center border border-white/5">
+                              <Image
+                                source={{ uri: item.products.image_url }}
+                                className={`w-[85%] h-[85%] ${!isBuyable ? "opacity-30" : ""}`}
+                                resizeMode="contain"
+                              />
+                            </View>
 
-                          {/* Info */}
-                          <View className="flex-1 pr-4 pt-1">
-                            <Text
-                              className="text-white text-base font-bold tracking-wide mb-1"
-                              numberOfLines={2}
-                            >
-                              {item.products.product_name}
-                            </Text>
-
-                            {!isBuyable ? (
-                              <Text className="text-red-500 text-[10px] font-bold tracking-widest uppercase mt-1">
-                                Out of Stock
+                            {/* Info */}
+                            <View className="flex-1 pr-4 pt-1">
+                              <Text
+                                className="text-white text-base font-bold tracking-wide mb-1 hover:text-[#FF9500] transition-colors"
+                                numberOfLines={2}
+                              >
+                                {item.products.product_name}
                               </Text>
-                            ) : (
-                              <Text className="text-green-500 text-[10px] font-bold tracking-widest uppercase mt-1">
-                                In Stock
-                              </Text>
-                            )}
 
-                            {/* Price for Mobile Layout */}
-                            {!isDesktop && (
-                              <View className="mt-2">
-                                <Text className="text-[#FF9500] font-bold text-lg">
-                                  ₱
-                                  {priceDetails.final.toLocaleString(
-                                    undefined,
-                                    {
-                                      maximumFractionDigits: 0,
-                                    },
-                                  )}
+                              {!isBuyable ? (
+                                <Text className="text-red-500 text-[10px] font-bold tracking-widest uppercase mt-1">
+                                  Out of Stock
                                 </Text>
-                              </View>
-                            )}
-                          </View>
+                              ) : (
+                                <Text className="text-green-500 text-[10px] font-bold tracking-widest uppercase mt-1">
+                                  In Stock
+                                </Text>
+                              )}
+
+                              {/* Price for Mobile Layout */}
+                              {!isDesktop && (
+                                <View className="mt-2">
+                                  <Text className="text-[#FF9500] font-bold text-lg">
+                                    ₱
+                                    {priceDetails.final.toLocaleString(
+                                      undefined,
+                                      {
+                                        maximumFractionDigits: 0,
+                                      },
+                                    )}
+                                  </Text>
+                                </View>
+                              )}
+                            </View>
+                          </TouchableOpacity>
                         </View>
 
                         {/* RIGHT: Price, Qty, Delete */}

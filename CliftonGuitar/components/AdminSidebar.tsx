@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import {
+  Image,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -85,12 +86,13 @@ export default function AdminSidebar({
       {/* 1. Logo Header */}
       <View className="p-6 border-b border-gray-100 flex-row items-center justify-between">
         <View className="flex-row items-center">
-          <View className="w-8 h-8 bg-yellow-400 rounded-lg items-center justify-center mr-3">
-            <Text className="font-bold text-lg">C</Text>
-          </View>
-          <Text className="text-xl font-extrabold text-gray-900">
-            Cliftunes
-          </Text>
+          {/* Updated Logo: Ready for an actual image asset */}
+          <Image
+            source={require("@/assets/images/cliftunes_logo.png")}
+            style={{ width: 64, height: 64 }}
+            className="w-16 h-16 mr-3 rounded-lg"
+            resizeMode="cover"
+          />
         </View>
         {!isDesktop && (
           <TouchableOpacity onPress={() => setIsSidebarOpen(false)}>
@@ -99,29 +101,15 @@ export default function AdminSidebar({
         )}
       </View>
 
-      {/* 2. User Profile Card */}
+      {/* 2. Admin Name Only */}
       {currentUser && (
-        <View className="px-4 py-6 border-b border-gray-50 bg-gray-50/50">
-          <View className="flex-row items-center">
-            <View className="w-10 h-10 bg-blue-600 rounded-full items-center justify-center shadow-sm">
-              <Text className="text-white font-bold text-lg">
-                {(currentUser?.user_metadata?.username || currentUser?.email)
-                  ?.charAt(0)
-                  .toUpperCase() || "A"}
-              </Text>
-            </View>
-            <View className="ml-3">
-              <Text
-                className="text-sm font-bold text-gray-900"
-                numberOfLines={1}
-              >
-                {currentUser.user_metadata?.username || "Admin User"}
-              </Text>
-              <Text className="text-xs text-gray-500" numberOfLines={1}>
-                {currentUser.email}
-              </Text>
-            </View>
-          </View>
+        <View className="px-6 py-5 border-b border-gray-50 bg-gray-50/50">
+          <Text
+            className="text-sm font-bold text-gray-900 uppercase tracking-widest"
+            numberOfLines={1}
+          >
+            {currentUser.user_metadata?.username || "Admin"}
+          </Text>
         </View>
       )}
 

@@ -7,15 +7,15 @@ import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    Modal,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
-    useWindowDimensions,
+  ActivityIndicator,
+  Image,
+  Modal,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+  useWindowDimensions,
 } from "react-native";
 
 // --- TYPES ---
@@ -294,6 +294,7 @@ export default function PaymentGcashWeb() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
+        scrollEnabled={false}
       >
         <View className="max-w-7xl mx-auto w-full px-6 pt-32">
           <View
