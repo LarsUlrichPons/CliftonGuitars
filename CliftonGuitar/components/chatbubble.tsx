@@ -23,17 +23,34 @@ export const ChatBubble = () => {
   const [sending, setSending] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
 
-  // --- NEW: Unread Badge State & Ref ---
+  // --- Unread Badge State & Ref ---
   const [unreadCount, setUnreadCount] = useState(0);
   const showChatRef = useRef(showChat);
 
-  // Update the ref whenever showChat changes, and reset count if opening
+  // --- NEW: Function to mark incoming messages as read ---
+  const markMessagesAsRead = async () => {
+    if (!userId) return;
+
+    const { error } = await supabase
+      .from("conversation_log")
+      .update({ is_read: true }) // Adjust "is_read" if your DB column name is different
+      .eq("user_id", userId)
+      .neq("sender_type", "Customer")
+      .eq("is_read", false);
+
+    if (error) {
+      console.error("Error updating read status:", error.message);
+    }
+  };
+
+  // Update the ref whenever showChat changes, and reset count/update DB if opening
   useEffect(() => {
     showChatRef.current = showChat;
     if (showChat) {
       setUnreadCount(0);
+      markMessagesAsRead();
     }
-  }, [showChat]);
+  }, [showChat, userId]);
 
   // 1. Session & Initial Fetch
   useEffect(() => {
@@ -66,9 +83,15 @@ export const ChatBubble = () => {
           setMessages((current) => [...current, payload.new]);
           scrollToBottom();
 
-          // --- NEW: Increment unread count if message is not from customer AND chat is closed ---
-          if (payload.new.sender_type !== "Customer" && !showChatRef.current) {
-            setUnreadCount((prev) => prev + 1);
+          // Handle unread logic and instant-read logic
+          if (payload.new.sender_type !== "Customer") {
+            if (!showChatRef.current) {
+              // Chat is closed -> Increment badge
+              setUnreadCount((prev) => prev + 1);
+            } else {
+              // Chat is open -> Mark this new message as read immediately
+              markMessagesAsRead();
+            }
           }
         },
       )
@@ -89,11 +112,11 @@ export const ChatBubble = () => {
     if (data) {
       setMessages(data);
       // Optional: If the very last loaded message is from admin and chat is closed, show a dot
-      if (data.length > 0) {
-        const lastMsg = data[data.length - 1];
-        if (lastMsg.sender_type !== "Customer" && !showChatRef.current) {
-          setUnreadCount(1);
-        }
+      if (!showChatRef.current) {
+        const unreadMessages = data.filter(
+          (msg) => msg.sender_type !== "Customer" && msg.is_read === false
+        );
+        setUnreadCount(unreadMessages.length);
       }
     }
   };
@@ -154,6 +177,7 @@ export const ChatBubble = () => {
       sender_type: "Customer",
       message_text: messageText,
       image_url: imageUrl,
+      // is_read: true // You can optionally explicitly insert as true here for customer messages
     });
 
     setSending(false);
@@ -264,7 +288,7 @@ export const ChatBubble = () => {
           />
         </TouchableOpacity>
 
-        {/* --- NEW: Red Unread Badge --- */}
+        {/* --- Red Unread Badge --- */}
         {!showChat && unreadCount > 0 && (
           <View className="absolute -top-1 -right-1 bg-red-600 min-w-[24px] h-6 rounded-full items-center justify-center border-2 border-white px-1 z-50">
             <Text className="text-white text-[10px] font-bold">
