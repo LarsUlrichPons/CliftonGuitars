@@ -7,7 +7,7 @@
 > **"No Frills, Just Tone."** The official mobile e-commerce shop for Clifton Guitars.
 
 ## 📖 About
-**Cliftunes** is a dedicated mobile marketplace for musicians to browse and purchase Clifton Guitars. From the popular *S-Series* acoustics to the *Pioneer* electric line, users can shop for affordable, high-quality instruments directly from their phone.
+**Cliftunes** is a dedicated cross-platform marketplace for musicians to browse and purchase Clifton Guitars. From the popular *S-Series* acoustics to the *Pioneer* electric line, users can shop for affordable, high-quality instruments directly from their phone.
 
 Built with performance in mind using **React Native** and **Supabase** for real-time inventory management.
 
