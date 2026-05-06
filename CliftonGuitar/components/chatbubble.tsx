@@ -4,15 +4,15 @@ import { decode } from "base64-arraybuffer";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 export const ChatBubble = () => {
@@ -22,6 +22,18 @@ export const ChatBubble = () => {
   const [userId, setUserId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+
+  // --- NEW: Unread Badge State & Ref ---
+  const [unreadCount, setUnreadCount] = useState(0);
+  const showChatRef = useRef(showChat);
+
+  // Update the ref whenever showChat changes, and reset count if opening
+  useEffect(() => {
+    showChatRef.current = showChat;
+    if (showChat) {
+      setUnreadCount(0);
+    }
+  }, [showChat]);
 
   // 1. Session & Initial Fetch
   useEffect(() => {
@@ -53,6 +65,11 @@ export const ChatBubble = () => {
         (payload) => {
           setMessages((current) => [...current, payload.new]);
           scrollToBottom();
+
+          // --- NEW: Increment unread count if message is not from customer AND chat is closed ---
+          if (payload.new.sender_type !== "Customer" && !showChatRef.current) {
+            setUnreadCount((prev) => prev + 1);
+          }
         },
       )
       .subscribe();
@@ -68,7 +85,17 @@ export const ChatBubble = () => {
       .select("*")
       .eq("user_id", uid)
       .order("created_at", { ascending: true });
-    if (data) setMessages(data);
+
+    if (data) {
+      setMessages(data);
+      // Optional: If the very last loaded message is from admin and chat is closed, show a dot
+      if (data.length > 0) {
+        const lastMsg = data[data.length - 1];
+        if (lastMsg.sender_type !== "Customer" && !showChatRef.current) {
+          setUnreadCount(1);
+        }
+      }
+    }
   };
 
   const scrollToBottom = () => {
@@ -224,17 +251,28 @@ export const ChatBubble = () => {
       )}
 
       {/* --- FLOATING BUBBLE --- */}
-      <TouchableOpacity
-        onPress={() => setShowChat(!showChat)}
-        className="w-16 h-16 rounded-full bg-[#FF9500] items-center justify-center shadow-lg shadow-black"
-        activeOpacity={0.9}
-      >
-        <Ionicons
-          name={showChat ? "close" : "chatbubble-ellipses"}
-          size={30}
-          color="white"
-        />
-      </TouchableOpacity>
+      <View className="relative">
+        <TouchableOpacity
+          onPress={() => setShowChat(!showChat)}
+          className="w-16 h-16 rounded-full bg-[#FF9500] items-center justify-center shadow-lg shadow-black"
+          activeOpacity={0.9}
+        >
+          <Ionicons
+            name={showChat ? "close" : "chatbubble-ellipses"}
+            size={30}
+            color="white"
+          />
+        </TouchableOpacity>
+
+        {/* --- NEW: Red Unread Badge --- */}
+        {!showChat && unreadCount > 0 && (
+          <View className="absolute -top-1 -right-1 bg-red-600 min-w-[24px] h-6 rounded-full items-center justify-center border-2 border-white px-1 z-50">
+            <Text className="text-white text-[10px] font-bold">
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </Text>
+          </View>
+        )}
+      </View>
     </View>
   );
 };

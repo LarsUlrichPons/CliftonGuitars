@@ -2,14 +2,14 @@ import { Feather } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    ScrollView,
-    StatusBar,
-    Text,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { LineChart } from "react-native-chart-kit";
 import AdminSidebar from "../../components/AdminSidebar";
@@ -31,14 +31,36 @@ const getMonthName = (monthIndex: number) =>
     "Dec",
   ][monthIndex];
 
+// Custom type for our notifications
+interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  time: Date;
+  read: boolean;
+  type: "order" | "message" | "system";
+}
+
 export default function Admin_DashBoard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 1024;
 
-  // 1. TIME RANGE STATE
+  // --- NOTIFICATION SYSTEM STATE ---
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [isNotifMenuOpen, setIsNotifMenuOpen] = useState(false);
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
+  const [alertInfo, setAlertInfo] = useState<{
+    message: string;
+    visible: boolean;
+  }>({
+    message: "",
+    visible: false,
+  });
+
+  // 1. TIME RANGE STATE
   const [selectedRange, setSelectedRange] = useState<"week" | "month" | "year">(
     "week",
   );
@@ -54,12 +76,10 @@ export default function Admin_DashBoard() {
   // Widget Data States
   const [lowStockItems, setLowStockItems] = useState<any[]>([]);
   const [recentChats, setRecentChats] = useState<any[]>([]);
-  const [attentionOrders, setAttentionOrders] = useState<{
-    cancellations: number;
-    refunds: number;
-  }>({ cancellations: 0, refunds: 0 });
-
-  // Chart Data
+  const [attentionOrders, setAttentionOrders] = useState({
+    cancellations: 0,
+    refunds: 0,
+  });
   const [revenueChartData, setRevenueChartData] = useState<{
     labels: string[];
     datasets: { data: number[] }[];
@@ -67,13 +87,41 @@ export default function Admin_DashBoard() {
     labels: [],
     datasets: [{ data: [0] }],
   });
-
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
 
-  // Responsive Chart Width
   const chartWidth = isDesktop ? width - 350 : width - 48;
+
+  // --- NOTIFICATION HELPERS ---
+  const pushNotification = (
+    title: string,
+    message: string,
+    type: "order" | "message" | "system",
+  ) => {
+    // 1. Add to history
+    setNotifications((prev) => [
+      {
+        id: Date.now().toString() + Math.random().toString(),
+        title,
+        message,
+        time: new Date(),
+        read: false,
+        type,
+      },
+      ...prev,
+    ]);
+
+    // 2. Show floating toast for 4 seconds
+    setAlertInfo({ message: title, visible: true });
+    setTimeout(() => {
+      setAlertInfo((current) => ({ ...current, visible: false }));
+    }, 4000);
+  };
+
+  const markAllAsRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -87,11 +135,11 @@ export default function Admin_DashBoard() {
 
   useFocusEffect(
     useCallback(() => {
-      let subscription: any;
+      let ordersSubscription: any;
+      let messagesSubscription: any;
 
       const fetchStats = async () => {
         try {
-          // --- A. CALCULATE DATE RANGE ---
           const now = new Date();
           let startDate = new Date();
           if (selectedRange === "week") startDate.setDate(now.getDate() - 6);
@@ -101,7 +149,7 @@ export default function Admin_DashBoard() {
             startDate = new Date(now.getFullYear(), 0, 1);
           const startDateStr = startDate.toISOString();
 
-          // --- B. MAIN STATS ---
+          // Fetch Stats (Revenue, Orders, Users, Pending)
           const { data: revenueData } = await supabase
             .from("orders")
             .select("total_amount, created_at")
@@ -118,10 +166,10 @@ export default function Admin_DashBoard() {
             .from("orders")
             .select("*", { count: "exact", head: true })
             .eq("status", "To Ship");
+
           const totalRevenue =
             revenueData?.reduce((sum, order) => sum + order.total_amount, 0) ||
             0;
-
           setStats({
             revenue: totalRevenue,
             orders: ordersCount || 0,
@@ -129,7 +177,7 @@ export default function Admin_DashBoard() {
             pendingShipments: pendingCount || 0,
           });
 
-          // --- C. CHART DATA ---
+          // Chart Data Processing (Abbreviated for brevity, remains the same logic)
           if (revenueData) {
             let labels: string[] = [];
             let dataPoints: number[] = [];
@@ -172,13 +220,10 @@ export default function Admin_DashBoard() {
               labels = labels.map((l, i) =>
                 i % 5 === 0 || i === labels.length - 1 ? l : "",
               );
-            setRevenueChartData({
-              labels: labels,
-              datasets: [{ data: dataPoints }],
-            });
+            setRevenueChartData({ labels, datasets: [{ data: dataPoints }] });
           }
 
-          // --- D. WIDGET DATA ---
+          // Fetch Widgets Data
           const { count: cancelCount } = await supabase
             .from("orders")
             .select("*", { count: "exact", head: true })
@@ -223,16 +268,52 @@ export default function Admin_DashBoard() {
       };
 
       fetchStats();
-      subscription = supabase
-        .channel("admin_dashboard_realtime")
+
+      // Realtime listener for Orders
+      ordersSubscription = supabase
+        .channel("admin_dashboard_orders")
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "orders" },
-          fetchStats,
+          (payload) => {
+            if (payload.eventType === "INSERT") {
+              pushNotification(
+                "New Order Received!",
+                `Order #${payload.new.id} has been placed.`,
+                "order",
+              );
+            } else if (payload.eventType === "UPDATE") {
+              pushNotification(
+                "Order Updated",
+                `Order #${payload.new.id} status is now ${payload.new.status}`,
+                "order",
+              );
+            }
+            fetchStats();
+          },
         )
         .subscribe();
+
+      // Realtime listener for Messages
+      messagesSubscription = supabase
+        .channel("admin_dashboard_messages")
+        .on(
+          "postgres_changes",
+          { event: "INSERT", schema: "public", table: "messages" },
+          (payload) => {
+            pushNotification(
+              "New Message",
+              "You have a new customer message.",
+              "message",
+            );
+            fetchStats();
+          },
+        )
+        .subscribe();
+
       return () => {
-        if (subscription) supabase.removeChannel(subscription);
+        if (ordersSubscription) supabase.removeChannel(ordersSubscription);
+        if (messagesSubscription) supabase.removeChannel(messagesSubscription);
       };
     }, [selectedRange]),
   );
@@ -251,6 +332,8 @@ export default function Admin_DashBoard() {
       icon: "shopping-cart",
       color: "#3B82F6",
       bg: "bg-blue-50",
+      onPress: () => router.push("/Admin_side/Admin_Orders"),
+      actionText: "View Orders",
     },
     {
       label: "Total Active Users",
@@ -265,13 +348,34 @@ export default function Admin_DashBoard() {
       icon: "package",
       color: "#6366F1",
       bg: "bg-indigo-50",
+      onPress: () => router.push("/Admin_side/Admin_Orders"),
+      actionText: "Process Now",
     },
   ];
 
   return (
-    <View className="flex-1 bg-gray-50 flex-row">
+    <View className="flex-1 bg-gray-50 flex-row relative">
       <Stack.Screen options={{ headerShown: false }} />
       <StatusBar barStyle="dark-content" />
+
+      {/* FLOATING TOAST ALERT */}
+      {alertInfo.visible && (
+        <View className="absolute top-6 right-6 z-[100] bg-gray-800 flex-row items-center px-4 py-3 rounded-lg shadow-xl border border-gray-700">
+          <Feather
+            name="bell"
+            size={18}
+            color="#FBBF24"
+            style={{ marginRight: 10 }}
+          />
+          <Text className="text-white font-medium">{alertInfo.message}</Text>
+          <TouchableOpacity
+            onPress={() => setAlertInfo({ message: "", visible: false })}
+            className="ml-4"
+          >
+            <Feather name="x" size={16} color="#9CA3AF" />
+          </TouchableOpacity>
+        </View>
+      )}
 
       <AdminSidebar
         activeTab="dashboard"
@@ -281,7 +385,8 @@ export default function Admin_DashBoard() {
       />
 
       <View className="flex-1 h-full">
-        <View className="bg-white h-16 border-b border-gray-200 flex-row items-center justify-between px-6 shadow-sm">
+        {/* HEADER */}
+        <View className="bg-white h-16 border-b border-gray-200 flex-row items-center justify-between px-6 shadow-sm z-50">
           <View className="flex-row items-center">
             {!isDesktop && (
               <TouchableOpacity
@@ -295,8 +400,100 @@ export default function Admin_DashBoard() {
               Dashboard
             </Text>
           </View>
+
+          {/* NOTIFICATION BELL ICON */}
+          <View className="relative">
+            <TouchableOpacity
+              onPress={() => setIsNotifMenuOpen(!isNotifMenuOpen)}
+              className="p-2 rounded-full hover:bg-gray-100"
+            >
+              <Feather name="bell" size={22} color="#4B5563" />
+              {unreadCount > 0 && (
+                <View className="absolute top-1 right-2 bg-red-500 w-4 h-4 rounded-full items-center justify-center border border-white">
+                  <Text className="text-white text-[10px] font-bold">
+                    {unreadCount}
+                  </Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            {/* NOTIFICATION DROPDOWN MENU */}
+            {isNotifMenuOpen && (
+              <View className="absolute top-12 right-0 w-80 bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden z-50">
+                <View className="p-4 border-b border-gray-100 flex-row justify-between items-center bg-gray-50">
+                  <Text className="font-bold text-gray-800">Notifications</Text>
+                  {unreadCount > 0 && (
+                    <TouchableOpacity onPress={markAllAsRead}>
+                      <Text className="text-xs text-blue-600 font-semibold">
+                        Mark all as read
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <ScrollView
+                  style={{ maxHeight: 300 }}
+                  nestedScrollEnabled={true}
+                >
+                  {notifications.length === 0 ? (
+                    <Text className="p-6 text-center text-gray-500 italic text-sm">
+                      No recent notifications
+                    </Text>
+                  ) : (
+                    notifications.map((notif) => (
+                      <View
+                        key={notif.id}
+                        className={`p-4 border-b border-gray-50 flex-row items-start ${!notif.read ? "bg-blue-50/30" : "bg-white"}`}
+                      >
+                        <View
+                          className={`w-8 h-8 rounded-full items-center justify-center mr-3 mt-1 ${notif.type === "order" ? "bg-green-100" : notif.type === "message" ? "bg-blue-100" : "bg-gray-100"}`}
+                        >
+                          <Feather
+                            name={
+                              notif.type === "order"
+                                ? "shopping-bag"
+                                : notif.type === "message"
+                                  ? "message-square"
+                                  : "info"
+                            }
+                            size={14}
+                            color={
+                              notif.type === "order"
+                                ? "#10B981"
+                                : notif.type === "message"
+                                  ? "#3B82F6"
+                                  : "#6B7280"
+                            }
+                          />
+                        </View>
+                        <View className="flex-1">
+                          <Text
+                            className={`text-sm ${!notif.read ? "font-bold text-gray-900" : "font-semibold text-gray-700"}`}
+                          >
+                            {notif.title}
+                          </Text>
+                          <Text className="text-xs text-gray-500 mt-1">
+                            {notif.message}
+                          </Text>
+                          <Text className="text-[10px] text-gray-400 mt-2">
+                            {notif.time.toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </Text>
+                        </View>
+                        {!notif.read && (
+                          <View className="w-2 h-2 bg-blue-500 rounded-full mt-2" />
+                        )}
+                      </View>
+                    ))
+                  )}
+                </ScrollView>
+              </View>
+            )}
+          </View>
         </View>
 
+        {/* DASHBOARD CONTENT */}
         <ScrollView className="flex-1 p-6" showsVerticalScrollIndicator={false}>
           {loading ? (
             <ActivityIndicator size="large" color="#F59E0B" className="mt-20" />
@@ -304,33 +501,51 @@ export default function Admin_DashBoard() {
             <>
               {/* 1. MAIN STATS GRID */}
               <View className="flex-row flex-wrap gap-6 mb-8">
-                {businessStats.map((stat, index) => (
-                  <View
-                    key={index}
-                    className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[220px]"
-                  >
-                    <View className="flex-row justify-between items-start mb-4">
-                      <View className={`p-3 rounded-lg ${stat.bg}`}>
-                        <Feather
-                          name={stat.icon as any}
-                          size={22}
-                          color={stat.color}
-                        />
+                {businessStats.map((stat, index) => {
+                  const Wrapper = stat.onPress ? TouchableOpacity : View;
+                  return (
+                    <Wrapper
+                      key={index}
+                      onPress={stat.onPress}
+                      activeOpacity={stat.onPress ? 0.7 : 1}
+                      className="bg-white p-6 rounded-xl border border-gray-100 shadow-sm flex-1 min-w-[220px]"
+                    >
+                      <View className="flex-row justify-between items-start mb-4">
+                        <View className={`p-3 rounded-lg ${stat.bg}`}>
+                          <Feather
+                            name={stat.icon as any}
+                            size={22}
+                            color={stat.color}
+                          />
+                        </View>
                       </View>
-                    </View>
-                    <Text className="text-3xl font-bold text-gray-900 mb-1">
-                      {stat.value}
-                    </Text>
-                    <Text className="text-gray-500 font-medium">
-                      {stat.label}
-                    </Text>
-                  </View>
-                ))}
+                      <Text className="text-3xl font-bold text-gray-900 mb-1">
+                        {stat.value}
+                      </Text>
+                      <View className="flex-row items-center justify-between mt-1">
+                        <Text className="text-gray-500 font-medium">
+                          {stat.label}
+                        </Text>
+                        {stat.actionText && (
+                          <View className="flex-row items-center bg-blue-50 px-2 py-1 rounded-md">
+                            <Text className="text-xs font-bold text-blue-600 mr-1">
+                              {stat.actionText}
+                            </Text>
+                            <Feather
+                              name="chevron-right"
+                              size={12}
+                              color="#2563EB"
+                            />
+                          </View>
+                        )}
+                      </View>
+                    </Wrapper>
+                  );
+                })}
               </View>
 
-              {/* 2. ATTENTION NEEDED WIDGETS ROW (Responsive Wrap) */}
+              {/* 2. ATTENTION WIDGETS ROW */}
               <View className="flex-row flex-wrap gap-6 mb-8">
-                {/* A. CANCELLATION / REFUND ALERTS */}
                 <View className="bg-white p-5 rounded-xl border border-red-100 shadow-sm flex-1 min-w-[300px]">
                   <View className="flex-row items-center mb-4 border-b border-gray-100 pb-3">
                     <Feather
@@ -369,7 +584,7 @@ export default function Admin_DashBoard() {
                   </View>
                 </View>
 
-                {/* B. LOW STOCK ALERTS (Responsive & Vertical Scroll) */}
+                {/* LOW STOCK WIDGET */}
                 <View className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex-1 min-w-[300px]">
                   <View className="flex-row justify-between items-center mb-4 border-b border-gray-100 pb-3">
                     <View className="flex-row items-center">
@@ -398,11 +613,9 @@ export default function Admin_DashBoard() {
                       </Text>
                     </View>
                   ) : (
-                    // Added explicit height limit and nested scrolling for vertical lists
                     <ScrollView
                       style={{ maxHeight: 240 }}
                       nestedScrollEnabled={true}
-                      showsVerticalScrollIndicator={true}
                     >
                       <View className="flex-col gap-2">
                         {lowStockItems.map((item, i) => (
@@ -442,7 +655,7 @@ export default function Admin_DashBoard() {
                   )}
                 </View>
 
-                {/* C. RECENT CHATS (Responsive) */}
+                {/* MESSAGES WIDGET */}
                 <View className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex-1 min-w-[300px]">
                   <View className="flex-row justify-between items-center mb-4 border-b border-gray-100 pb-3">
                     <View className="flex-row items-center">
@@ -649,26 +862,10 @@ export default function Admin_DashBoard() {
                       </Text>
                       <View className="flex-1 items-end">
                         <View
-                          className={`px-3 py-1 rounded-full ${
-                            order.status === "Completed"
-                              ? "bg-green-100"
-                              : order.status === "To Pay"
-                                ? "bg-gray-100"
-                                : order.status === "To Ship"
-                                  ? "bg-blue-100"
-                                  : "bg-orange-100"
-                          }`}
+                          className={`px-3 py-1 rounded-full ${order.status === "Completed" ? "bg-green-100" : order.status === "To Pay" ? "bg-gray-100" : order.status === "To Ship" ? "bg-blue-100" : "bg-orange-100"}`}
                         >
                           <Text
-                            className={`text-xs font-bold ${
-                              order.status === "Completed"
-                                ? "text-green-700"
-                                : order.status === "To Pay"
-                                  ? "text-gray-700"
-                                  : order.status === "To Ship"
-                                    ? "text-blue-700"
-                                    : "text-orange-700"
-                            }`}
+                            className={`text-xs font-bold ${order.status === "Completed" ? "text-green-700" : order.status === "To Pay" ? "text-gray-700" : order.status === "To Ship" ? "text-blue-700" : "text-orange-700"}`}
                           >
                             {order.status}
                           </Text>
