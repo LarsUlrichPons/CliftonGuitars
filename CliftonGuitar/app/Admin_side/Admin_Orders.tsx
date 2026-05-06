@@ -2,19 +2,19 @@ import { Feather } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    Modal,
-    Platform,
-    ScrollView,
-    StatusBar,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    TouchableWithoutFeedback,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  StatusBar,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  TouchableWithoutFeedback,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { supabase } from "../../lib/supabase";
 // 1. IMPORT SIDEBAR
@@ -71,6 +71,17 @@ const TABS = [
   "Cancelled",
 ];
 
+const COURIERS = [
+  "J&T Express",
+  "LBC",
+  "Ninja Van",
+  "2GO",
+  "GoGo Xpress",
+  "Flash Express",
+  "Grab Express",
+  "Lalamove",
+];
+
 const SEARCH_FILTERS = ["All", "Order ID", "Customer", "Item", "Payment"];
 
 export default function Admin_Orders() {
@@ -109,6 +120,7 @@ export default function Admin_Orders() {
 
   // Shipment Form
   const [courier, setcourier] = useState("");
+  const [showCourierPicker, setShowCourierPicker] = useState(false);
   const [trackingNumber, setTrackingNumber] = useState("");
   const [estimatedDate, setEstimatedDate] = useState("");
 
@@ -1343,16 +1355,103 @@ export default function Admin_Orders() {
               </Text>
               <View className="mb-4">
                 <Text className="text-sm font-medium text-gray-700 mb-1">
-                  courier Name
+                  Courier
                 </Text>
-                <TextInput
-                  value={courier}
-                  onChangeText={setcourier}
-                  className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? "bg-gray-100 border-gray-200 text-gray-500" : "border-gray-300 bg-white"}`}
-                  editable={!isShipmentReadOnly}
-                  placeholder="e.g. LBC, J&T"
-                />
+                <TouchableOpacity
+                  onPress={() => {
+                    if (!isShipmentReadOnly) setShowCourierPicker(true);
+                  }}
+                  className={`border rounded-lg p-3 flex-row justify-between items-center
+      ${isShipmentReadOnly ? "bg-gray-100 border-gray-200" : "bg-white border-gray-300"}`}
+                >
+                  <Text
+                    className={`text-base ${courier ? "text-gray-900" : "text-gray-400"} ${isShipmentReadOnly ? "text-gray-500" : ""}`}
+                  >
+                    {courier || "Select a courier..."}
+                  </Text>
+                  {!isShipmentReadOnly && (
+                    <Feather name="chevron-down" size={18} color="#9CA3AF" />
+                  )}
+                </TouchableOpacity>
               </View>
+
+              {/* Courier Picker Modal */}
+              {/* Courier Picker Modal */}
+              <Modal
+                visible={showCourierPicker}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setShowCourierPicker(false)}
+              >
+                <TouchableWithoutFeedback
+                  onPress={() => setShowCourierPicker(false)}
+                >
+                  <View className="flex-1 bg-black/50 justify-center items-center p-4">
+                    <TouchableWithoutFeedback>
+                      <View
+                        className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden"
+                        style={
+                          Platform.OS === "web"
+                            ? { maxHeight: 480 }
+                            : { maxHeight: 420 }
+                        }
+                      >
+                        {/* Header */}
+                        <View className="flex-row justify-between items-center px-5 py-4 border-b border-gray-100">
+                          <Text className="text-lg font-bold text-gray-900">
+                            Select Courier
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => setShowCourierPicker(false)}
+                            className="p-1 rounded-full bg-gray-100"
+                          >
+                            <Feather name="x" size={18} color="#666" />
+                          </TouchableOpacity>
+                        </View>
+
+                        {/* List */}
+                        <ScrollView
+                          showsVerticalScrollIndicator={false}
+                          contentContainerStyle={{ padding: 12 }}
+                        >
+                          {COURIERS.map((c) => (
+                            <TouchableOpacity
+                              key={c}
+                              onPress={() => {
+                                setcourier(c);
+                                setShowCourierPicker(false);
+                              }}
+                              className={`flex-row justify-between items-center px-4 py-3 mb-1 rounded-xl
+                  ${
+                    courier === c
+                      ? "bg-blue-50 border border-blue-200"
+                      : "bg-gray-50 border border-gray-100"
+                  }`}
+                            >
+                              <Text
+                                className={`text-sm font-medium ${
+                                  courier === c
+                                    ? "text-blue-600 font-bold"
+                                    : "text-gray-700"
+                                }`}
+                              >
+                                {c}
+                              </Text>
+                              {courier === c && (
+                                <Feather
+                                  name="check-circle"
+                                  size={16}
+                                  color="#2563EB"
+                                />
+                              )}
+                            </TouchableOpacity>
+                          ))}
+                        </ScrollView>
+                      </View>
+                    </TouchableWithoutFeedback>
+                  </View>
+                </TouchableWithoutFeedback>
+              </Modal>
               <View className="mb-4">
                 <Text className="text-sm font-medium text-gray-700 mb-1">
                   Tracking Number
