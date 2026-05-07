@@ -640,7 +640,7 @@ export default function ProductDetailScreenWeb() {
                     <TouchableOpacity
                       key={item.product_id}
                       activeOpacity={0.9}
-                      disabled={isOutOfStock}
+                      //  disabled={isOutOfStock}
                       onPress={() =>
                         router.push({
                           pathname: "/Client_side/products_detail",

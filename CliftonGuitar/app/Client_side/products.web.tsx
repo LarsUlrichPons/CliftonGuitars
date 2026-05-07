@@ -124,7 +124,7 @@ export default function WebProductsScreen() {
           query = query.order("price", { ascending: false });
           break;
         case "bestselling":
-          query = query.order("date_added", { ascending: false });
+          query = query.order("average_rating", { ascending: false });
           break;
         case "newest":
         default:
@@ -339,7 +339,7 @@ export default function WebProductsScreen() {
                   <TouchableOpacity
                     key={item.product_id}
                     activeOpacity={0.9}
-                    disabled={isOutOfStock}
+                    //disabled={isOutOfStock}
                     onPress={() =>
                       router.push({
                         pathname: "/Client_side/products_detail",

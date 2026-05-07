@@ -230,11 +230,8 @@ export default function AdminSidebar({
       {/* ── Admin name ── */}
       {currentUser && (
         <View className="px-6 py-5 border-b border-gray-50 bg-gray-50/50">
-          <Text
-            className="text-sm font-bold text-gray-900 uppercase tracking-widest"
-            numberOfLines={1}
-          >
-            {currentUser.user_metadata?.username || "Admin"}
+          <Text className="text-xs font-bold text-black  " numberOfLines={1}>
+            {currentUser.email || "Admin"}
           </Text>
         </View>
       )}
