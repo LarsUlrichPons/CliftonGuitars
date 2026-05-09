@@ -2,14 +2,16 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    ImageBackground,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  ImageBackground,
+  Modal,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { supabase } from "../../lib/supabase";
 
@@ -21,6 +23,123 @@ const SignupWeb = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Custom Modal state
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "info" as "info" | "success" | "error",
+  });
+  const [fadeAnim] = useState(new Animated.Value(0));
+
+  // ── Modal Helpers ────────────────────────────────────────────────────────────
+  const showCustomAlert = (
+    title: string,
+    message: string,
+    type: "info" | "success" | "error" = "info",
+  ) => {
+    if (Platform.OS === "web") {
+      window.alert(`${title}\n\n${message}`);
+      return;
+    }
+    setModalConfig({ title, message, type });
+    setShowCustomModal(true);
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 300,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const hideCustomAlert = () => {
+    Animated.timing(fadeAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => setShowCustomModal(false));
+  };
+
+  // ── Custom Modal Component ───────────────────────────────────────────────────
+  const CustomModal = () => (
+    <Modal
+      visible={showCustomModal}
+      transparent
+      animationType="none"
+      onRequestClose={hideCustomAlert}
+    >
+      <View className="flex-1 justify-center items-center bg-black/50">
+        <Animated.View
+          style={{
+            opacity: fadeAnim,
+            transform: [
+              {
+                scale: fadeAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.8, 1],
+                }),
+              },
+            ],
+          }}
+          className="bg-white rounded-2xl p-6 mx-4 w-80 shadow-lg"
+        >
+          <View className="items-center mb-4">
+            <View
+              className={`w-12 h-12 rounded-full items-center justify-center mb-3 ${
+                modalConfig.type === "success"
+                  ? "bg-green-100"
+                  : modalConfig.type === "error"
+                    ? "bg-red-100"
+                    : "bg-blue-100"
+              }`}
+            >
+              <MaterialCommunityIcons
+                name={
+                  modalConfig.type === "success"
+                    ? "check-circle"
+                    : modalConfig.type === "error"
+                      ? "close-circle"
+                      : "information"
+                }
+                size={24}
+                color={
+                  modalConfig.type === "success"
+                    ? "#10B981"
+                    : modalConfig.type === "error"
+                      ? "#EF4444"
+                      : "#3B82F6"
+                }
+              />
+            </View>
+            <Text className="text-xl font-bold text-gray-800 text-center">
+              {modalConfig.title}
+            </Text>
+          </View>
+
+          <View className="items-center mb-6">
+            <Text className="text-base text-gray-600 text-center leading-6">
+              {modalConfig.message}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={hideCustomAlert}
+            className={`py-3 rounded-xl ${
+              modalConfig.type === "success"
+                ? "bg-green-500"
+                : modalConfig.type === "error"
+                  ? "bg-red-500"
+                  : "bg-blue-500"
+            }`}
+          >
+            <Text className="text-white text-center font-bold text-base">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
 
   const handleSignup = async () => {
     setError(null);
@@ -39,7 +158,7 @@ const SignupWeb = () => {
     setSubmitting(true);
     try {
       // Step 1: Check if username is already taken in your 'customers' table
-      const { data: existingUser, error: userCheckError } = await supabase
+      const { data: existingUser } = await supabase
         .from("customers")
         .select("username")
         .eq("username", username)
@@ -50,7 +169,7 @@ const SignupWeb = () => {
       }
 
       // Step 2: Supabase Auth Signup
-      const { data, error: signUpError } = await supabase.auth.signUp({
+      const { error: signUpError } = await supabase.auth.signUp({
         email: email,
         password: password,
         options: {
@@ -63,12 +182,21 @@ const SignupWeb = () => {
       if (signUpError) throw signUpError;
 
       // Success: Redirect to login or show verification message
-      router.replace("/Client_side/login");
-      alert(
-        "Registration successful! Please check your email for verification.",
+      showCustomAlert(
+        "Registration Successful!",
+        "Please check your email to verify your account before logging in.",
+        "success",
       );
+      setTimeout(() => {
+        router.replace("/Client_side/login");
+      }, 2000);
     } catch (err: any) {
       setError(err.message || "An error occurred during sign up.");
+      showCustomAlert(
+        "Sign Up Failed",
+        err.message || "An error occurred during sign up.",
+        "error",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -226,6 +354,9 @@ const SignupWeb = () => {
           </View>
         </View>
       </ImageBackground>
+
+      {/* Custom Modal */}
+      <CustomModal />
     </View>
   );
 };

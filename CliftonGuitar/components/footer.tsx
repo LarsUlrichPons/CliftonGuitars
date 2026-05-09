@@ -89,27 +89,27 @@ export default function WebFooter() {
             <SocialIcon
               id="fb"
               name="logo-facebook"
-              url="https://facebook.com"
+              url="https://www.facebook.com/CliftonGuitars"
             />
 
             <SocialIcon
               id="ig"
               name="logo-instagram"
-              url="https://instagram.com"
+              url="https://www.instagram.com/cliftonguitars/"
             />
 
             <SocialIcon
               id="mail"
               name="mail"
-              url="mailto:info@cliftonguitars.ph"
+              url="mailto:cliftonguitars123@gmail.com "
             />
           </View>
 
           <Text className="text-gray-400 text-sm mb-2 tracking-wide">
-            info@cliftonguitars.ph
+            cliftonguitars123@gmail.com
           </Text>
           <Text className="text-gray-400 text-sm tracking-wide">
-            +63 912 345 6789
+            +63 917 639 0843
           </Text>
         </View>
       </View>

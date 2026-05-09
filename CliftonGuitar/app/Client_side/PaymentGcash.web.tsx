@@ -294,7 +294,7 @@ export default function PaymentGcashWeb() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
-        scrollEnabled={false}
+        scrollEnabled={true}
       >
         <View className="max-w-7xl mx-auto w-full px-6 pt-32">
           <View
@@ -315,9 +315,8 @@ export default function PaymentGcashWeb() {
               {/* QR Code Card */}
               <View className="bg-white p-6 rounded-xl shadow-lg items-center mb-6">
                 <View className="w-full aspect-square bg-gray-100 mb-4 rounded-lg overflow-hidden border-2 border-blue-500 relative">
-                  {/* NOTE: Ensure you have a placeholder or real QR image here */}
                   <Image
-                    source={require("@/assets/images/qrcode.jpg")} // Make sure this asset exists or use a URL
+                    source={require("@/assets/images/qrcode.jpg")}
                     className="w-full h-full"
                     resizeMode="contain"
                     style={{ width: "100%", height: "100%" }}

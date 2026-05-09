@@ -727,14 +727,14 @@ export default function Admin_Orders() {
           contentContainerStyle={{ paddingBottom: 50 }}
         >
           {isDesktop && orders.length > 0 && (
-            <View className="flex-row px-6 py-3 mb-2 bg-gray-200 rounded-t-lg border-b border-gray-300">
+            <View className="flex-row px-8 py-4 mb-4 bg-gray-200 rounded-t-xl border-b border-gray-300">
               <Text className="w-20 font-bold text-gray-600 text-xs uppercase">
                 ID
               </Text>
               <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">
                 Customer
               </Text>
-              <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">
+              <Text className="flex-[1.5] font-bold text-gray-600 text-xs uppercase">
                 Items
               </Text>
               <Text className="w-24 font-bold text-gray-600 text-xs uppercase">
@@ -743,10 +743,10 @@ export default function Admin_Orders() {
               <Text className="w-32 font-bold text-gray-600 text-xs uppercase">
                 Payment
               </Text>
-              <Text className="w-28 font-bold text-gray-600 text-xs uppercase text-center">
+              <Text className="w-32 font-bold text-gray-600 text-xs uppercase text-center">
                 Status
               </Text>
-              <Text className="w-48 font-bold text-gray-600 text-xs uppercase text-center">
+              <Text className="w-48 font-bold text-gray-600 text-xs uppercase text-right pr-2">
                 Actions
               </Text>
             </View>
@@ -790,273 +790,338 @@ export default function Admin_Orders() {
               return (
                 <View
                   key={order.id}
-                  className={`bg-white rounded-lg mb-3 border border-gray-200 transition-all hover:shadow-md 
-                                        ${isDesktop ? "flex-row items-start px-6 py-4" : "p-4 flex-col items-start"}
-                                        ${hasCancelRequest ? "border-orange-200 bg-orange-50/50" : ""}
-                                    `}
+                  className={`bg-white rounded-2xl mb-5 border border-gray-200 shadow-sm hover:shadow-md transition-all overflow-hidden
+    ${hasCancelRequest ? "border-orange-200 bg-orange-50/30" : ""}
+  `}
                 >
-                  <View
-                    className={`${isDesktop ? "w-20 pt-2" : "w-full mb-2 flex-row justify-between"}`}
-                  >
-                    <Text className="font-bold text-gray-500">#{order.id}</Text>
-                    {!isDesktop && (
-                      <View className={`px-2 py-1 rounded ${statusColor}`}>
-                        <Text className="text-xs font-bold">
-                          {order.status || "Unknown"}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <View
-                    className={`${isDesktop ? "flex-1 pt-2" : "w-full mb-2"}`}
-                  >
-                    <Text className="font-bold text-gray-900">
-                      {order.customers?.first_name || "Guest"}{" "}
-                      {order.customers?.last_name || ""}
-                    </Text>
-                    <Text className="text-xs text-gray-400">{orderDate}</Text>
-                  </View>
-                  <View className={`${isDesktop ? "flex-1" : "w-full mb-2"}`}>
-                    {itemsToDisplay.map((item, idx) => {
-                      const product = getProductInfo(item);
-                      return (
-                        <View key={idx} className="flex-row items-center mb-2">
-                          {product?.image_url && (
-                            <Image
-                              source={{ uri: product.image_url }}
-                              className="w-8 h-8 rounded bg-gray-100 mr-2"
-                            />
-                          )}
-                          <Text
-                            className="text-sm text-gray-600 flex-1"
-                            numberOfLines={1}
+                  {/* MAIN ROW */}
+                  <View className="p-5">
+                    <View className="flex-row justify-between items-start gap-6">
+                      {/* LEFT SIDE */}
+                      <View className="flex-1">
+                        {/* TOP */}
+                        <View className="flex-row items-center gap-3 mb-2 flex-wrap">
+                          <Text className="text-lg font-bold text-gray-900">
+                            Order #{order.id}
+                          </Text>
+
+                          <View
+                            className={`px-3 py-1 rounded-full ${statusColor}`}
                           >
-                            {product?.product_name || "Unknown Item"}{" "}
-                            <Text className="font-bold text-xs text-gray-400">
-                              {" "}
-                              x{item?.quantity}
-                            </Text>
-                          </Text>
-                        </View>
-                      );
-                    })}
-                    {order.order_items.length > 1 && (
-                      <TouchableOpacity
-                        onPress={() => toggleExpand(order.id)}
-                        className="mt-1"
-                      >
-                        <Text className="text-xs text-blue-600 font-bold">
-                          {isExpanded
-                            ? "Show Less"
-                            : `+${order.order_items.length - 1} more items`}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                  <View
-                    className={`${isDesktop ? "w-24 pt-2" : "w-full mb-2"}`}
-                  >
-                    <Text className="font-bold text-gray-900">
-                      ₱{order.total_amount.toLocaleString()}
-                    </Text>
-                  </View>
-                  <View
-                    className={`${isDesktop ? "w-32 pt-2" : "w-full mb-4 flex-row justify-between items-center"}`}
-                  >
-                    {!isDesktop && (
-                      <Text className="text-xs text-gray-500 font-bold mr-2">
-                        Payment:
-                      </Text>
-                    )}
-                    <View className="flex-col items-start">
-                      <Text className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
-                        {order.payment_method || "Unknown"}
-                      </Text>
-                      {order.payment_proof_url && (
-                        <TouchableOpacity
-                          onPress={() => openPaymentModal(order)}
-                          className="mt-1 flex-row items-center"
-                        >
-                          <Feather name="image" size={12} color="#666" />
-                          <Text className="text-xs text-gray-500 underline ml-1">
-                            View Proof
-                          </Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </View>
-                  <View
-                    className={`${isDesktop ? "w-28 items-center pt-1" : "hidden"}`}
-                  >
-                    <View className={`px-3 py-1 rounded-full ${statusColor}`}>
-                      <Text className="text-xs font-bold">
-                        {order.status || "Unknown"}
-                      </Text>
-                    </View>
-                    {/* Status Badges */}
-                    {hasCancelRequest && (
-                      <Text className="text-[10px] text-orange-600 font-bold mt-1 text-center bg-orange-100 px-1 rounded">
-                        Action Needed
-                      </Text>
-                    )}
-                    {isRejected && (
-                      <Text className="text-[10px] text-red-500 font-bold mt-1 text-center">
-                        Request Rejected
-                      </Text>
-                    )}
-                    {isApproved && (
-                      <Text className="text-[10px] text-green-600 font-bold mt-1 text-center">
-                        Request Accepted
-                      </Text>
-                    )}
-                    {canViewInfo && (
-                      <TouchableOpacity
-                        onPress={() => openRefundDetails(order)}
-                        className="mt-1"
-                      >
-                        <Text className="text-[10px] text-blue-600 underline font-bold text-center">
-                          View Details
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-
-                    {/* NEW: Delivery Status Badge */}
-                    {isShipmentDelivered && order.status === "To Receive" && (
-                      <Text className="text-[10px] text-green-600 font-bold mt-1 text-center bg-green-100 px-1 rounded">
-                        Delivered - Waiting Customer
-                      </Text>
-                    )}
-                  </View>
-
-                  {/* ACTIONS */}
-                  <View
-                    className={`${isDesktop ? "w-48 items-center flex-row justify-end gap-2 pt-1" : "w-full flex-row justify-end gap-2 border-t border-gray-100 pt-3"}`}
-                  >
-                    {/* Standard Actions (Only if no active request) */}
-                    {order.status === "To Pay" && !hasCancelRequest && (
-                      <TouchableOpacity
-                        onPress={() => updateStatus(order.id, "To Ship")}
-                        disabled={isProcessing}
-                        className="bg-indigo-600 px-3 py-1.5 rounded shadow-sm"
-                      >
-                        {isProcessing ? (
-                          <ActivityIndicator color="#fff" size="small" />
-                        ) : (
-                          <Text className="text-white text-xs font-bold">
-                            Confirm Payment
-                          </Text>
-                        )}
-                      </TouchableOpacity>
-                    )}
-                    {order.status === "To Ship" && !hasCancelRequest && (
-                      <TouchableOpacity
-                        onPress={() => handleShipOrder(order, false)}
-                        disabled={isProcessing}
-                        className="bg-blue-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"
-                      >
-                        <Feather
-                          name="truck"
-                          size={12}
-                          color="white"
-                          style={{ marginRight: 4 }}
-                        />
-                        <Text className="text-white text-xs font-bold">
-                          Ship Order
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-
-                    {/* MODIFIED: To Receive Actions */}
-                    {order.status === "To Receive" && !hasCancelRequest && (
-                      <View className="flex-row gap-2">
-                        <TouchableOpacity
-                          onPress={() => handleShipOrder(order, false)}
-                          className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200"
-                        >
-                          <Feather name="edit-2" size={12} color="#666" />
-                        </TouchableOpacity>
-
-                        {/* Show "Mark Delivered" button if not delivered yet, otherwise show status */}
-                        {!isShipmentDelivered ? (
-                          <TouchableOpacity
-                            onPress={() =>
-                              handleDeliverOrder(order.id, order.user_id)
-                            }
-                            disabled={isProcessing}
-                            className="bg-green-600 px-3 py-1.5 rounded shadow-sm flex-row items-center"
-                          >
-                            <Feather
-                              name="package"
-                              size={12}
-                              color="white"
-                              style={{ marginRight: 4 }}
-                            />
-                            <Text className="text-white text-xs font-bold">
-                              Mark Delivered
-                            </Text>
-                          </TouchableOpacity>
-                        ) : (
-                          <View className="bg-green-100 px-3 py-1.5 rounded border border-green-300 flex-row items-center">
-                            <Feather
-                              name="check"
-                              size={12}
-                              color="green"
-                              style={{ marginRight: 4 }}
-                            />
-                            <Text className="text-green-700 text-xs font-bold">
-                              Delivered
+                            <Text className="text-xs font-bold">
+                              {order.status || "Unknown"}
                             </Text>
                           </View>
-                        )}
+
+                          {hasCancelRequest && (
+                            <View className="bg-orange-100 px-2 py-1 rounded-full">
+                              <Text className="text-orange-700 text-xs font-bold">
+                                Action Needed
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+
+                        {/* CUSTOMER */}
+                        <Text className="text-base font-semibold text-gray-800">
+                          {order.customers?.first_name || "Guest"}{" "}
+                          {order.customers?.last_name || ""}
+                        </Text>
+
+                        {/* META INFO */}
+                        <View className="flex-row flex-wrap items-center gap-3 mt-2">
+                          <Text className="text-sm text-gray-500">
+                            {order.order_items.length} item(s)
+                          </Text>
+
+                          <View className="w-1 h-1 bg-gray-300 rounded-full" />
+
+                          <Text className="text-sm text-blue-600 font-medium">
+                            {order.payment_method || "Unknown"}
+                          </Text>
+
+                          <View className="w-1 h-1 bg-gray-300 rounded-full" />
+
+                          <Text className="text-sm text-gray-500">
+                            {orderDate}
+                          </Text>
+                        </View>
+
+                        {/* QUICK ITEM PREVIEW */}
+                        <View className="mt-4">
+                          {order.order_items.slice(0, 2).map((item, idx) => {
+                            const product = getProductInfo(item);
+
+                            return (
+                              <View
+                                key={idx}
+                                className="flex-row items-center mb-2"
+                              >
+                                {product?.image_url && (
+                                  <Image
+                                    source={{ uri: product.image_url }}
+                                    className="w-10 h-10 rounded-lg bg-gray-100 mr-3"
+                                  />
+                                )}
+
+                                <Text
+                                  className="text-sm text-gray-700"
+                                  numberOfLines={1}
+                                >
+                                  {product?.product_name || "Unknown Item"}
+
+                                  <Text className="text-gray-400">
+                                    {" "}
+                                    x{item.quantity}
+                                  </Text>
+                                </Text>
+                              </View>
+                            );
+                          })}
+
+                          {order.order_items.length > 2 && (
+                            <Text className="text-xs text-gray-400 mt-1">
+                              +{order.order_items.length - 2} more item(s)
+                            </Text>
+                          )}
+                        </View>
                       </View>
-                    )}
 
-                    {order.status === "Completed" && (
-                      <TouchableOpacity
-                        onPress={() => handleShipOrder(order, true)}
-                        className="bg-gray-100 px-3 py-1.5 rounded border border-gray-200 flex-row items-center"
-                      >
-                        <Feather
-                          name="eye"
-                          size={12}
-                          color="#666"
-                          style={{ marginRight: 4 }}
-                        />
-                        <Text className="text-gray-600 text-xs font-bold">
-                          Shipment
-                        </Text>
-                      </TouchableOpacity>
-                    )}
+                      {/* RIGHT SIDE */}
+                      <View className="items-end justify-between min-w-[220px]">
+                        {/* TOTAL */}
+                        <View className="items-end">
+                          <Text className="text-xs uppercase text-gray-400 font-bold">
+                            Total
+                          </Text>
 
-                    {/* Review Request Button */}
-                    {hasCancelRequest && (
-                      <TouchableOpacity
-                        onPress={() => openRefundModal(order)}
-                        className="bg-orange-100 px-3 py-1.5 rounded-lg border border-orange-300 flex-row items-center"
-                      >
-                        <Feather
-                          name="alert-circle"
-                          size={14}
-                          color="#EA580C"
-                          style={{ marginRight: 4 }}
-                        />
-                        <Text className="text-orange-700 text-xs font-bold">
-                          Review Request
-                        </Text>
-                      </TouchableOpacity>
-                    )}
+                          <Text className="text-2xl font-bold text-gray-900">
+                            ₱{order.total_amount.toLocaleString()}
+                          </Text>
+                        </View>
 
-                    {!isDesktop && canViewInfo && (
-                      <TouchableOpacity
-                        onPress={() => openRefundDetails(order)}
-                        className="bg-red-50 px-3 py-2 rounded-lg border border-red-100"
-                      >
-                        <Text className="text-red-600 text-xs font-bold">
-                          View Refund Info
-                        </Text>
-                      </TouchableOpacity>
-                    )}
+                        {/* ACTIONS */}
+                        <View className="flex-row items-center gap-2 mt-6 flex-wrap justify-end">
+                          {/* TO PAY */}
+                          {order.status === "To Pay" && !hasCancelRequest && (
+                            <TouchableOpacity
+                              onPress={() => updateStatus(order.id, "To Ship")}
+                              disabled={isProcessing}
+                              className="bg-indigo-600 px-4 py-2 rounded-xl"
+                            >
+                              {isProcessing ? (
+                                <ActivityIndicator color="#fff" size="small" />
+                              ) : (
+                                <Text className="text-white text-sm font-bold">
+                                  Confirm Payment
+                                </Text>
+                              )}
+                            </TouchableOpacity>
+                          )}
+
+                          {/* TO SHIP */}
+                          {order.status === "To Ship" && !hasCancelRequest && (
+                            <TouchableOpacity
+                              onPress={() => handleShipOrder(order, false)}
+                              className="bg-blue-600 px-4 py-2 rounded-xl flex-row items-center"
+                            >
+                              <Feather
+                                name="truck"
+                                size={14}
+                                color="white"
+                                style={{ marginRight: 6 }}
+                              />
+
+                              <Text className="text-white text-sm font-bold">
+                                Ship Order
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+
+                          {/* TO RECEIVE */}
+                          {order.status === "To Receive" &&
+                            !hasCancelRequest && (
+                              <>
+                                {!isShipmentDelivered ? (
+                                  <TouchableOpacity
+                                    onPress={() =>
+                                      handleDeliverOrder(
+                                        order.id,
+                                        order.user_id,
+                                      )
+                                    }
+                                    className="bg-green-600 px-4 py-2 rounded-xl flex-row items-center"
+                                  >
+                                    <Feather
+                                      name="package"
+                                      size={14}
+                                      color="white"
+                                      style={{ marginRight: 6 }}
+                                    />
+
+                                    <Text className="text-white text-sm font-bold">
+                                      Mark Delivered
+                                    </Text>
+                                  </TouchableOpacity>
+                                ) : (
+                                  <View className="bg-green-100 px-4 py-2 rounded-xl">
+                                    <Text className="text-green-700 text-sm font-bold">
+                                      Delivered
+                                    </Text>
+                                  </View>
+                                )}
+                              </>
+                            )}
+
+                          {/* REVIEW REQUEST */}
+                          {hasCancelRequest && (
+                            <TouchableOpacity
+                              onPress={() => openRefundModal(order)}
+                              className="bg-orange-100 border border-orange-300 px-4 py-2 rounded-xl flex-row items-center"
+                            >
+                              <Feather
+                                name="alert-circle"
+                                size={14}
+                                color="#EA580C"
+                                style={{ marginRight: 6 }}
+                              />
+
+                              <Text className="text-orange-700 text-sm font-bold">
+                                Review Request
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+
+                          {/* EXPAND BUTTON */}
+                          <TouchableOpacity
+                            onPress={() => toggleExpand(order.id)}
+                            className="bg-gray-100 p-2 rounded-xl border border-gray-200"
+                          >
+                            <Feather
+                              name={isExpanded ? "chevron-up" : "chevron-down"}
+                              size={18}
+                              color="#555"
+                            />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
                   </View>
+
+                  {/* EXPANDED SECTION */}
+                  {isExpanded && (
+                    <View className="border-t border-gray-100 px-5 py-5 bg-gray-50">
+                      <View className="grid grid-cols-2 gap-6">
+                        {/* ITEMS */}
+                        <View className="mb-5">
+                          <Text className="text-sm font-bold text-gray-800 mb-3">
+                            Order Items
+                          </Text>
+
+                          {order.order_items.map((item, idx) => {
+                            const product = getProductInfo(item);
+
+                            return (
+                              <View
+                                key={idx}
+                                className="flex-row items-center mb-3"
+                              >
+                                {product?.image_url && (
+                                  <Image
+                                    source={{ uri: product.image_url }}
+                                    className="w-12 h-12 rounded-lg mr-3"
+                                  />
+                                )}
+
+                                <View>
+                                  <Text className="text-sm font-medium text-gray-800">
+                                    {product?.product_name}
+                                  </Text>
+
+                                  <Text className="text-xs text-gray-500">
+                                    Quantity: {item.quantity}
+                                  </Text>
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+
+                        {/* PAYMENT */}
+                        <View className="mb-5">
+                          <Text className="text-sm font-bold text-gray-800 mb-3">
+                            Payment Info
+                          </Text>
+
+                          <View className="space-y-2">
+                            <Text className="text-sm text-gray-600">
+                              Method: {order.payment_method}
+                            </Text>
+
+                            <Text className="text-sm text-gray-600">
+                              Ref #: {order.payment_ref_no || "N/A"}
+                            </Text>
+
+                            {order.payment_proof_url && (
+                              <TouchableOpacity
+                                onPress={() => openPaymentModal(order)}
+                                className="bg-blue-100 self-start px-3 py-2 rounded-lg mt-2"
+                              >
+                                <Text className="text-blue-700 text-sm font-bold">
+                                  View Proof
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+
+                        {/* SHIPMENT */}
+                        <View>
+                          <Text className="text-sm font-bold text-gray-800 mb-3">
+                            Shipment
+                          </Text>
+
+                          <Text className="text-sm text-gray-600">
+                            Courier: {order.shipments?.[0]?.courier || "N/A"}
+                          </Text>
+
+                          <Text className="text-sm text-gray-600 mt-1">
+                            Tracking:{" "}
+                            {order.shipments?.[0]?.tracking_number || "N/A"}
+                          </Text>
+                        </View>
+
+                        {/* EXTRA ACTIONS */}
+                        <View>
+                          <Text className="text-sm font-bold text-gray-800 mb-3">
+                            Quick Actions
+                          </Text>
+
+                          <View className="flex-row flex-wrap gap-2">
+                            <TouchableOpacity
+                              onPress={() => handleShipOrder(order, true)}
+                              className="bg-white border border-gray-200 px-3 py-2 rounded-lg"
+                            >
+                              <Text className="text-sm text-gray-700">
+                                View Shipment
+                              </Text>
+                            </TouchableOpacity>
+
+                            {canViewInfo && (
+                              <TouchableOpacity
+                                onPress={() => openRefundDetails(order)}
+                                className="bg-red-50 border border-red-200 px-3 py-2 rounded-lg"
+                              >
+                                <Text className="text-sm text-red-700">
+                                  Refund Details
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+                      </View>
+                    </View>
+                  )}
                 </View>
               );
             })

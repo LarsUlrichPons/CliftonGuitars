@@ -308,7 +308,7 @@ export default function CheckoutWeb() {
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
-        scrollEnabled={false}
+        scrollEnabled={true}
       >
         <View className="max-w-7xl mx-auto w-full px-6 pt-32">
           <View
