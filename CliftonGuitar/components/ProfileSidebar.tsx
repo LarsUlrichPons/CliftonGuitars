@@ -1,11 +1,8 @@
+import { supabase } from "@/lib/supabase";
 import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { usePathname, useRouter } from "expo-router"; // 1. Import usePathname
-import { Image, Text, TouchableOpacity, View } from "react-native";
-
-// --- CONFIGURATION ---
-// IMPORTANT: Change this to match the filename of your main profile/order page!
-// If your file is app/Client_side/ProfileWebScreen.tsx, use "/Client_side/ProfileWebScreen"
-const MAIN_PROFILE_ROUTE = "/Client_side/ProfileWebScreen";
+import { usePathname, useRouter } from "expo-router";
+import { useState } from "react";
+import { Image, Modal, Text, TouchableOpacity, View } from "react-native";
 
 // --- TYPES ---
 type Profile = {
@@ -27,7 +24,6 @@ type SidebarProps = {
   activeMenu: string;
   isMobile: boolean;
   onMenuPress: (item: MenuItem) => void;
-  onLogout: () => void;
 };
 
 // --- CONSTANTS ---
@@ -36,9 +32,8 @@ export const SIDEBAR_MENU: MenuItem[] = [
     label: "My Order",
     icon: "clipboard-list",
     type: "MaterialCommunityIcons",
-    route: "/profile", // 2. Add route here so it knows where to go
+    route: "/profile",
   },
-
   {
     label: "Edit Profile",
     icon: "person-outline",
@@ -64,26 +59,19 @@ export default function ProfileSidebar({
   activeMenu,
   isMobile,
   onMenuPress,
-  onLogout,
 }: SidebarProps) {
   const router = useRouter();
-  const pathname = usePathname(); // 3. Get current path
+  const pathname = usePathname();
+
+  // --- LOGOUT STATE ---
+  const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const handleItemPress = (item: MenuItem) => {
-    // Always notify parent to update UI highlighting
     onMenuPress(item);
-
-    // 4. Navigation Logic
     if (item.route) {
-      // If we are NOT on the target page, navigate to it
-      // (e.g., if on 'EditProfile' and clicking 'My Order', this pushes us back)
       if (pathname !== item.route) {
-        // Optional: specific handling if clicking "To Review" from another page
-        // You could pass params here if you wanted to auto-switch tabs
         router.push(item.route as any);
       }
-      // If we ARE already on the page (pathname === item.route),
-      // we do nothing here and let 'onMenuPress' handle the tab switching locally.
     }
   };
 
@@ -91,6 +79,13 @@ export default function ProfileSidebar({
     if (item.type === "Ionicons")
       return <Ionicons name={item.icon} size={20} color={color} />;
     return <MaterialCommunityIcons name={item.icon} size={20} color={color} />;
+  };
+
+  // --- LOGOUT LOGIC ---
+  const performLogout = async () => {
+    setShowLogoutModal(false);
+    await supabase.auth.signOut();
+    router.replace("/Client_side/login");
   };
 
   return (
@@ -159,8 +154,9 @@ export default function ProfileSidebar({
 
         <View className="h-[1px] bg-white/5 my-2 mx-4" />
 
+        {/* LOGOUT BUTTON */}
         <TouchableOpacity
-          onPress={onLogout}
+          onPress={() => setShowLogoutModal(true)}
           className="flex-row items-center px-5 py-3.5 hover:bg-red-500/10 group border-l-4 border-transparent"
         >
           <View className="w-8">
@@ -176,6 +172,41 @@ export default function ProfileSidebar({
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* --- LOGOUT CONFIRMATION MODAL --- */}
+      <Modal animationType="fade" transparent={true} visible={showLogoutModal}>
+        <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+          <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+            <Ionicons
+              name="log-out-outline"
+              size={56}
+              color="#FF9500"
+              className="mb-4"
+            />
+            <Text className="text-xl font-bold text-white text-center mb-2">
+              Log Out
+            </Text>
+            <Text className="text-gray-400 text-center mb-8 leading-5">
+              Are you sure you want to log out of your account?
+            </Text>
+
+            <View className="flex-row gap-4 w-full">
+              <TouchableOpacity
+                onPress={() => setShowLogoutModal(false)}
+                className="flex-1 py-3 rounded-lg border border-white/10 items-center hover:bg-white/5 transition-colors"
+              >
+                <Text className="text-white font-bold">Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={performLogout}
+                className="flex-1 py-3 rounded-lg bg-[#FF9500] hover:bg-[#E68A00] items-center transition-colors"
+              >
+                <Text className="text-black font-bold">Confirm</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
