@@ -2,23 +2,14 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
 import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure path is correct
 import { supabase } from "@/lib/supabase";
+import { useAlert } from "@/lib/AlertContext";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    Image,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
-} from "react-native";
 
 export default function RateProductWeb() {
   const router = useRouter();
+  const { showAlert } = useAlert();
   const params = useLocalSearchParams();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -91,11 +82,11 @@ export default function RateProductWeb() {
 
   const handleSubmit = async () => {
     if (rating === 0) {
-      window.alert("Please select a star rating.");
+      showAlert("Rating Required", "Please select a star rating.", "error");
       return;
     }
     if (review.trim().length < 5) {
-      window.alert("Please write a review with at least 5 characters.");
+      showAlert("Review Too Short", "Please write a review with at least 5 characters.", "error");
       return;
     }
 
@@ -132,26 +123,24 @@ export default function RateProductWeb() {
         .eq("product_id", productId);
 
       // 3. Show Success
+      showAlert("Success!", "Review submitted! Thank you for your feedback.", "success", () => {
+          router.replace({
+            pathname: "/(tabs)/profile",
+            params: { activeTab: "Completed" }, // Optional: Pass param to switch tab
+          });
+      });
       setIsSuccess(true);
-
-      // 4. Redirect after delay
-      setTimeout(() => {
-        router.replace({
-          pathname: "/(tabs)/profile",
-          params: { activeTab: "Completed" }, // Optional: Pass param to switch tab
-        });
-      }, 2000);
     } catch (error: any) {
-      window.alert(error.message || "Failed to submit review.");
+      showAlert("Error", error.message || "Failed to submit review.", "error");
       setIsSubmitting(false);
     }
   };
 
   const handleLogout = async () => {
-    if (window.confirm("Are you sure you want to logout?")) {
+    showAlert("Logout", "Are you sure you want to logout?", "info", async () => {
       await supabase.auth.signOut();
       router.replace("/Client_side/login");
-    }
+    });
   };
 
   // --- RENDER HELPERS ---

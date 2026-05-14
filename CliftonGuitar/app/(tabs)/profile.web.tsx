@@ -2,12 +2,13 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
 import ProfileSidebar from "@/components/ProfileSidebar";
 import { supabase } from "@/lib/supabase";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -50,6 +51,53 @@ const ORDER_TABS = [
   "Cancelled",
 ];
 
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  type: "success" | "error";
+  onConfirm: () => void;
+}) => {
+  if (!visible) return null;
+  const isError = type === "error";
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={isError ? "alert-circle" : "checkmark-circle"}
+            size={56}
+            color={isError ? "#EF4444" : "#4ADE80"}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+          <TouchableOpacity
+            onPress={onConfirm}
+            className="w-full py-3 rounded-lg bg-[#FF9500] items-center"
+          >
+            <Text className="text-black font-bold uppercase tracking-widest text-sm">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 export default function ProfileWebScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -62,12 +110,28 @@ export default function ProfileWebScreen() {
   const [activeTab, setActiveTab] = useState("To Pay");
   const [activeMenu, setActiveMenu] = useState("My Order");
 
-  // Inline Interaction States
+  // Interaction States
   const [confirmingOrderId, setConfirmingOrderId] = useState<number | null>(
     null,
   );
-  const [successOrderId, setSuccessOrderId] = useState<number | null>(null);
   const [processingId, setProcessingId] = useState<number | null>(null);
+
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error",
+  });
+
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error",
+  ) => {
+    setModalConfig({ title, message, type });
+    setModalVisible(true);
+  };
 
   const fetchData = useCallback(async () => {
     try {
@@ -119,15 +183,20 @@ export default function ProfileWebScreen() {
         .from("orders")
         .update({ status: "Completed" })
         .eq("id", orderId);
+
       if (error) throw error;
+
       setOrders((prev) =>
         prev.map((o) => (o.id === orderId ? { ...o, status: "Completed" } : o)),
       );
       setConfirmingOrderId(null);
-      setSuccessOrderId(orderId);
-      setTimeout(() => setSuccessOrderId(null), 3000);
+      showModal(
+        "Success!",
+        "Order marked as received. You can now rate your items.",
+        "success",
+      );
     } catch (error: any) {
-      alert(error.message);
+      showModal("Error", error.message, "error");
     } finally {
       setProcessingId(null);
     }
@@ -141,7 +210,6 @@ export default function ProfileWebScreen() {
       return order.status === "Cancelled" || isCancelPending;
     if (activeTab === "Return/Refunded")
       return order.status === "Return/Refunded" || isReturnProcessing;
-
     if (isCancelPending || isReturnProcessing) return false;
 
     return (order.status || "To Pay") === activeTab;
@@ -153,10 +221,17 @@ export default function ProfileWebScreen() {
       <ChatBubble />
       <WebHeader />
 
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={() => setModalVisible(false)}
+      />
+
       <ScrollView
         className="flex-1 pt-14"
         contentContainerStyle={{ flexGrow: 1, alignItems: "center" }}
-        showsVerticalScrollIndicator={false}
       >
         <View
           className={`w-full max-w-[1200px] py-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
@@ -171,17 +246,11 @@ export default function ProfileWebScreen() {
               else if (item.route) router.push(item.route as any);
               else setActiveTab("To Pay");
             }}
-            onLogout={async () => {
-              await supabase.auth.signOut();
-              router.replace("/Client_side/login");
-            }}
           />
 
           <View className="flex-1 bg-[#1A1A1A] rounded-xl border border-white/5 min-h-[600px] overflow-hidden">
-            <View className="p-6 border-b border-white/10 flex-row justify-between items-center">
-              <Text className="text-white text-xl font-bold tracking-tight">
-                My Orders
-              </Text>
+            <View className="p-6 border-b border-white/10">
+              <Text className="text-white text-xl font-bold">My Orders</Text>
             </View>
 
             <View className="flex-row border-b border-white/10 px-6">
@@ -223,55 +292,25 @@ export default function ProfileWebScreen() {
                     const isShipmentDelivered = order.shipments?.some(
                       (s) => s.status === "Delivered",
                     );
-                    const isCancelPending =
-                      order.cancellation_status === "Pending";
-                    const isReturnProcessing =
-                      order.cancellation_status === "Processing";
                     const isRequestActive =
-                      isCancelPending || isReturnProcessing;
+                      order.cancellation_status === "Pending" ||
+                      order.cancellation_status === "Processing";
 
                     return (
                       <View
                         key={order.id}
                         className="bg-[#222] rounded-lg border border-white/5 overflow-hidden"
                       >
-                        {successOrderId === order.id && (
-                          <View className="absolute inset-0 z-50 bg-[#10B981] flex-row items-center justify-center gap-3">
-                            <Feather
-                              name="check-circle"
-                              size={20}
-                              color="white"
-                            />
-                            <Text className="text-white font-bold">
-                              Order Received Successfully
-                            </Text>
-                          </View>
-                        )}
-
                         <View className="p-5">
                           <View className="flex-row justify-between mb-4 pb-3 border-b border-white/5">
                             <View className="flex-row items-center gap-3">
-                              <Text className="text-white text-xs font-bold uppercase tracking-tight">
-                                {isCancelPending
+                              <Text className="text-white text-xs font-bold uppercase">
+                                {order.cancellation_status === "Pending"
                                   ? "Cancellation Requested"
-                                  : isReturnProcessing
-                                    ? "Return/Refunded"
+                                  : order.cancellation_status === "Processing"
+                                    ? "Return Processing"
                                     : `Order #${order.id}`}
                               </Text>
-                              {isCancelPending && (
-                                <View className="bg-[#FFA500]/10 px-2 py-0.5 rounded border border-[#FFA500]/30">
-                                  <Text className="text-[#FF9500] text-[10px] font-bold uppercase">
-                                    Waiting Approval
-                                  </Text>
-                                </View>
-                              )}
-                              {isReturnProcessing && (
-                                <View className="bg-[#007AFF]/10 px-2 py-0.5 rounded border border-[#007AFF]/30">
-                                  <Text className="text-[#007AFF] text-[10px] font-bold uppercase">
-                                    Processing Return
-                                  </Text>
-                                </View>
-                              )}
                             </View>
                             {!isRequestActive && (
                               <Text className="text-[#FF9500] text-xs font-bold uppercase tracking-widest">
@@ -280,7 +319,6 @@ export default function ProfileWebScreen() {
                             )}
                           </View>
 
-                          {/* --- CLICKABLE PRODUCT AREA --- */}
                           <TouchableOpacity
                             onPress={() =>
                               router.push({
@@ -288,7 +326,6 @@ export default function ProfileWebScreen() {
                                 params: { id: order.id },
                               })
                             }
-                            activeOpacity={0.7}
                             className="flex-row items-center"
                           >
                             <Image
@@ -298,7 +335,7 @@ export default function ProfileWebScreen() {
                                   "https://via.placeholder.com/100",
                               }}
                               className="w-16 h-16 rounded bg-[#252525]"
-                              resizeMode="cover"
+                              resizeMode="contain"
                             />
                             <View className="flex-1 ml-4">
                               <Text
@@ -314,13 +351,11 @@ export default function ProfileWebScreen() {
                                 ₱{order.total_amount.toLocaleString()}
                               </Text>
                             </View>
-                            <View className="p-2">
-                              <Feather
-                                name="chevron-right"
-                                size={20}
-                                color="#444"
-                              />
-                            </View>
+                            <Feather
+                              name="chevron-right"
+                              size={20}
+                              color="#444"
+                            />
                           </TouchableOpacity>
 
                           {!isRequestActive && (
@@ -360,7 +395,6 @@ export default function ProfileWebScreen() {
                                 </View>
                               ) : (
                                 <View className="flex-row justify-end gap-3">
-                                  {/* View Details Button is redundant if card is clickable, but kept for clarity */}
                                   <TouchableOpacity
                                     onPress={() =>
                                       router.push({
@@ -374,7 +408,6 @@ export default function ProfileWebScreen() {
                                       Details
                                     </Text>
                                   </TouchableOpacity>
-
                                   {activeTab === "To Pay" && (
                                     <TouchableOpacity
                                       onPress={() =>
@@ -389,7 +422,6 @@ export default function ProfileWebScreen() {
                                       </Text>
                                     </TouchableOpacity>
                                   )}
-
                                   {activeTab === "To Receive" && (
                                     <TouchableOpacity
                                       onPress={() =>
@@ -406,7 +438,6 @@ export default function ProfileWebScreen() {
                                       </Text>
                                     </TouchableOpacity>
                                   )}
-
                                   {activeTab === "Completed" && (
                                     <>
                                       <TouchableOpacity
@@ -448,15 +479,12 @@ export default function ProfileWebScreen() {
                             </View>
                           )}
                         </View>
-
                         {isRequestActive && (
                           <View className="bg-[#1E293B] py-3 items-center border-t border-white/5">
                             <View className="flex-row items-center gap-2">
                               <Feather name="info" size={14} color="#3B82F6" />
                               <Text className="text-[#3B82F6] text-xs font-medium uppercase tracking-tighter">
-                                {isCancelPending
-                                  ? "Cancellation request is being reviewed by seller"
-                                  : "Return request is being reviewed by seller"}
+                                Request is being reviewed by seller
                               </Text>
                             </View>
                           </View>

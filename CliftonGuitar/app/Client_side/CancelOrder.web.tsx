@@ -2,34 +2,82 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
 import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure path is correct
 import { supabase } from "@/lib/supabase";
-import { Feather } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from "react-native";
 
-// --- TYPES ---
-interface SuccessModalProps {
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+}: {
   visible: boolean;
-  onClose: () => void;
-}
+  title: string;
+  message: string;
+  type: "success" | "error";
+  onConfirm: () => void;
+}) => {
+  if (!visible) return null;
+
+  let iconName: any = "checkmark-circle";
+  let iconColor = "#4ADE80"; // Green for success
+  if (type === "error") {
+    iconName = "alert-circle";
+    iconColor = "#EF4444"; // Red for error
+  }
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={iconName}
+            size={56}
+            color={iconColor}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+
+          <TouchableOpacity
+            onPress={onConfirm}
+            className="w-full py-3 rounded-lg bg-[#FF9500] hover:bg-[#E68A00] items-center transition-colors"
+          >
+            <Text className="text-black font-bold uppercase tracking-widest text-sm">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
 
 export default function CancelOrderWeb() {
   const router = useRouter();
-  const params = useLocalSearchParams();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
+  const params = useLocalSearchParams();
 
-  // Get Order ID safely
   const orderId = params.orderId
     ? parseInt(
         Array.isArray(params.orderId) ? params.orderId[0] : params.orderId,
@@ -47,7 +95,15 @@ export default function CancelOrderWeb() {
   const [additionalComments, setAdditionalComments] = useState("");
   const [isConfirmed, setIsConfirmed] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
-  const [showSuccessPopup, setShowSuccessPopup] = useState(false);
+
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error",
+    onConfirm: () => {},
+  });
 
   const cancellationReasons = [
     "Ordered by mistake",
@@ -60,8 +116,21 @@ export default function CancelOrderWeb() {
   ];
 
   // --- LOGIC ---
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error",
+    onConfirm?: () => void,
+  ) => {
+    setModalConfig({
+      title,
+      message,
+      type,
+      onConfirm: onConfirm || (() => setModalVisible(false)),
+    });
+    setModalVisible(true);
+  };
 
-  // 1. Fetch Data
   useEffect(() => {
     const fetchData = async () => {
       if (!orderId) {
@@ -78,7 +147,6 @@ export default function CancelOrderWeb() {
           return;
         }
 
-        // Fetch Profile for Sidebar
         const { data: profile } = await supabase
           .from("customers")
           .select("first_name, last_name, avatar_url")
@@ -86,7 +154,6 @@ export default function CancelOrderWeb() {
           .single();
         setProfileData(profile);
 
-        // Fetch Order
         const { data: orderData, error } = await supabase
           .from("orders")
           .select(
@@ -106,8 +173,10 @@ export default function CancelOrderWeb() {
         setOrderDetails(orderData);
       } catch (err: any) {
         console.error("Error fetching data:", err);
-        window.alert("Could not load order details.");
-        router.back();
+        showModal("Error", "Could not load order details.", "error", () => {
+          setModalVisible(false);
+          router.back();
+        });
       } finally {
         setLoading(false);
       }
@@ -116,7 +185,6 @@ export default function CancelOrderWeb() {
     fetchData();
   }, [orderId]);
 
-  // 2. Submit Cancellation
   const handleSubmitCancellation = async () => {
     if (!selectedReason || !isConfirmed) return;
 
@@ -137,49 +205,22 @@ export default function CancelOrderWeb() {
 
       if (error) throw error;
 
-      setShowSuccessPopup(true);
+      showModal(
+        "Request Submitted",
+        "Your cancellation request is pending admin approval.",
+        "success",
+        () => {
+          setModalVisible(false);
+          router.replace("/(tabs)/profile");
+        },
+      );
     } catch (error: any) {
       console.error("Cancellation error:", error);
-      window.alert(error.message || "Failed to submit request");
+      showModal("Error", error.message || "Failed to submit request", "error");
       setSubmitting(false);
     }
   };
 
-  const handleLogout = async () => {
-    if (window.confirm("Are you sure you want to logout?")) {
-      await supabase.auth.signOut();
-      router.replace("/Client_side/login");
-    }
-  };
-
-  const SuccessPopup = ({ visible, onClose }: SuccessModalProps) => {
-    if (!visible) return null;
-    return (
-      <View className="absolute inset-0 z-50 items-center justify-center bg-black/70">
-        <View className="bg-[#1A1A1A] border border-white/10 rounded-xl p-8 max-w-sm w-full items-center shadow-2xl">
-          <View className="w-16 h-16 bg-[#FF9500]/20 rounded-full items-center justify-center mb-4 border border-[#FF9500]/50">
-            <Feather name="check-circle" size={32} color="#FF9500" />
-          </View>
-          <Text className="text-xl font-bold text-white text-center mb-2">
-            Request Submitted
-          </Text>
-          <Text className="text-gray-400 text-center mb-6">
-            Your cancellation request is pending admin approval.
-          </Text>
-          <TouchableOpacity
-            onPress={onClose}
-            className="bg-[#FF9500] hover:bg-[#E68600] py-3 rounded-lg w-full"
-          >
-            <Text className="text-white text-center font-bold">
-              Return to Profile
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  };
-
-  // Helper Data Extraction
   const firstItem = orderDetails?.order_items?.[0];
   const productName = firstItem?.products?.product_name || "Product Name";
   const imageUrl = firstItem?.products?.image_url;
@@ -190,9 +231,13 @@ export default function CancelOrderWeb() {
     <View className="flex-1 bg-[#121212]">
       <ChatBubble />
       <WebHeader />
-      <SuccessPopup
-        visible={showSuccessPopup}
-        onClose={() => router.replace("/(tabs)/profile")}
+
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={modalConfig.onConfirm}
       />
 
       <ScrollView
@@ -208,16 +253,15 @@ export default function CancelOrderWeb() {
           {/* ================= SIDEBAR ================= */}
           <ProfileSidebar
             profile={profileData}
-            activeMenu="My Order" // Keep 'My Order' active since this is a sub-page
+            activeMenu="My Order"
             isMobile={isMobile}
             onMenuPress={(item) => {
               if (item.route) router.push(item.route as any);
             }}
-            onLogout={handleLogout}
           />
 
           {/* ================= MAIN CONTENT ================= */}
-          <View className="flex-1">
+          <View className="flex-1 w-full">
             <View className="flex-row items-center gap-4 mb-6">
               <Text className="text-white text-2xl font-medium tracking-wide">
                 Request Cancellation
@@ -229,7 +273,7 @@ export default function CancelOrderWeb() {
                 <ActivityIndicator size="large" color="#FF9500" />
               </View>
             ) : (
-              <View className="bg-[#1A1A1A] rounded-lg border border-white/5 p-8">
+              <View className="bg-[#1A1A1A] w-full rounded-lg border border-white/5 p-8">
                 {/* Product Card */}
                 <View className="flex-row bg-[#222] p-4 rounded border border-white/5 mb-8">
                   <Image
@@ -255,7 +299,7 @@ export default function CancelOrderWeb() {
                 </View>
 
                 {/* --- FORM SECTION --- */}
-                <View className="max-w-2xl">
+                <View className="w-full max-w-2xl">
                   {/* Reason Dropdown */}
                   <View className="mb-6 relative z-20">
                     <Text className="text-gray-400 text-sm mb-2 font-bold">

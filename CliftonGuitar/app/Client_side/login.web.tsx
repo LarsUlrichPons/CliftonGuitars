@@ -264,7 +264,7 @@ const LoginWeb = () => {
 
         {/* RIGHT: Glass Card */}
         <View className="flex-1 justify-center items-center px-6">
-          <Animated.View style={shakeStyle} className="w-full max-w-[460px]">
+          <View style={shakeStyle} className="w-full max-w-[460px]">
             <View
               style={{
                 backgroundColor: "rgba(30, 30, 30, 0.75)",
@@ -379,7 +379,7 @@ const LoginWeb = () => {
                 </TouchableOpacity>
               </View>
             </View>
-          </Animated.View>
+          </View>
         </View>
       </ImageBackground>
 

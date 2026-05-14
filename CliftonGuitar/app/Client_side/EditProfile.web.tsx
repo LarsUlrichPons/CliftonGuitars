@@ -1,6 +1,6 @@
 import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
-import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure this path is correct
+import ProfileSidebar from "@/components/ProfileSidebar";
 import { supabase } from "@/lib/supabase";
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { decode } from "base64-arraybuffer";
@@ -8,27 +8,113 @@ import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    Platform,
-    ScrollView,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Image,
+  Modal,
+  Platform,
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View
 } from "react-native";
+
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  type: "success" | "error";
+  onConfirm: () => void;
+}) => {
+  if (!visible) return null;
+
+  let iconName: any = "checkmark-circle";
+  let iconColor = "#4ADE80"; // Green for success
+  if (type === "error") {
+    iconName = "alert-circle";
+    iconColor = "#EF4444"; // Red for error
+  }
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={iconName}
+            size={56}
+            color={iconColor}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+
+          <TouchableOpacity
+            onPress={onConfirm}
+            className="w-full py-3 rounded-lg bg-[#FF9500] hover:bg-[#E68A00] items-center transition-colors"
+          >
+            <Text className="text-black font-bold uppercase tracking-widest text-sm">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// --- MOVED OUTSIDE: INPUT FIELD COMPONENT ---
+// This fixed the focus jumping bug!
+const InputGroup = ({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType = "default",
+}: {
+  label: string;
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder: string;
+  keyboardType?: any;
+}) => (
+  <View className="flex-1 min-w-[300px]">
+    <Text className="text-gray-500 mb-2 text-sm">{label}</Text>
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor="#555"
+      keyboardType={keyboardType}
+      className="bg-[#252525] border border-white/10 text-white rounded px-4 h-12 focus:border-[#FF9500] outline-none transition-colors"
+      style={Platform.select({
+        web: { outlineStyle: "none" } as any,
+      })}
+    />
+  </View>
+);
 
 export default function EditProfileWeb() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
 
-  // --- STATE (Reused from Mobile Logic) ---
+  // --- STATE ---
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [profileData, setProfileData] = useState<any>(null); // For sidebar
+  const [profileData, setProfileData] = useState<any>(null);
   const [profileImage, setProfileImage] = useState<string | null>(null);
   const [base64Image, setBase64Image] = useState<string | null>(null);
 
@@ -39,7 +125,29 @@ export default function EditProfileWeb() {
   const [phone, setPhone] = useState("");
   const [originalData, setOriginalData] = useState<any>({});
 
-  // --- LOGIC ---
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error",
+    onConfirm: () => {},
+  });
+
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error",
+    onConfirm?: () => void,
+  ) => {
+    setModalConfig({
+      title,
+      message,
+      type,
+      onConfirm: onConfirm || (() => setModalVisible(false)),
+    });
+    setModalVisible(true);
+  };
 
   // 1. Fetch Data
   useEffect(() => {
@@ -62,7 +170,7 @@ export default function EditProfileWeb() {
         if (error) throw error;
 
         if (data) {
-          setProfileData(data); // For Sidebar
+          setProfileData(data);
           setOriginalData(data);
           setUsername(data.username || "");
           setFirstname(data.first_name || "");
@@ -77,7 +185,6 @@ export default function EditProfileWeb() {
         setLoading(false);
       }
     };
-
     fetchUserData();
   }, []);
 
@@ -104,7 +211,6 @@ export default function EditProfileWeb() {
   // 3. Upload Logic
   const uploadImage = async (userId: string) => {
     if (!base64Image) return profileImage;
-
     try {
       const fileName = `${userId}/${Date.now()}.jpg`;
       const { error } = await supabase.storage
@@ -126,12 +232,16 @@ export default function EditProfileWeb() {
   // 4. Save Logic
   const handleSave = async () => {
     if (!username || !firstname || !lastname) {
-      window.alert("Please fill in all required fields.");
+      showModal(
+        "Required Fields",
+        "Please fill in all required fields.",
+        "error",
+      );
       return;
     }
 
     if (phone.length !== 11) {
-      window.alert("Phone number must be 11 digits.");
+      showModal("Invalid Phone", "Phone number must be 11 digits.", "error");
       return;
     }
 
@@ -147,7 +257,6 @@ export default function EditProfileWeb() {
         avatarUrl = await uploadImage(user.id);
       }
 
-      // Format names
       const formatName = (name: string) =>
         name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
 
@@ -164,20 +273,22 @@ export default function EditProfileWeb() {
 
       if (error) throw error;
 
-      window.alert("Profile updated successfully!");
-      // Refresh data slightly to ensure sync
-      router.replace("/Client_side/EditProfile");
+      showModal("Success!", "Profile updated successfully!", "success", () => {
+        setModalVisible(false);
+        // Refresh local original data
+        setOriginalData({
+          ...originalData,
+          username,
+          first_name: formatName(firstname),
+          last_name: formatName(lastname),
+          contact_num: phone,
+        });
+        setBase64Image(null);
+      });
     } catch (error: any) {
-      window.alert(error.message);
+      showModal("Error", error.message, "error");
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    if (window.confirm("Are you sure you want to logout?")) {
-      await supabase.auth.signOut();
-      router.replace("/Client_side/login");
     }
   };
 
@@ -193,17 +304,22 @@ export default function EditProfileWeb() {
       <ChatBubble />
       <WebHeader />
 
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={modalConfig.onConfirm}
+      />
+
       <ScrollView
         className="flex-1 pt-24"
         contentContainerStyle={{ flexGrow: 1, alignItems: "center" }}
         showsVerticalScrollIndicator={false}
       >
         <View
-          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${
-            isMobile ? "flex-col" : "flex-row items-start"
-          }`}
+          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
-          {/* ================= SIDEBAR ================= */}
           <ProfileSidebar
             profile={profileData}
             activeMenu="Edit Profile"
@@ -211,10 +327,8 @@ export default function EditProfileWeb() {
             onMenuPress={(item) => {
               if (item.route) router.push(item.route as any);
             }}
-            onLogout={handleLogout}
           />
 
-          {/* ================= MAIN CONTENT ================= */}
           <View className="flex-1 bg-[#1A1A1A] rounded-xl border border-white/5 p-8 shadow-sm min-h-[600px]">
             {loading ? (
               <View className="flex-1 items-center justify-center">
@@ -260,7 +374,6 @@ export default function EditProfileWeb() {
 
                 {/* --- FORM SECTION --- */}
                 <View className="flex-1 max-w-4xl mx-auto w-full gap-y-6">
-                  {/* Row 1: Username & Password */}
                   <View className="flex-row flex-wrap gap-6">
                     <InputGroup
                       label="Username"
@@ -268,8 +381,6 @@ export default function EditProfileWeb() {
                       onChangeText={setUsername}
                       placeholder="Enter username"
                     />
-
-                    {/* Password Field (Visual only + Change Link) */}
                     <View className="flex-1 min-w-[300px]">
                       <Text className="text-gray-500 mb-2 text-sm">
                         Password
@@ -289,7 +400,6 @@ export default function EditProfileWeb() {
                     </View>
                   </View>
 
-                  {/* Row 2: First Name & Last Name */}
                   <View className="flex-row flex-wrap gap-6">
                     <InputGroup
                       label="First Name"
@@ -305,7 +415,6 @@ export default function EditProfileWeb() {
                     />
                   </View>
 
-                  {/* Row 3: Phone & Email */}
                   <View className="flex-row flex-wrap gap-6">
                     <InputGroup
                       label="Phone Number"
@@ -316,33 +425,26 @@ export default function EditProfileWeb() {
                       placeholder="09123456789"
                       keyboardType="numeric"
                     />
-
-                    {/* Read-only Email */}
                     <View className="flex-1 min-w-[300px]">
                       <Text className="text-gray-500 mb-2 text-sm">Email</Text>
                       <TextInput
                         value={email}
                         editable={false}
-                        className="bg-[#252525] border border-white/10 text-gray-500 rounded px-4 h-12 outline-none"
+                        className="bg-[#252525] border border-white/10 text-gray-500 rounded px-4 h-12"
                       />
                     </View>
                   </View>
 
-                  {/* SAVE BUTTON */}
                   <View className="mt-8 items-end">
                     <TouchableOpacity
                       onPress={handleSave}
                       disabled={!isDataChanged || saving}
-                      className={`px-12 py-3 rounded shadow-md ${
-                        !isDataChanged || saving
-                          ? "bg-gray-600 opacity-50 cursor-not-allowed"
-                          : "bg-[#FF9500] hover:bg-[#E68600]"
-                      }`}
+                      className={`px-12 py-3 rounded shadow-md ${!isDataChanged || saving ? "bg-gray-600 opacity-50" : "bg-[#FF9500]"}`}
                     >
                       {saving ? (
                         <ActivityIndicator color="white" />
                       ) : (
-                        <Text className="text-white font-bold text-base uppercase tracking-wide">
+                        <Text className="text-black font-bold text-base uppercase tracking-wide">
                           Save
                         </Text>
                       )}
@@ -357,33 +459,3 @@ export default function EditProfileWeb() {
     </View>
   );
 }
-
-// --- Helper Component for Inputs ---
-const InputGroup = ({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  keyboardType = "default",
-}: {
-  label: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder: string;
-  keyboardType?: any;
-}) => (
-  <View className="flex-1 min-w-[300px]">
-    <Text className="text-gray-500 mb-2 text-sm">{label}</Text>
-    <TextInput
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      placeholderTextColor="#555"
-      keyboardType={keyboardType}
-      className="bg-[#252525] border border-white/10 text-white rounded px-4 h-12 focus:border-[#FF9500] outline-none transition-colors"
-      style={Platform.select({
-        web: { outlineStyle: "none" } as any,
-      })}
-    />
-  </View>
-);

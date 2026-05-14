@@ -8,8 +8,10 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   ScrollView,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
   useWindowDimensions,
@@ -33,7 +35,246 @@ interface OrderDetails {
   estimatedDelivery: string;
 }
 
-// --- COMPONENT: SUCCESS MODAL (Dark Mode) ---
+// --- HELPER: SMART SHIPPING CALCULATOR ---
+const calculateShippingFee = (
+  address: string,
+  rates: any[],
+  currentSubtotal: number,
+  threshold: number,
+): number => {
+  if (currentSubtotal >= threshold) return 0; // Free shipping!
+
+  const lowerAddress = address.toLowerCase();
+
+  const matchedRate = rates.find((rate) => {
+    if (rate.is_default) return false;
+    return rate.keywords.some((keyword: string) =>
+      lowerAddress.includes(keyword.toLowerCase()),
+    );
+  });
+
+  if (matchedRate) return Number(matchedRate.fee);
+
+  const defaultRate = rates.find((rate) => rate.is_default);
+  return defaultRate ? Number(defaultRate.fee) : 300;
+};
+
+// --- COMPONENT: INLINE INPUT FIELD ---
+const InputField = ({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType = "default",
+  maxLength,
+}: any) => (
+  <View className="mb-4">
+    <Text className="text-gray-400 text-xs font-bold uppercase mb-2 ml-1">
+      {label}
+    </Text>
+    <TextInput
+      value={value}
+      onChangeText={onChangeText}
+      placeholder={placeholder}
+      placeholderTextColor="#555"
+      keyboardType={keyboardType}
+      maxLength={maxLength}
+      className="bg-[#252525] border border-white/10 text-white rounded-lg px-4 h-12 focus:border-[#FF9500] outline-none"
+      style={Platform.select({ web: { outlineStyle: "none" } as any })}
+    />
+  </View>
+);
+
+// --- COMPONENT: ADDRESS MODAL ---
+const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    fullName: "",
+    phone: "",
+    street: "",
+    city: "",
+    zip: "",
+  });
+
+  useEffect(() => {
+    if (visible && initialData) {
+      // Split the "Street, City, ZIP" string back into fields
+      const addr = initialData.address || "";
+      let street = addr,
+        city = "",
+        zip = "";
+
+      if (addr.includes(",")) {
+        const parts = addr.split(",").map((p: string) => p.trim());
+        if (parts.length >= 3) {
+          zip = parts.pop() || "";
+          city = parts.pop() || "";
+          street = parts.join(", ");
+        }
+      }
+
+      setFormData({
+        fullName: initialData.name || "",
+        phone: initialData.phone || "",
+        street,
+        city,
+        zip,
+      });
+    }
+  }, [visible, initialData]);
+
+  const handleSave = async () => {
+    if (
+      !formData.fullName ||
+      !formData.street ||
+      !formData.city ||
+      !formData.zip
+    ) {
+      alert("Please fill in all fields.");
+      return;
+    }
+    if (formData.phone.length !== 11) {
+      alert("Phone number must be 11 digits.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Not authenticated");
+
+      const nameParts = formData.fullName.trim().split(" ");
+      const fName = nameParts[0];
+      const lName = nameParts.slice(1).join(" ");
+      const combinedAddress = `${formData.street.trim()}, ${formData.city.trim()}, ${formData.zip.trim()}`;
+
+      const { error } = await supabase
+        .from("customers")
+        .update({
+          first_name: fName,
+          last_name: lName,
+          contact_num: formData.phone,
+          address: combinedAddress,
+        })
+        .eq("user_id", user.id);
+
+      if (error) throw error;
+
+      onSave({
+        name: formData.fullName,
+        phone: formData.phone,
+        address: combinedAddress,
+      });
+      onClose();
+    } catch (e: any) {
+      alert(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View className="flex-1 bg-black/80 justify-center items-center p-6">
+        <View className="bg-[#1A1A1A] w-full max-w-lg rounded-2xl border border-white/10 shadow-2xl overflow-hidden">
+          <View className="p-6 border-b border-white/5 flex-row justify-between items-center bg-[#1A1A1A]">
+            <Text className="text-white text-xl font-bold">
+              Shipping Information
+            </Text>
+            <TouchableOpacity onPress={onClose}>
+              <Ionicons name="close" size={24} color="white" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView className="p-6 max-h-[500px]">
+            <InputField
+              label="Full Name"
+              value={formData.fullName}
+              onChangeText={(t: string) =>
+                setFormData({ ...formData, fullName: t })
+              }
+              placeholder="John Doe"
+            />
+            <InputField
+              label="Phone Number"
+              value={formData.phone}
+              onChangeText={(t: string) =>
+                setFormData({
+                  ...formData,
+                  phone: t.replace(/\D/g, "").slice(0, 11),
+                })
+              }
+              placeholder="09123456789"
+              keyboardType="numeric"
+              maxLength={11}
+            />
+            <InputField
+              label="Street Address"
+              value={formData.street}
+              onChangeText={(t: string) =>
+                setFormData({ ...formData, street: t })
+              }
+              placeholder="House No., Street Name, Barangay"
+            />
+            <View className="flex-row gap-4">
+              <View className="flex-1">
+                <InputField
+                  label="City"
+                  value={formData.city}
+                  onChangeText={(t: string) =>
+                    setFormData({ ...formData, city: t })
+                  }
+                  placeholder="Quezon City"
+                />
+              </View>
+              <View className="w-32">
+                <InputField
+                  label="ZIP"
+                  value={formData.zip}
+                  onChangeText={(t: string) =>
+                    setFormData({
+                      ...formData,
+                      zip: t.replace(/\D/g, "").slice(0, 4),
+                    })
+                  }
+                  placeholder="1100"
+                  keyboardType="numeric"
+                  maxLength={4}
+                />
+              </View>
+            </View>
+          </ScrollView>
+
+          <View className="p-6 bg-[#121212] flex-row gap-4">
+            <TouchableOpacity
+              onPress={onClose}
+              className="flex-1 h-12 justify-center items-center rounded-lg border border-white/10"
+            >
+              <Text className="text-white font-bold">Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleSave}
+              disabled={loading}
+              className="flex-1 h-12 justify-center items-center rounded-lg bg-[#FF9500]"
+            >
+              {loading ? (
+                <ActivityIndicator color="black" />
+              ) : (
+                <Text className="text-black font-bold uppercase">
+                  Save & Use
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// --- COMPONENT: SUCCESS MODAL ---
 const OrderSuccessModal = ({
   visible,
   onClose,
@@ -49,9 +290,7 @@ const OrderSuccessModal = ({
       return () => clearTimeout(timer);
     }
   }, [visible, onClose]);
-
   if (!visible) return null;
-
   return (
     <Modal animationType="fade" transparent={true} visible={visible}>
       <View className="flex-1 items-center justify-center bg-black/80 p-6">
@@ -67,7 +306,6 @@ const OrderSuccessModal = ({
               Your gear is on the way.
             </Text>
           </View>
-
           <View className="bg-[#121212] p-4 rounded-lg mb-6 border border-white/5">
             <View className="flex-row justify-between py-2 border-b border-white/5">
               <Text className="text-gray-400">Order ID</Text>
@@ -75,20 +313,13 @@ const OrderSuccessModal = ({
                 {details.orderNumber}
               </Text>
             </View>
-            <View className="flex-row justify-between py-2 border-b border-white/5">
+            <View className="flex-row justify-between py-2">
               <Text className="text-gray-400">Total</Text>
               <Text className="font-bold text-[#FF9500]">
                 ₱{details.totalAmount}
               </Text>
             </View>
-            <View className="flex-row justify-between py-2 pt-2">
-              <Text className="text-gray-400">Payment</Text>
-              <Text className="font-bold text-white">
-                {details.paymentMethod}
-              </Text>
-            </View>
           </View>
-
           <Text className="text-xs text-center text-gray-500">
             Redirecting to home...
           </Text>
@@ -98,7 +329,7 @@ const OrderSuccessModal = ({
   );
 };
 
-// --- COMPONENT: RADIO BUTTON (Figma Style) ---
+// --- COMPONENT: RADIO BUTTON ---
 const RadioButton = ({
   name,
   icon,
@@ -113,20 +344,14 @@ const RadioButton = ({
   <TouchableOpacity
     onPress={onPress}
     activeOpacity={0.8}
-    className={`flex-row items-center p-4 rounded-lg mb-3 border transition-all ${
-      isSelected
-        ? "bg-[#252525] border-[#FF9500]"
-        : "bg-[#1A1A1A] border-white/5 hover:border-white/10"
-    }`}
+    className={`flex-row items-center p-4 rounded-lg mb-3 border transition-all ${isSelected ? "bg-[#252525] border-[#FF9500]" : "bg-[#1A1A1A] border-white/5 hover:border-white/10"}`}
   >
     <View className="mr-4">{icon}</View>
     <Text className="flex-1 text-base text-white font-medium tracking-wide">
       {name}
     </Text>
     <View
-      className={`w-5 h-5 rounded-full border items-center justify-center ${
-        isSelected ? "border-[#FF9500]" : "border-gray-500"
-      }`}
+      className={`w-5 h-5 rounded-full border items-center justify-center ${isSelected ? "border-[#FF9500]" : "border-gray-500"}`}
     >
       {isSelected && <View className="w-2.5 h-2.5 rounded-full bg-[#FF9500]" />}
     </View>
@@ -139,9 +364,15 @@ export default function CheckoutWeb() {
   const isDesktop = width > 1024;
   const params = useLocalSearchParams();
 
+  const checkoutItems: CartItem[] = params.selectedItems
+    ? JSON.parse(params.selectedItems as string)
+    : [];
+  const subtotal = Number(params.subtotal || 0);
+
   // --- STATE ---
   const [selectedPayment, setSelectedPayment] = useState("");
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
+  const [showAddressModal, setShowAddressModal] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [recipientName, setRecipientName] = useState("Loading...");
   const [recipientPhone, setRecipientPhone] = useState("");
@@ -150,13 +381,12 @@ export default function CheckoutWeb() {
   );
   const [loadingAddress, setLoadingAddress] = useState(true);
 
-  // --- PARAMS ---
-  const checkoutItems: CartItem[] = params.selectedItems
-    ? JSON.parse(params.selectedItems as string)
-    : [];
-  const subtotal = Number(params.subtotal || 0);
-  const shippingFee = Number(params.shippingFee || 0);
-  const total = Number(params.total || 0);
+  const [shippingRates, setShippingRates] = useState<any[]>([]);
+  const [shippingFee, setShippingFee] = useState(0);
+  const [freeShippingThreshold, setFreeShippingThreshold] = useState(5000);
+
+  const total = subtotal + shippingFee;
+  const isFreeShipping = shippingFee === 0 && subtotal >= freeShippingThreshold;
 
   const [finalOrderDetails, setFinalOrderDetails] = useState<OrderDetails>({
     orderNumber: "...",
@@ -165,42 +395,77 @@ export default function CheckoutWeb() {
     estimatedDelivery: "",
   });
 
-  // --- FETCH ADDRESS ---
+  const fetchCheckoutData = async () => {
+    setLoadingAddress(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const [customerRes, ratesRes, settingsRes] = await Promise.all([
+        supabase
+          .from("customers")
+          .select("first_name, last_name, contact_num, address")
+          .eq("user_id", user.id)
+          .single(),
+        supabase.from("shipping_rates" as any).select("*"),
+        supabase
+          .from("store_settings" as any)
+          .select("*")
+          .eq("key", "free_shipping_threshold")
+          .maybeSingle(),
+      ]);
+
+      const fetchedRates = ratesRes.data || [];
+      const threshold = settingsRes.data
+        ? Number(settingsRes.data.valueOf)
+        : 5000;
+
+      setShippingRates(fetchedRates);
+      setFreeShippingThreshold(threshold);
+
+      if (customerRes.data) {
+        const fullAddr = customerRes.data.address || "No address set";
+        setRecipientName(
+          `${customerRes.data.first_name} ${customerRes.data.last_name}`,
+        );
+        setRecipientPhone(customerRes.data.contact_num || "");
+        setRecipientAddress(fullAddr);
+
+        if (fullAddr !== "No address set") {
+          setShippingFee(
+            calculateShippingFee(fullAddr, fetchedRates, subtotal, threshold),
+          );
+        }
+      }
+    } catch (error) {
+      console.log("Fetch error:", error);
+    } finally {
+      setLoadingAddress(false);
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
-      const fetchUserAddress = async () => {
-        setLoadingAddress(true);
-        try {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          if (!user) return;
-
-          const { data, error } = await supabase
-            .from("customers")
-            .select("first_name, last_name, contact_num, address")
-            .eq("user_id", user.id)
-            .single();
-
-          if (error) throw error;
-
-          if (data) {
-            setRecipientName(`${data.first_name} ${data.last_name}`);
-            setRecipientPhone(data.contact_num || "");
-            setRecipientAddress(data.address || "No address set");
-          }
-        } catch (error) {
-          console.log("Error fetching address:", error);
-          setRecipientAddress("Could not load address.");
-        } finally {
-          setLoadingAddress(false);
-        }
-      };
-      fetchUserAddress();
-    }, []),
+      fetchCheckoutData();
+    }, [subtotal]),
   );
 
-  // --- LOGIC: PLACE ORDER ---
+  const onAddressSaved = (newData: any) => {
+    setRecipientName(newData.name);
+    setRecipientPhone(newData.phone);
+    setRecipientAddress(newData.address);
+    // Instantly recalculate shipping fee with new address
+    const newFee = calculateShippingFee(
+      newData.address,
+      shippingRates,
+      subtotal,
+      freeShippingThreshold,
+    );
+    setShippingFee(newFee);
+  };
+
   const placeOrder = async () => {
     setPlacingOrder(true);
     try {
@@ -208,12 +473,10 @@ export default function CheckoutWeb() {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) throw new Error("User not authenticated");
-
       const status =
         selectedPayment === "Cash on Delivery" ? "To Pay" : "To Ship";
       let lastOrderId = "";
 
-      // Loop and create orders
       for (const item of checkoutItems) {
         const distributedShipping = shippingFee / checkoutItems.length;
         const itemTotal = item.price * item.quantity + distributedShipping;
@@ -233,31 +496,23 @@ export default function CheckoutWeb() {
         if (orderError) throw orderError;
         lastOrderId = orderData.id.toString();
 
-        const { error: itemsError } = await supabase
-          .from("order_items")
-          .insert({
-            order_id: orderData.id,
-            product_id: item.id,
-            quantity: item.quantity,
-            price_at_purchase: item.price,
-          });
-
-        if (itemsError) throw itemsError;
-
+        await supabase.from("order_items").insert({
+          order_id: orderData.id,
+          product_id: item.id,
+          quantity: item.quantity,
+          price_at_purchase: item.price,
+        });
         await supabase.rpc("decrease_stock", {
           product_id_input: item.id,
           quantity_input: item.quantity,
         });
       }
 
-      // Cleanup Cart
       const cartIdsToDelete = checkoutItems
         .map((item) => item.cart_item_id)
         .filter((id) => id !== undefined);
-
-      if (cartIdsToDelete.length > 0) {
+      if (cartIdsToDelete.length > 0)
         await supabase.from("cart_items").delete().in("id", cartIdsToDelete);
-      }
 
       setFinalOrderDetails({
         orderNumber:
@@ -280,7 +535,6 @@ export default function CheckoutWeb() {
     if (total === 0) return alert("Cart is empty.");
     if (!recipientAddress || recipientAddress === "No address set")
       return alert("Please add a delivery address.");
-
     if (selectedPayment === "Gcash") {
       router.replace({
         pathname: "/Client_side/PaymentGcash",
@@ -304,17 +558,14 @@ export default function CheckoutWeb() {
   return (
     <View className="flex-1 bg-[#121212] relative">
       <WebHeader />
-
       <ScrollView
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
-        scrollEnabled={true}
       >
         <View className="max-w-7xl mx-auto w-full px-6 pt-32">
           <View
             className={`flex-1 ${isDesktop ? "flex-row gap-10" : "flex-col gap-6"}`}
           >
-            {/* --- LEFT COLUMN: Address & Items --- */}
             <View className="flex-1 gap-6">
               {/* Delivery Address Card */}
               <View className="bg-[#1A1A1A] p-6 rounded-lg border border-white/5">
@@ -329,15 +580,12 @@ export default function CheckoutWeb() {
                       Delivery Address
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => router.push("/Client_side/Address")}
-                  >
+                  <TouchableOpacity onPress={() => setShowAddressModal(true)}>
                     <Text className="text-[#FF9500] font-bold text-sm">
                       Edit
                     </Text>
                   </TouchableOpacity>
                 </View>
-
                 {loadingAddress ? (
                   <ActivityIndicator color="#FF9500" />
                 ) : (
@@ -360,11 +608,7 @@ export default function CheckoutWeb() {
                 {checkoutItems.map((item, index) => (
                   <View
                     key={item.id}
-                    className={`flex-row p-5 gap-5 ${
-                      index !== checkoutItems.length - 1
-                        ? "border-b border-white/5"
-                        : ""
-                    }`}
+                    className={`flex-row p-5 gap-5 ${index !== checkoutItems.length - 1 ? "border-b border-white/5" : ""}`}
                   >
                     <View className="w-24 h-24 bg-[#121212] rounded-md items-center justify-center p-2">
                       <Image
@@ -376,9 +620,6 @@ export default function CheckoutWeb() {
                     <View className="flex-1 justify-center">
                       <Text className="text-white font-bold text-lg mb-1">
                         {item.name}
-                      </Text>
-                      <Text className="text-gray-500 text-xs uppercase tracking-wider mb-3">
-                        Single Coil Pickups Electric Guitar
                       </Text>
                       <View className="flex-row items-center justify-between">
                         <Text className="text-[#FF9500] font-bold text-base">
@@ -394,21 +635,18 @@ export default function CheckoutWeb() {
               </View>
             </View>
 
-            {/* --- RIGHT COLUMN: Payment & Summary --- */}
+            {/* Right Column */}
             <View className={isDesktop ? "w-[400px]" : "w-full"}>
-              {/* Payment Methods */}
               <View className="mb-6">
                 <Text className="text-white font-bold text-lg mb-4">
                   Select Payment Method
                 </Text>
-
                 <RadioButton
                   name="Cash On Delivery"
                   icon={<Ionicons name="cash-outline" size={24} color="#FFF" />}
                   isSelected={selectedPayment === "Cash on Delivery"}
                   onPress={() => setSelectedPayment("Cash on Delivery")}
                 />
-
                 <RadioButton
                   name="Gcash"
                   icon={
@@ -419,26 +657,34 @@ export default function CheckoutWeb() {
                 />
               </View>
 
-              {/* Order Summary */}
               <View className="bg-[#1A1A1A] p-6 rounded-lg border border-white/5 shadow-xl">
                 <Text className="text-white font-bold text-lg mb-6 border-b border-white/10 pb-4">
                   Order Summary
                 </Text>
-
                 <View className="flex-row justify-between mb-3">
                   <Text className="text-gray-400">Subtotal</Text>
                   <Text className="text-white font-medium">
                     ₱{subtotal.toLocaleString("en-PH")}
                   </Text>
                 </View>
-
-                <View className="flex-row justify-between mb-6">
+                <View className="flex-row justify-between mb-6 items-center">
                   <Text className="text-gray-400">Shipping Fee</Text>
-                  <Text className="text-white font-medium">
-                    ₱{shippingFee.toLocaleString("en-PH")}
-                  </Text>
+                  {loadingAddress ? (
+                    <ActivityIndicator size="small" color="#FF9500" />
+                  ) : (
+                    <Text
+                      className={
+                        isFreeShipping
+                          ? "text-[#4ADE80] font-bold"
+                          : "text-white font-medium"
+                      }
+                    >
+                      {isFreeShipping
+                        ? "FREE"
+                        : `₱${shippingFee.toLocaleString("en-PH")}`}
+                    </Text>
+                  )}
                 </View>
-
                 <View className="flex-row justify-between items-center mb-8 pt-4 border-t border-dashed border-white/10">
                   <Text className="text-white text-xl font-bold">
                     Total Payment
@@ -447,15 +693,10 @@ export default function CheckoutWeb() {
                     ₱{total.toLocaleString("en-PH")}
                   </Text>
                 </View>
-
                 <TouchableOpacity
                   onPress={handleFinalCheckout}
                   disabled={placingOrder}
-                  className={`w-full py-4 rounded-lg items-center shadow-lg transition-all ${
-                    placingOrder
-                      ? "bg-gray-700"
-                      : "bg-[#FF9500] hover:bg-[#E68A00]"
-                  }`}
+                  className={`w-full py-4 rounded-lg items-center shadow-lg ${placingOrder ? "bg-gray-700" : "bg-[#FF9500] hover:bg-[#E68A00]"}`}
                 >
                   {placingOrder ? (
                     <ActivityIndicator color="white" />
@@ -469,7 +710,6 @@ export default function CheckoutWeb() {
             </View>
           </View>
         </View>
-
         <View className="mt-20">
           <WebFooter />
         </View>
@@ -479,6 +719,18 @@ export default function CheckoutWeb() {
         visible={showOrderSuccess}
         onClose={handleModalClose}
         details={finalOrderDetails}
+      />
+
+      {/* ADDRESS INPUT POPUP */}
+      <AddressEditModal
+        visible={showAddressModal}
+        onClose={() => setShowAddressModal(false)}
+        onSave={onAddressSaved}
+        initialData={{
+          name: recipientName,
+          phone: recipientPhone,
+          address: recipientAddress,
+        }}
       />
     </View>
   );

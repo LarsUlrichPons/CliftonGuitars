@@ -4,7 +4,6 @@ import { useState } from "react";
 import {
     ActivityIndicator,
     ImageBackground,
-    Modal,
     Platform,
     Text,
     TextInput,
@@ -12,49 +11,10 @@ import {
     View,
 } from "react-native";
 import { supabase } from "../../lib/supabase";
-
-// --- Custom Alert Component ---
-const CustomAlert = ({
-  visible,
-  title,
-  message,
-  type = "success",
-  onClose,
-}: {
-  visible: boolean;
-  title: string;
-  message: string;
-  type?: "success" | "error";
-  onClose: () => void;
-}) => {
-  return (
-    <Modal transparent visible={visible} animationType="fade">
-      <View className="flex-1 bg-black/90 items-center justify-center p-6">
-        <View className="w-full max-w-[320px] bg-[#0a0a0a] border border-white/5 rounded-3xl p-8 items-center shadow-2xl">
-          <Ionicons
-            name={type === "success" ? "checkmark-circle" : "alert-circle"}
-            size={50}
-            color={type === "success" ? "#4ADE80" : "#F87171"}
-          />
-          <Text className="text-white text-xl font-bold mt-4 text-center">
-            {title}
-          </Text>
-          <Text className="text-gray-500 text-sm mt-2 text-center leading-5">
-            {message}
-          </Text>
-          <TouchableOpacity
-            onPress={onClose}
-            className="mt-8 bg-white/5 w-full py-3 rounded-xl border border-white/10"
-          >
-            <Text className="text-white text-center font-bold">Dismiss</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </Modal>
-  );
-};
+import { useAlert } from "../../lib/AlertContext";
 
 const ForgotPassword = () => {
+  const { showAlert } = useAlert();
   const [step, setStep] = useState<1 | 2>(1);
   const [input, setInput] = useState("");
   const [resolvedEmail, setResolvedEmail] = useState("");
@@ -62,22 +22,6 @@ const ForgotPassword = () => {
   const [newPassword, setNewPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-
-  // Alert State
-  const [alertConfig, setAlertConfig] = useState({
-    visible: false,
-    title: "",
-    message: "",
-    type: "success" as "success" | "error",
-  });
-
-  const showAlert = (
-    title: string,
-    message: string,
-    type: "success" | "error",
-  ) => {
-    setAlertConfig({ visible: true, title, message, type });
-  };
 
   const handleSendCode = async () => {
     if (!input.trim()) return;
@@ -126,8 +70,9 @@ const ForgotPassword = () => {
       });
       if (uError) throw uError;
 
-      showAlert("Success!", "Your password has been updated.", "success");
-      setTimeout(() => router.replace("/Client_side/login"), 2000);
+      showAlert("Success!", "Your password has been updated.", "success", () => {
+          router.replace("/Client_side/login");
+      });
     } catch (err: any) {
       showAlert("Reset Failed", err.message, "error");
     } finally {
@@ -142,14 +87,6 @@ const ForgotPassword = () => {
         style={{ flex: 1, flexDirection: "row" }}
         resizeMode="cover"
       >
-        <CustomAlert
-          visible={alertConfig.visible}
-          title={alertConfig.title}
-          message={alertConfig.message}
-          type={alertConfig.type}
-          onClose={() => setAlertConfig({ ...alertConfig, visible: false })}
-        />
-
         <View className="absolute inset-0 bg-black/80" />
 
         {/* --- LEFT SIDE: BRANDING --- */}

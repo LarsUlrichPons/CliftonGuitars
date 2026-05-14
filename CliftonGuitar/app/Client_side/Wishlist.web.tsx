@@ -1,13 +1,14 @@
 import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
-import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure path is correct
+import ProfileSidebar from "@/components/ProfileSidebar";
 import { supabase } from "@/lib/supabase";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -29,6 +30,82 @@ type WishlistItem = {
   };
 };
 
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+  onCancel,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  type: "success" | "error" | "confirm";
+  onConfirm: () => void;
+  onCancel?: () => void;
+}) => {
+  if (!visible) return null;
+
+  let iconName: any = "checkmark-circle";
+  let iconColor = "#4ADE80"; // Green
+  if (type === "error") {
+    iconName = "alert-circle";
+    iconColor = "#EF4444"; // Red
+  } else if (type === "confirm") {
+    iconName = "help-circle-outline";
+    iconColor = "#FF9500"; // Orange
+  }
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={iconName}
+            size={56}
+            color={iconColor}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+
+          {type === "confirm" ? (
+            <View className="flex-row gap-4 w-full">
+              <TouchableOpacity
+                onPress={onCancel}
+                className="flex-1 py-3 rounded-lg border border-white/10 items-center"
+              >
+                <Text className="text-white font-bold">Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={onConfirm}
+                className="flex-1 py-3 rounded-lg bg-[#FF9500] items-center"
+              >
+                <Text className="text-black font-bold">Confirm</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={onConfirm}
+              className="w-full py-3 rounded-lg bg-[#FF9500] items-center"
+            >
+              <Text className="text-black font-bold uppercase tracking-widest text-sm">
+                OK
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 export default function WishlistWeb() {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -38,7 +115,33 @@ export default function WishlistWeb() {
   const [profileData, setProfileData] = useState<any>(null);
   const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
 
-  // 1. Fetch Data
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error" | "confirm",
+    onConfirm: () => {},
+    onCancel: () => {},
+  });
+
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error" | "confirm",
+    onConfirm?: () => void,
+    onCancel?: () => void,
+  ) => {
+    setModalConfig({
+      title,
+      message,
+      type,
+      onConfirm: onConfirm || (() => setModalVisible(false)),
+      onCancel: onCancel || (() => setModalVisible(false)),
+    });
+    setModalVisible(true);
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -60,18 +163,7 @@ export default function WishlistWeb() {
         const { data: wishlistData, error } = await supabase
           .from("wishlist")
           .select(
-            `
-            id,
-            product_id,
-            product: products (
-              product_id,
-              product_name,
-              price,
-              image_url,
-              is_active,
-              inventory ( stock_quantity )
-            )
-          `,
+            `id, product_id, product: products (product_id, product_name, price, image_url, is_active, inventory ( stock_quantity ))`,
           )
           .eq("user_id", user.id)
           .order("date_added", { ascending: false });
@@ -87,13 +179,16 @@ export default function WishlistWeb() {
     fetchData();
   }, []);
 
-  // 2. Add to Cart Logic
   const handleAddToCart = async (item: WishlistItem) => {
     const product = item.product;
     const stock = product.inventory?.[0]?.stock_quantity || 0;
 
     if (stock <= 0 || !product.is_active) {
-      window.alert("This product is currently unavailable.");
+      showModal(
+        "Unavailable",
+        "This product is currently out of stock.",
+        "error",
+      );
       return;
     }
 
@@ -116,29 +211,35 @@ export default function WishlistWeb() {
           .update({ quantity: (existingItem.quantity || 0) + 1 })
           .eq("id", existingItem.id);
       } else {
-        await supabase.from("cart_items").insert({
-          user_id: user.id,
-          product_id: item.product_id,
-          quantity: 1,
-        });
+        await supabase
+          .from("cart_items")
+          .insert({
+            user_id: user.id,
+            product_id: item.product_id,
+            quantity: 1,
+          });
       }
-      window.alert(`"${product.product_name}" added to cart!`);
+      showModal(
+        "Added to Cart",
+        `"${product.product_name}" is now in your cart!`,
+        "success",
+      );
     } catch (error) {
-      console.error(error);
-      window.alert("Failed to add to cart.");
+      showModal("Error", "Failed to add item to cart.", "error");
     }
   };
 
-  // 3. Remove Item
   const handleRemove = async (id: number) => {
-    if (!window.confirm("Remove this item from your wishlist?")) return;
-    setWishlist((prev) => prev.filter((item) => item.id !== id));
-    try {
-      await supabase.from("wishlist").delete().eq("id", id);
-    } catch (error) {
-      console.error(error);
-      window.alert("Failed to remove item.");
-    }
+    showModal(
+      "Remove Item",
+      "Are you sure you want to remove this from your wishlist?",
+      "confirm",
+      async () => {
+        setModalVisible(false);
+        setWishlist((prev) => prev.filter((item) => item.id !== id));
+        await supabase.from("wishlist").delete().eq("id", id);
+      },
+    );
   };
 
   return (
@@ -146,6 +247,15 @@ export default function WishlistWeb() {
       <Stack.Screen options={{ headerShown: false }} />
       <ChatBubble />
       <WebHeader />
+
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={modalConfig.onConfirm}
+        onCancel={modalConfig.onCancel}
+      />
 
       <ScrollView
         className="flex-1 pt-24"
@@ -155,7 +265,6 @@ export default function WishlistWeb() {
         <View
           className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
-          {/* SIDEBAR */}
           <ProfileSidebar
             profile={profileData}
             activeMenu="Wish List"
@@ -163,16 +272,11 @@ export default function WishlistWeb() {
             onMenuPress={(item) => {
               if (item.route) router.push(item.route as any);
             }}
-            onLogout={async () => {
-              await supabase.auth.signOut();
-              router.replace("/Client_side/login");
-            }}
           />
 
-          {/* MAIN CONTENT */}
           <View className="flex-1 min-h-[600px]">
             <View className="mb-6">
-              <Text className="text-white text-2xl font-medium tracking-wide">
+              <Text className="text-white text-2xl font-bold tracking-wide">
                 My Wishlist
               </Text>
             </View>
@@ -193,9 +297,9 @@ export default function WishlistWeb() {
                 </Text>
                 <TouchableOpacity
                   onPress={() => router.push("/(tabs)/home")}
-                  className="mt-6 bg-[#FF9500] px-6 py-2 rounded"
+                  className="mt-6 bg-[#FF9500] px-8 py-3 rounded-lg"
                 >
-                  <Text className="text-white font-bold text-sm">
+                  <Text className="text-black font-bold uppercase tracking-widest text-xs">
                     Start Shopping
                   </Text>
                 </TouchableOpacity>
@@ -225,25 +329,13 @@ export default function WishlistWeb() {
   );
 }
 
-// --- SEPARATE COMPONENT FOR PRODUCT CARD ---
-const WishlistItemCard = ({
-  item,
-  onAddToCart,
-  onRemove,
-  onPress,
-}: {
-  item: WishlistItem;
-  onAddToCart: () => void;
-  onRemove: () => void;
-  onPress: () => void;
-}) => {
+const WishlistItemCard = ({ item, onAddToCart, onRemove, onPress }: any) => {
   const product = item.product;
   const stock = product.inventory?.[0]?.stock_quantity || 0;
   const inStock = stock > 0 && product.is_active;
 
   return (
-    <View className="bg-[#1A1A1A] rounded-lg border border-white/5 p-6 flex-row items-center gap-6 shadow-sm hover:border-white/10 transition-all">
-      {/* Product Image */}
+    <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-6 flex-row items-center gap-6 shadow-sm">
       <TouchableOpacity
         onPress={onPress}
         className="w-24 h-24 bg-white rounded-lg overflow-hidden border border-white/5"
@@ -252,7 +344,7 @@ const WishlistItemCard = ({
           source={{
             uri: product.image_url || "https://via.placeholder.com/150",
           }}
-          className={`w-full h-full ${!inStock ? "opacity-50" : ""}`}
+          className={`w-full h-full ${!inStock ? "opacity-40" : ""}`}
           resizeMode="contain"
         />
         {!inStock && (
@@ -264,60 +356,44 @@ const WishlistItemCard = ({
         )}
       </TouchableOpacity>
 
-      {/* Info Section */}
-      <View className="flex-1 justify-between h-24 py-1">
-        <View>
-          <TouchableOpacity onPress={onPress}>
-            <Text
-              className="text-white text-lg font-bold mb-1 hover:text-[#FF9500] transition-colors"
-              numberOfLines={1}
-            >
-              {product.product_name}
-            </Text>
-          </TouchableOpacity>
-          <Text className="text-[#FF9500] text-xl font-bold">
-            ₱{product.price.toLocaleString("en-PH")}
+      <View className="flex-1">
+        <TouchableOpacity onPress={onPress}>
+          <Text className="text-white text-lg font-bold mb-1" numberOfLines={1}>
+            {product.product_name}
           </Text>
-        </View>
-
-        <View className="flex-row items-center gap-2">
-          {!inStock ? (
-            <Text className="text-red-500 text-xs font-bold uppercase tracking-wide">
-              Currently Unavailable
-            </Text>
-          ) : (
-            <Text className="text-green-500 text-xs font-bold uppercase tracking-wide">
-              In Stock
-            </Text>
-          )}
-        </View>
+        </TouchableOpacity>
+        <Text className="text-[#FF9500] text-xl font-bold mb-2">
+          ₱{product.price.toLocaleString("en-PH")}
+        </Text>
+        <Text
+          className={
+            inStock
+              ? "text-green-500 text-[10px] font-bold uppercase"
+              : "text-red-500 text-[10px] font-bold uppercase"
+          }
+        >
+          {inStock ? "In Stock" : "Unavailable"}
+        </Text>
       </View>
 
-      {/* Actions (Right Side) */}
       <View className="items-end gap-3">
         <TouchableOpacity
           onPress={onRemove}
-          className="p-2 rounded hover:bg-white/5 group transition-colors"
+          className="p-2 bg-white/5 rounded-full"
         >
           <MaterialCommunityIcons
             name="trash-can-outline"
             size={20}
-            color="#666"
-            className="group-hover:text-red-500"
+            color="#EF4444"
           />
         </TouchableOpacity>
-
         <TouchableOpacity
           onPress={onAddToCart}
           disabled={!inStock}
-          className={`flex-row items-center px-5 py-2.5 rounded-lg gap-2 shadow-md ${
-            inStock
-              ? "bg-[#FF9500] hover:bg-[#E68600]"
-              : "bg-gray-700 opacity-50 cursor-not-allowed"
-          }`}
+          className={`flex-row items-center px-5 py-2.5 rounded-lg gap-2 ${inStock ? "bg-[#FF9500]" : "bg-gray-800 opacity-50"}`}
         >
-          <MaterialCommunityIcons name="cart-outline" size={18} color="white" />
-          <Text className="text-white font-bold text-xs uppercase tracking-wider">
+          <MaterialCommunityIcons name="cart-outline" size={18} color="black" />
+          <Text className="text-black font-bold text-xs uppercase">
             Add to Cart
           </Text>
         </TouchableOpacity>

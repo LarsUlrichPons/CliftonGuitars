@@ -54,7 +54,26 @@ const getPriceDetails = (price: number, discount: number = 0) => {
   };
 };
 
-// --- CUSTOM TOAST COMPONENT (Matched to Reference) ---
+// --- HELPER: STRICT LOCATION-BASED SHIPPING CALCULATOR ---
+const calculateShippingFee = (address: string, rates: any[]): number => {
+  const lowerAddress = address?.toLowerCase() || "";
+
+  // 1. Try to find a matching region based on keywords
+  const matchedRate = rates.find((rate) => {
+    if (rate.is_default) return false;
+    return rate.keywords.some((keyword: string) =>
+      lowerAddress.includes(keyword),
+    );
+  });
+
+  if (matchedRate) return Number(matchedRate.fee);
+
+  // 2. Fallback to default if no keywords match
+  const defaultRate = rates.find((rate) => rate.is_default);
+  return defaultRate ? Number(defaultRate.fee) : 300;
+};
+
+// --- CUSTOM TOAST COMPONENT ---
 const Toast = ({
   visible,
   message,
@@ -71,15 +90,15 @@ const Toast = ({
   if (!visible) return null;
 
   let iconName: any = "checkmark-circle";
-  let iconColor = "#10B981"; // Green
+  let iconColor = "#10B981";
   let bgColor = "bg-[#1A1A1A]";
 
   if (type === "error") {
     iconName = "alert-circle";
-    iconColor = "#EF4444"; // Red
+    iconColor = "#EF4444";
   } else if (type === "info") {
     iconName = "information-circle";
-    iconColor = "#3B82F6"; // Blue
+    iconColor = "#3B82F6";
   }
 
   return (
@@ -115,6 +134,10 @@ export default function CartScreenWeb() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<number | null>(null);
+
+  // --- SHIPPING STATE ---
+  const [userAddress, setUserAddress] = useState("");
+  const [shippingRates, setShippingRates] = useState<any[]>([]);
 
   // --- TOAST STATE ---
   const [toastVisible, setToastVisible] = useState(false);
@@ -174,24 +197,39 @@ export default function CartScreenWeb() {
         return;
       }
 
-      // 1. Fetch Cart Items
-      const { data: cartData, error: cartError } = await supabase
-        .from("cart_items")
-        .select(
-          `
+      // Fetch Cart Items, Recs, Address, and Shipping Rates
+      const [cartRes, recRes, customerRes, ratesRes] = await Promise.all([
+        supabase
+          .from("cart_items")
+          .select(
+            `
           id, quantity, product_id,
           products (
             product_id, product_name, price, image_url, discount_percent, is_active,
             inventory ( stock_quantity )
           )
         `,
-        )
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false });
+          )
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("products")
+          .select(
+            "product_id, product_name, price, image_url, discount_percent",
+          )
+          .eq("is_active", true)
+          .limit(4),
+        supabase
+          .from("customers")
+          .select("address")
+          .eq("user_id", user.id)
+          .single(),
+        supabase.from("shipping_rates" as any).select("*"),
+      ]);
 
-      if (cartError) throw cartError;
+      if (cartRes.error) throw cartRes.error;
 
-      const formattedData: CartItem[] = (cartData || []).reduce(
+      const formattedData: CartItem[] = (cartRes.data || []).reduce(
         (acc: CartItem[], item: any) => {
           const productInfo = Array.isArray(item.products)
             ? item.products[0]
@@ -211,15 +249,11 @@ export default function CartScreenWeb() {
       );
 
       setCartItems(formattedData);
+      if (recRes.data) setRecommendations(recRes.data as any);
 
-      // 2. Fetch Recommendations
-      const { data: recData } = await supabase
-        .from("products")
-        .select("product_id, product_name, price, image_url, discount_percent")
-        .eq("is_active", true)
-        .limit(4);
-
-      if (recData) setRecommendations(recData as any);
+      // Store Shipping Data
+      if (customerRes.data) setUserAddress(customerRes.data.address || "");
+      if (ratesRes.data) setShippingRates(ratesRes.data);
     } catch (error: any) {
       showToast(error.message, "error");
     } finally {
@@ -345,8 +379,6 @@ export default function CartScreenWeb() {
       params: {
         selectedItems: JSON.stringify(itemsToCheckout),
         subtotal: subtotal.toString(),
-        shippingFee: shippingFee.toString(),
-        total: total.toString(),
       },
     });
   };
@@ -365,7 +397,15 @@ export default function CartScreenWeb() {
   };
 
   const subtotal = calculateSubtotal();
-  const shippingFee = selectedItems.size > 0 ? 100 : 0;
+
+  // DYNAMIC LOCATION-BASED SHIPPING LOGIC
+  const shippingFee =
+    selectedItems.size > 0 && userAddress
+      ? calculateShippingFee(userAddress, shippingRates)
+      : selectedItems.size > 0
+        ? 300 // default fallback if no address is set yet but items are selected
+        : 0;
+
   const total = subtotal + shippingFee;
 
   const availableItemsCount = cartItems.filter((item) => {
@@ -511,7 +551,7 @@ export default function CartScreenWeb() {
                               });
                             }}
                           >
-                            {/* Image (Styled like Product Details) */}
+                            {/* Image */}
                             <View className="w-24 h-24 bg-[#111] rounded-md items-center justify-center border border-white/5">
                               <Image
                                 source={{ uri: item.products.image_url }}
@@ -582,7 +622,7 @@ export default function CartScreenWeb() {
                             </View>
                           )}
 
-                          {/* Quantity Selector (Styled like Product Details) */}
+                          {/* Quantity Selector */}
                           <View className="flex-row items-center border border-white/10 rounded-lg overflow-hidden h-9 bg-white/5">
                             <TouchableOpacity
                               onPress={() =>
@@ -653,14 +693,14 @@ export default function CartScreenWeb() {
                     </Text>
                   </View>
 
-                  <View className="flex-row justify-between mb-8">
+                  <View className="flex-row justify-between mb-8 items-center">
                     <Text className="text-gray-400 text-sm">Shipping Fee</Text>
                     <Text className="text-white text-sm font-medium">
                       ₱{shippingFee.toLocaleString()}
                     </Text>
                   </View>
 
-                  <View className="flex-row justify-between mb-8 pt-6 border-t border-dashed border-white/10">
+                  <View className="flex-row justify-between mb-8 pt-6 border-t border-dashed border-white/10 items-center">
                     <Text className="text-white text-base font-bold uppercase tracking-wider">
                       Total
                     </Text>
@@ -687,7 +727,7 @@ export default function CartScreenWeb() {
             </View>
           )}
 
-          {/* --- YOU MAY ALSO LIKE (Matched Design) --- */}
+          {/* --- YOU MAY ALSO LIKE --- */}
           <View className="mt-24 mb-20">
             <Text className="text-white text-lg font-bold uppercase tracking-widest mb-8">
               You Might Also Like
@@ -695,8 +735,6 @@ export default function CartScreenWeb() {
 
             <View className="flex-row flex-wrap gap-6 justify-center md:justify-between">
               {recommendations.map((item) => {
-                const stock = 10; // Assuming stock available for recs
-                const isOutOfStock = stock <= 0;
                 const discountPercent = item.discount_percent || 0;
                 const hasDiscount = discountPercent > 0;
 

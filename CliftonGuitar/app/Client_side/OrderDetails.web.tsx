@@ -1,17 +1,17 @@
 import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
-import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure path is correct
+import ProfileSidebar from "@/components/ProfileSidebar";
 import { supabase } from "@/lib/supabase";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Image,
-    ScrollView,
-    Text,
-    useWindowDimensions,
-    View
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
 } from "react-native";
 
 // --- TYPES ---
@@ -33,22 +33,13 @@ type Order = {
   updated_at: string | null;
   shipping_address: string | null;
   user_id: string;
-  shipments:
-    | {
-        tracking_number: string | null;
-        courier: string | null;
-      }
-    | {
-        tracking_number: string | null;
-        courier: string | null;
-      }[];
+  shipments: any;
   order_items: OrderItem[];
 };
 
-// --- STATUS STEPS CONFIG ---
 const ORDER_STEPS = [
   { label: "Order Placed", status: "To Pay" },
-  { label: "Payment Confirm", status: "To Ship" }, // Mapped from To Pay -> To Ship logic usually
+  { label: "Payment Confirm", status: "To Ship" },
   { label: "Shipped Out", status: "To Receive" },
   { label: "Order Received", status: "Completed" },
 ];
@@ -63,8 +54,8 @@ export default function OrderDetailsWeb() {
   // --- STATE ---
   const [loading, setLoading] = useState(true);
   const [order, setOrder] = useState<Order | null>(null);
-  const [profileData, setProfileData] = useState<any>(null); // For Sidebar
-  const [customer, setCustomer] = useState<any>(null); // For Address display
+  const [profileData, setProfileData] = useState<any>(null);
+  const [customer, setCustomer] = useState<any>(null);
 
   // --- LOGIC ---
   useEffect(() => {
@@ -93,21 +84,22 @@ export default function OrderDetailsWeb() {
           .from("orders")
           .select(
             `
-            *,
-            shipments ( tracking_number, courier ),
-            order_items (
-              quantity,
-              price_at_purchase,
-              products ( product_name, image_url )
-            )
-          `,
+                        *,
+                        shipments ( tracking_number, courier ),
+                        order_items (
+                            quantity,
+                            price_at_purchase,
+                            products ( product_name, image_url )
+                        )
+                    `,
           )
           .eq("id", parseInt(orderId))
           .single();
 
         if (orderError) throw orderError;
         setOrder(orderData as unknown as Order);
-        // 3. Fetch Customer Contact (for address display)
+
+        // 3. Fetch Customer Contact
         const { data: userData } = await supabase
           .from("customers")
           .select("first_name, last_name, contact_num")
@@ -123,16 +115,7 @@ export default function OrderDetailsWeb() {
     fetchData();
   }, [orderId]);
 
-  const handleLogout = async () => {
-    if (window.confirm("Are you sure you want to logout?")) {
-      await supabase.auth.signOut();
-      router.replace("/Client_side/login");
-    }
-  };
-
-  // --- RENDER HELPERS ---
   const getStepStatus = (stepIndex: number, currentStatus: string) => {
-    // Map status string to index for comparison
     const statusMap: { [key: string]: number } = {
       "To Pay": 0,
       "To Ship": 1,
@@ -160,7 +143,6 @@ export default function OrderDetailsWeb() {
 
   if (!order) return null;
 
-  // Data Prep
   const shipmentInfo = Array.isArray(order.shipments)
     ? order.shipments[0]
     : order.shipments;
@@ -183,14 +165,10 @@ export default function OrderDetailsWeb() {
       <ScrollView
         className="flex-1 pt-24"
         contentContainerStyle={{ flexGrow: 1, alignItems: "center" }}
-        showsVerticalScrollIndicator={false}
       >
         <View
-          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${
-            isMobile ? "flex-col" : "flex-row items-start"
-          }`}
+          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
-          {/* ================= SIDEBAR ================= */}
           <ProfileSidebar
             profile={profileData}
             activeMenu="My Order"
@@ -198,95 +176,70 @@ export default function OrderDetailsWeb() {
             onMenuPress={(item) => {
               if (item.route) router.push(item.route as any);
             }}
-            onLogout={handleLogout}
           />
 
-          {/* ================= MAIN CONTENT ================= */}
           <View className="flex-1">
             <View className="flex-row items-center gap-4 mb-6">
-              <Text className="text-white text-2xl font-medium tracking-wide">
+              <Text className="text-white text-2xl font-medium">
                 Order Details
               </Text>
             </View>
 
-            {/* --- CARD 1: STATUS & ADDRESS --- */}
-            <View className="bg-[#1A1A1A] rounded-lg border border-white/5 p-8 mb-6">
+            {/* --- STATUS & ADDRESS --- */}
+            <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-8 mb-6">
               <View className="flex-row justify-between items-center mb-8 border-b border-white/10 pb-4">
                 <Text className="text-white text-lg font-bold">
                   Order ID: #{order.id}
                 </Text>
-                <Text className="text-gray-400 text-sm">
-                  |{" "}
-                  <Text className="text-[#FF9500] uppercase font-bold">
-                    {order.status}
-                  </Text>
+                <Text className="text-[#FF9500] uppercase font-bold tracking-widest text-sm">
+                  {order.status}
                 </Text>
               </View>
 
-              {/* Stepper (Only show if not cancelled) */}
               {order.status !== "Cancelled" &&
                 order.status !== "Return/Refunded" && (
                   <View className="flex-row justify-between items-start mb-10 px-4 relative">
-                    {/* Connecting Line */}
-                    <View className="absolute top-[18px] left-10 right-10 h-[2px] bg-gray-700 z-0" />
-
+                    <View className="absolute top-[18px] left-10 right-10 h-[2px] bg-white/5 z-0" />
                     {ORDER_STEPS.map((step, index) => {
                       const state = getStepStatus(index, order.status);
-                      const isCompleted =
+                      const isDone =
                         state === "completed" || state === "active";
                       const isActive = state === "active";
-
                       return (
                         <View
                           key={index}
                           className="items-center z-10 bg-[#1A1A1A] px-2"
                         >
                           <View
-                            className={`w-10 h-10 rounded-full items-center justify-center border-2 mb-2 ${
-                              isCompleted
-                                ? "border-[#FF9500] bg-[#FF9500]"
-                                : "border-gray-600 bg-[#1A1A1A]"
-                            }`}
+                            className={`w-10 h-10 rounded-full items-center justify-center border-2 mb-2 ${isDone ? "border-[#FF9500] bg-[#FF9500]" : "border-white/10 bg-[#1A1A1A]"}`}
                           >
-                            <MaterialCommunityIcons
+                            <Ionicons
                               name={
                                 index === 0
-                                  ? "file-document-outline"
+                                  ? "receipt-outline"
                                   : index === 1
-                                    ? "credit-card-outline"
+                                    ? "card-outline"
                                     : index === 2
-                                      ? "truck-delivery-outline"
-                                      : "package-variant-closed"
+                                      ? "bus-outline"
+                                      : "checkmark-done"
                               }
-                              size={20}
-                              color={isCompleted ? "white" : "#666"}
+                              size={18}
+                              color={isDone ? "black" : "#444"}
                             />
                           </View>
                           <Text
-                            className={`text-xs text-center w-24 ${
-                              isActive
-                                ? "text-[#FF9500] font-bold"
-                                : isCompleted
-                                  ? "text-white"
-                                  : "text-gray-600"
-                            }`}
+                            className={`text-[10px] uppercase font-bold text-center w-20 ${isActive ? "text-[#FF9500]" : isDone ? "text-white" : "text-gray-600"}`}
                           >
                             {step.label}
                           </Text>
-                          {isActive && (
-                            <Text className="text-[10px] text-gray-500 mt-1">
-                              {orderDate}
-                            </Text>
-                          )}
                         </View>
                       );
                     })}
                   </View>
                 )}
 
-              {/* Address Section */}
-              <View className="bg-[#222] p-5 rounded border border-white/5">
-                <Text className="text-gray-400 text-sm font-bold mb-2 uppercase tracking-wide">
+              <View className="bg-[#252525] p-5 rounded-lg border border-white/5">
+                <Text className="text-gray-500 text-xs font-bold mb-3 uppercase tracking-widest">
                   Delivery Address
                 </Text>
                 {customer && (
@@ -298,39 +251,34 @@ export default function OrderDetailsWeb() {
                   </Text>
                 )}
                 <Text className="text-gray-400 text-sm leading-5">
-                  {order.shipping_address || "No address provided"}
+                  {order.shipping_address}
                 </Text>
               </View>
 
-              {/* Shipment Info (If available) */}
-              {shipmentInfo &&
-                (shipmentInfo.tracking_number || shipmentInfo.courier) && (
-                  <View className="mt-4 pt-4 border-t border-white/5 flex-row gap-8">
-                    {shipmentInfo.courier && (
-                      <View>
-                        <Text className="text-gray-500 text-xs">Courier</Text>
-                        <Text className="text-white font-medium">
-                          {shipmentInfo.courier}
-                        </Text>
-                      </View>
-                    )}
-                    {shipmentInfo.tracking_number && (
-                      <View>
-                        <Text className="text-gray-500 text-xs">
-                          Tracking #
-                        </Text>
-                        <Text className="text-white font-medium">
-                          {shipmentInfo.tracking_number}
-                        </Text>
-                      </View>
-                    )}
+              {shipmentInfo?.tracking_number && (
+                <View className="mt-4 p-4 border border-[#FF9500]/20 rounded-lg flex-row justify-between items-center">
+                  <View>
+                    <Text className="text-gray-500 text-[10px] uppercase font-bold">
+                      Tracking Number
+                    </Text>
+                    <Text className="text-white font-mono">
+                      {shipmentInfo.tracking_number}
+                    </Text>
                   </View>
-                )}
+                  <View className="items-end">
+                    <Text className="text-gray-500 text-[10px] uppercase font-bold">
+                      Courier
+                    </Text>
+                    <Text className="text-[#FF9500] font-bold">
+                      {shipmentInfo.courier || "Standard Delivery"}
+                    </Text>
+                  </View>
+                </View>
+              )}
             </View>
 
-            {/* --- CARD 2: PRODUCTS & TOTALS --- */}
-            <View className="bg-[#1A1A1A] rounded-lg border border-white/5 p-8">
-              {/* Product List */}
+            {/* --- PRODUCTS & TOTALS --- */}
+            <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-8">
               <View className="border-b border-white/10 pb-6 mb-6">
                 {order.order_items.map((item, index) => (
                   <View
@@ -342,13 +290,14 @@ export default function OrderDetailsWeb() {
                         source={{
                           uri:
                             item.products?.image_url ||
-                            "https://via.placeholder.com/100",
+                            "https://via.placeholder.com/150",
                         }}
-                        className="w-16 h-16 rounded bg-gray-800"
+                        className="w-16 h-16 rounded bg-[#252525]"
+                        resizeMode="contain"
                       />
                       <View>
                         <Text className="text-white font-bold text-base">
-                          {item.products?.product_name || "Unknown Item"}
+                          {item.products?.product_name}
                         </Text>
                         <Text className="text-gray-500 text-sm">
                           x{item.quantity}
@@ -365,28 +314,29 @@ export default function OrderDetailsWeb() {
                 ))}
               </View>
 
-              {/* Totals */}
               <View className="items-end gap-2">
                 <View className="flex-row w-64 justify-between">
-                  <Text className="text-gray-400">Product Subtotal</Text>
-                  <Text className="text-gray-200">
+                  <Text className="text-gray-500">Subtotal</Text>
+                  <Text className="text-gray-300">
                     ₱{subtotal.toLocaleString()}
                   </Text>
                 </View>
                 <View className="flex-row w-64 justify-between">
-                  <Text className="text-gray-400">Shipping Fee</Text>
-                  <Text className="text-gray-200">
+                  <Text className="text-gray-500">Shipping Fee</Text>
+                  <Text className="text-gray-300">
                     ₱{shippingFee.toLocaleString()}
                   </Text>
                 </View>
                 <View className="flex-row w-64 justify-between pt-4 mt-2 border-t border-white/10">
-                  <Text className="text-white font-bold text-lg">Total</Text>
+                  <Text className="text-white font-bold text-lg">
+                    Total Payment
+                  </Text>
                   <Text className="text-[#FF9500] font-bold text-2xl">
                     ₱{order.total_amount.toLocaleString()}
                   </Text>
                 </View>
-                <Text className="text-gray-500 text-xs mt-1">
-                  Payment Method: {order.payment_method}
+                <Text className="text-gray-600 text-[10px] uppercase font-bold mt-2">
+                  Method: {order.payment_method}
                 </Text>
               </View>
             </View>

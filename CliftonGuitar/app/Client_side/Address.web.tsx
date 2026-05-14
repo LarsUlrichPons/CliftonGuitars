@@ -2,10 +2,12 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
 import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure path is correct
 import { supabase } from "@/lib/supabase";
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Platform,
   ScrollView,
   Text,
@@ -22,6 +24,91 @@ interface AddressData {
   city: string;
   zipCode: string;
 }
+
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  type: "success" | "error";
+  onConfirm: () => void;
+}) => {
+  if (!visible) return null;
+
+  let iconName: any = "checkmark-circle";
+  let iconColor = "#4ADE80"; // Green for success
+  if (type === "error") {
+    iconName = "alert-circle";
+    iconColor = "#EF4444"; // Red for error
+  }
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={iconName}
+            size={56}
+            color={iconColor}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+
+          <TouchableOpacity
+            onPress={onConfirm}
+            className="w-full py-3 rounded-lg bg-[#FF9500] hover:bg-[#E68A00] items-center transition-colors"
+          >
+            <Text className="text-black font-bold uppercase tracking-widest text-sm">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// --- MOVED OUTSIDE: INPUT FIELD COMPONENT ---
+const InputField = ({
+  label,
+  value,
+  setValue,
+  placeholder,
+  multiline = false,
+  keyboardType = "default",
+  maxLength,
+}: any) => (
+  <View className="mb-6 flex-1 min-w-[300px]">
+    <Text className="text-gray-500 mb-2 text-sm">{label}</Text>
+    <TextInput
+      value={value}
+      onChangeText={setValue}
+      placeholder={placeholder}
+      placeholderTextColor="#555"
+      multiline={multiline}
+      numberOfLines={multiline ? 3 : 1}
+      keyboardType={keyboardType}
+      maxLength={maxLength}
+      className={`bg-[#252525] border border-white/10 text-white rounded px-4 ${
+        multiline ? "pt-3 h-24" : "h-12"
+      } focus:border-[#FF9500] outline-none transition-colors`}
+      style={Platform.select({
+        web: { outlineStyle: "none" } as any,
+      })}
+    />
+  </View>
+);
 
 export default function AddressWeb() {
   const router = useRouter();
@@ -48,7 +135,31 @@ export default function AddressWeb() {
     zipCode: "",
   });
 
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error",
+    onConfirm: () => {},
+  });
+
   // --- LOGIC ---
+
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error",
+    onConfirm?: () => void,
+  ) => {
+    setModalConfig({
+      title,
+      message,
+      type,
+      onConfirm: onConfirm || (() => setModalVisible(false)),
+    });
+    setModalVisible(true);
+  };
 
   // 1. Fetch Data
   useEffect(() => {
@@ -73,7 +184,7 @@ export default function AddressWeb() {
         if (data) {
           setProfileData(data); // For sidebar
 
-          // Parse Address Logic (Same as Mobile)
+          // Parse Address Logic
           const combinedName = `${data.first_name || ""} ${
             data.last_name || ""
           }`.trim();
@@ -142,7 +253,11 @@ export default function AddressWeb() {
   // 3. Save Logic
   const handleSave = async () => {
     if (!isFormValid) {
-      window.alert("Please fill in all fields correctly.");
+      showModal(
+        "Missing Fields",
+        "Please fill in all fields correctly before saving.",
+        "error",
+      );
       return;
     }
 
@@ -194,56 +309,31 @@ export default function AddressWeb() {
         zipCode,
       });
 
-      window.alert("Address updated successfully!");
+      showModal(
+        "Success!",
+        "Your delivery address has been updated successfully.",
+        "success",
+      );
     } catch (error: any) {
-      window.alert(error.message);
+      showModal("Error", error.message, "error");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleLogout = async () => {
-    if (window.confirm("Are you sure you want to logout?")) {
-      await supabase.auth.signOut();
-      router.replace("/Client_side/login");
-    }
-  };
-
-  // --- RENDER HELPERS ---
-  const InputField = ({
-    label,
-    value,
-    setValue,
-    placeholder,
-    multiline = false,
-    keyboardType = "default",
-    maxLength,
-  }: any) => (
-    <View className="mb-6 flex-1 min-w-[300px]">
-      <Text className="text-gray-500 mb-2 text-sm">{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={setValue}
-        placeholder={placeholder}
-        placeholderTextColor="#555"
-        multiline={multiline}
-        numberOfLines={multiline ? 3 : 1}
-        keyboardType={keyboardType}
-        maxLength={maxLength}
-        className={`bg-[#252525] border border-white/10 text-white rounded px-4 ${
-          multiline ? "pt-3 h-24" : "h-12"
-        } focus:border-[#FF9500] outline-none transition-colors`}
-        style={Platform.select({
-          web: { outlineStyle: "none" } as any,
-        })}
-      />
-    </View>
-  );
-
   return (
     <View className="flex-1 bg-[#121212]">
       <ChatBubble />
       <WebHeader />
+
+      {/* RENDER THE MODAL */}
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={modalConfig.onConfirm}
+      />
 
       <ScrollView
         className="flex-1 pt-24"
@@ -263,7 +353,7 @@ export default function AddressWeb() {
             onMenuPress={(item) => {
               if (item.route) router.push(item.route as any);
             }}
-            onLogout={handleLogout}
+            // NO MORE ONLOGOUT PROP HERE! The sidebar handles it natively now.
           />
 
           {/* ================= MAIN CONTENT ================= */}
@@ -339,9 +429,9 @@ export default function AddressWeb() {
                   <View className="mt-8 flex-row justify-end items-center gap-4">
                     <TouchableOpacity
                       onPress={handleSave}
-                      disabled={!isDataChanged || saving || !isFormValid}
-                      className={`px-10 py-3 rounded shadow-md ${
-                        !isDataChanged || saving || !isFormValid
+                      disabled={!isDataChanged || saving}
+                      className={`px-10 py-3 rounded shadow-md transition-all ${
+                        !isDataChanged || saving
                           ? "bg-gray-700 opacity-50 cursor-not-allowed"
                           : "bg-[#FF9500] hover:bg-[#E68600]"
                       }`}
@@ -349,7 +439,7 @@ export default function AddressWeb() {
                       {saving ? (
                         <ActivityIndicator color="white" size="small" />
                       ) : (
-                        <Text className="text-white font-bold text-sm uppercase tracking-wide">
+                        <Text className="text-black font-bold text-sm uppercase tracking-wide">
                           Save Address
                         </Text>
                       )}

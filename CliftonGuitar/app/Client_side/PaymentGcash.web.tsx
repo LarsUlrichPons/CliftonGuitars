@@ -1,6 +1,7 @@
 import WebFooter from "@/components/footer";
 import WebHeader from "@/components/header";
 import { supabase } from "@/lib/supabase";
+import { useAlert } from "@/lib/AlertContext";
 import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { decode } from "base64-arraybuffer";
 import * as ImagePicker from "expo-image-picker";
@@ -162,7 +163,7 @@ export default function PaymentGcashWeb() {
       }
     } catch (error) {
       console.error("Error picking image:", error);
-      alert("Failed to pick image");
+      showAlert("Error", "Failed to pick image", "error");
     }
   };
 
@@ -195,9 +196,9 @@ export default function PaymentGcashWeb() {
 
   const handleSubmitPayment = async () => {
     if (!isFormValid) {
-      if (!isRefExact) alert("Reference number must be 12 or 13 digits.");
-      else if (!isGcashValid) alert("GCash number must be 11 digits.");
-      else if (!hasScreenshot) alert("Please upload a proof of payment.");
+      if (!isRefExact) showAlert("Reference Number", "Reference number must be 12 or 13 digits.", "error");
+      else if (!isGcashValid) showAlert("GCash Number", "GCash number must be 11 digits.", "error");
+      else if (!hasScreenshot) showAlert("Missing Proof", "Please upload a proof of payment.", "error");
       return;
     }
 
@@ -268,23 +269,19 @@ export default function PaymentGcashWeb() {
         await supabase.from("cart_items").delete().in("id", cartIds);
       }
 
-      setFinalOrderDetails({
-        orderNumber: `#${orderData.id}`,
-        totalAmount: amountDueDisplay,
-        paymentMethod: "GCash",
-        estimatedDelivery: "3-5 Days",
-      });
-      setShowOrderSuccess(true);
+      showAlert(
+        "Payment Submitted!",
+        `Order #${orderData.id}\nAmount: ₱${amountDueDisplay}\nMethod: GCash\n\nWe are verifying your transaction. Estimated delivery: 3-5 Days.`,
+        "success",
+        () => {
+            router.replace("/(tabs)/home");
+        }
+      );
     } catch (error: any) {
-      alert("Payment Failed: " + error.message);
+      showAlert("Payment Failed", error.message, "error");
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleModalClose = () => {
-    setShowOrderSuccess(false);
-    router.replace("/(tabs)/home");
   };
 
   return (
@@ -480,13 +477,6 @@ export default function PaymentGcashWeb() {
           <WebFooter />
         </View>
       </ScrollView>
-
-      {/* Success Modal */}
-      <OrderSuccessModal
-        visible={showOrderSuccess}
-        onClose={handleModalClose}
-        details={finalOrderDetails}
-      />
     </View>
   );
 }
