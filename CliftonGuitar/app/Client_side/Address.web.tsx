@@ -1,6 +1,6 @@
 import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
-import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure path is correct
+import ProfileSidebar from "@/components/ProfileSidebar";
 import { supabase } from "@/lib/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -25,7 +25,17 @@ interface AddressData {
   zipCode: string;
 }
 
-// --- COMPONENT: CUSTOM MODAL ---
+// --- HELPER: TITLE CASE ---
+// Converts "QUEZON CITY" or "quezon city" to "Quezon City"
+const toTitleCase = (str: string) => {
+  if (!str) return "";
+  return str
+    .toLowerCase()
+    .split(" ")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+};
+
 const CustomModal = ({
   visible,
   title,
@@ -40,12 +50,11 @@ const CustomModal = ({
   onConfirm: () => void;
 }) => {
   if (!visible) return null;
-
   let iconName: any = "checkmark-circle";
-  let iconColor = "#4ADE80"; // Green for success
+  let iconColor = "#4ADE80";
   if (type === "error") {
     iconName = "alert-circle";
-    iconColor = "#EF4444"; // Red for error
+    iconColor = "#EF4444";
   }
 
   return (
@@ -64,7 +73,6 @@ const CustomModal = ({
           <Text className="text-gray-400 text-center mb-8 leading-5">
             {message}
           </Text>
-
           <TouchableOpacity
             onPress={onConfirm}
             className="w-full py-3 rounded-lg bg-[#FF9500] hover:bg-[#E68A00] items-center transition-colors"
@@ -79,7 +87,6 @@ const CustomModal = ({
   );
 };
 
-// --- MOVED OUTSIDE: INPUT FIELD COMPONENT ---
 const InputField = ({
   label,
   value,
@@ -92,7 +99,8 @@ const InputField = ({
   <View className="mb-6 flex-1 min-w-[300px]">
     <Text className="text-gray-500 mb-2 text-sm">{label}</Text>
     <TextInput
-      value={value}
+      // Use Title Case for display only
+      value={toTitleCase(value)}
       onChangeText={setValue}
       placeholder={placeholder}
       placeholderTextColor="#555"
@@ -103,9 +111,7 @@ const InputField = ({
       className={`bg-[#252525] border border-white/10 text-white rounded px-4 ${
         multiline ? "pt-3 h-24" : "h-12"
       } focus:border-[#FF9500] outline-none transition-colors`}
-      style={Platform.select({
-        web: { outlineStyle: "none" } as any,
-      })}
+      style={Platform.select({ web: { outlineStyle: "none" } as any })}
     />
   </View>
 );
@@ -115,12 +121,10 @@ export default function AddressWeb() {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
 
-  // --- STATE ---
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [profileData, setProfileData] = useState<any>(null); // For sidebar context
+  const [profileData, setProfileData] = useState<any>(null);
 
-  // Form State
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [addressLine, setAddressLine] = useState("");
@@ -135,7 +139,6 @@ export default function AddressWeb() {
     zipCode: "",
   });
 
-  // Modal State
   const [modalVisible, setModalVisible] = useState(false);
   const [modalConfig, setModalConfig] = useState({
     title: "",
@@ -143,8 +146,6 @@ export default function AddressWeb() {
     type: "success" as "success" | "error",
     onConfirm: () => {},
   });
-
-  // --- LOGIC ---
 
   const showModal = (
     title: string,
@@ -161,7 +162,6 @@ export default function AddressWeb() {
     setModalVisible(true);
   };
 
-  // 1. Fetch Data
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -182,12 +182,9 @@ export default function AddressWeb() {
         if (error) throw error;
 
         if (data) {
-          setProfileData(data); // For sidebar
-
-          // Parse Address Logic
-          const combinedName = `${data.first_name || ""} ${
-            data.last_name || ""
-          }`.trim();
+          setProfileData(data);
+          const combinedName =
+            `${data.first_name || ""} ${data.last_name || ""}`.trim();
           const addressString = data.address || "";
           let parsedAddress = addressString;
           let parsedCity = "";
@@ -196,7 +193,6 @@ export default function AddressWeb() {
           if (addressString.includes(",")) {
             const parts = addressString.split(",").map((part) => part.trim());
             const lastPart = parts[parts.length - 1];
-
             if (/^\d{4}$/.test(lastPart)) {
               parsedZipCode = lastPart;
               parts.pop();
@@ -235,7 +231,6 @@ export default function AddressWeb() {
     fetchData();
   }, []);
 
-  // 2. Validation
   const isFormValid =
     fullName.trim() !== "" &&
     phoneNumber.replace(/\D/g, "").length === 11 &&
@@ -250,7 +245,6 @@ export default function AddressWeb() {
     city !== originalData.city ||
     zipCode !== originalData.zipCode;
 
-  // 3. Save Logic
   const handleSave = async () => {
     if (!isFormValid) {
       showModal(
@@ -268,25 +262,15 @@ export default function AddressWeb() {
       } = await supabase.auth.getUser();
       if (!user) throw new Error("No user logged in");
 
-      // Format Name
-      const formatName = (name: string) =>
-        name
-          .trim()
-          .split(" ")
-          .map(
-            (word) =>
-              word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
-          )
-          .join(" ");
-
-      const formattedName = formatName(fullName);
-      const nameParts = formattedName.split(" ");
+      // Formatting for internal state and DB
+      const nameParts = fullName.trim().split(" ");
       const firstName = nameParts[0];
       const lastName = nameParts.slice(1).join(" ") || "";
 
-      // Format Address
-      const fullAddress =
-        `${addressLine.trim()}, ${city.trim()}, ${zipCode}`.trim();
+      // CONVERT TO LOWERCASE FOR DB (To ensure your discount logic works)
+      const fullAddress = `${addressLine.trim()}, ${city.trim()}, ${zipCode}`
+        .trim()
+        .toLowerCase();
 
       const { error } = await supabase
         .from("customers")
@@ -294,15 +278,14 @@ export default function AddressWeb() {
           first_name: firstName,
           last_name: lastName,
           contact_num: phoneNumber,
-          address: fullAddress,
+          address: fullAddress, // Saved as lowercase
         })
         .eq("user_id", user.id);
 
       if (error) throw error;
 
-      // Update local state to reflect "saved" status
       setOriginalData({
-        fullName: formattedName,
+        fullName,
         phoneNumber,
         addressLine: addressLine.trim(),
         city: city.trim(),
@@ -325,8 +308,6 @@ export default function AddressWeb() {
     <View className="flex-1 bg-[#121212]">
       <ChatBubble />
       <WebHeader />
-
-      {/* RENDER THE MODAL */}
       <CustomModal
         visible={modalVisible}
         title={modalConfig.title}
@@ -341,11 +322,8 @@ export default function AddressWeb() {
         showsVerticalScrollIndicator={false}
       >
         <View
-          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${
-            isMobile ? "flex-col" : "flex-row items-start"
-          }`}
+          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
-          {/* ================= SIDEBAR ================= */}
           <ProfileSidebar
             profile={profileData}
             activeMenu="Edit Address"
@@ -353,10 +331,8 @@ export default function AddressWeb() {
             onMenuPress={(item) => {
               if (item.route) router.push(item.route as any);
             }}
-            // NO MORE ONLOGOUT PROP HERE! The sidebar handles it natively now.
           />
 
-          {/* ================= MAIN CONTENT ================= */}
           <View className="flex-1 bg-[#1A1A1A] rounded-xl border border-white/5 p-8 shadow-sm min-h-[600px]">
             {loading ? (
               <View className="flex-1 items-center justify-center">
@@ -374,7 +350,6 @@ export default function AddressWeb() {
                 </View>
 
                 <View className="max-w-4xl">
-                  {/* Row 1: Name & Phone */}
                   <View className="flex-row flex-wrap gap-6">
                     <InputField
                       label="Full Name"
@@ -394,7 +369,6 @@ export default function AddressWeb() {
                     />
                   </View>
 
-                  {/* Row 2: Street Address */}
                   <View className="flex-row flex-wrap gap-6">
                     <InputField
                       label="Street Address"
@@ -405,7 +379,6 @@ export default function AddressWeb() {
                     />
                   </View>
 
-                  {/* Row 3: City & Zip */}
                   <View className="flex-row flex-wrap gap-6">
                     <InputField
                       label="City"
@@ -425,7 +398,6 @@ export default function AddressWeb() {
                     />
                   </View>
 
-                  {/* ACTIONS */}
                   <View className="mt-8 flex-row justify-end items-center gap-4">
                     <TouchableOpacity
                       onPress={handleSave}

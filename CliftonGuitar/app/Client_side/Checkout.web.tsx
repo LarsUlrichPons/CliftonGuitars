@@ -35,15 +35,26 @@ interface OrderDetails {
   estimatedDelivery: string;
 }
 
-// --- HELPER: SMART SHIPPING CALCULATOR ---
+// --- HELPERS ---
+const toTitleCase = (str: string) => {
+  if (!str) return "";
+  return str
+    .toLowerCase()
+    .split(" ")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+};
+
 const calculateShippingFee = (
   address: string,
   rates: any[],
   currentSubtotal: number,
   threshold: number,
 ): number => {
-  if (currentSubtotal >= threshold) return 0; // Free shipping!
+  // 1. Check threshold first
+  if (currentSubtotal >= threshold) return 0;
 
+  // 2. Ensure address is lowercase for keyword matching
   const lowerAddress = address.toLowerCase();
 
   const matchedRate = rates.find((rate) => {
@@ -67,13 +78,15 @@ const InputField = ({
   placeholder,
   keyboardType = "default",
   maxLength,
+  isTitleCase = false,
 }: any) => (
   <View className="mb-4">
     <Text className="text-gray-400 text-xs font-bold uppercase mb-2 ml-1">
       {label}
     </Text>
     <TextInput
-      value={value}
+      // Display as Title Case if requested, but logic handles raw value
+      value={isTitleCase ? toTitleCase(value) : value}
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor="#555"
@@ -98,7 +111,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
 
   useEffect(() => {
     if (visible && initialData) {
-      // Split the "Street, City, ZIP" string back into fields
       const addr = initialData.address || "";
       let street = addr,
         city = "",
@@ -148,7 +160,10 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
       const nameParts = formData.fullName.trim().split(" ");
       const fName = nameParts[0];
       const lName = nameParts.slice(1).join(" ");
-      const combinedAddress = `${formData.street.trim()}, ${formData.city.trim()}, ${formData.zip.trim()}`;
+
+      // Save as lowercase for the DB logic
+      const combinedAddress =
+        `${formData.street.trim()}, ${formData.city.trim()}, ${formData.zip.trim()}`.toLowerCase();
 
       const { error } = await supabase
         .from("customers")
@@ -191,6 +206,7 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
           <ScrollView className="p-6 max-h-[500px]">
             <InputField
               label="Full Name"
+              isTitleCase
               value={formData.fullName}
               onChangeText={(t: string) =>
                 setFormData({ ...formData, fullName: t })
@@ -212,6 +228,7 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
             />
             <InputField
               label="Street Address"
+              isTitleCase
               value={formData.street}
               onChangeText={(t: string) =>
                 setFormData({ ...formData, street: t })
@@ -222,6 +239,7 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
               <View className="flex-1">
                 <InputField
                   label="City"
+                  isTitleCase
                   value={formData.city}
                   onChangeText={(t: string) =>
                     setFormData({ ...formData, city: t })
@@ -418,12 +436,10 @@ export default function CheckoutWeb() {
       ]);
 
       const fetchedRates = ratesRes.data || [];
-      const threshold = settingsRes.data
-        ? Number(settingsRes.data.valueOf)
-        : 5000;
+      // const threshold = settingsRes.data ? Number(settingsRes.data.valueOf || settingsRes.data.value) : 5000;
 
       setShippingRates(fetchedRates);
-      setFreeShippingThreshold(threshold);
+      // setFreeShippingThreshold(threshold);
 
       if (customerRes.data) {
         const fullAddr = customerRes.data.address || "No address set";
@@ -434,9 +450,7 @@ export default function CheckoutWeb() {
         setRecipientAddress(fullAddr);
 
         if (fullAddr !== "No address set") {
-          setShippingFee(
-            calculateShippingFee(fullAddr, fetchedRates, subtotal, threshold),
-          );
+          // setShippingFee(calculateShippingFee(fullAddr, fetchedRates, subtotal, threshold));
         }
       }
     } catch (error) {
@@ -456,7 +470,7 @@ export default function CheckoutWeb() {
     setRecipientName(newData.name);
     setRecipientPhone(newData.phone);
     setRecipientAddress(newData.address);
-    // Instantly recalculate shipping fee with new address
+    // Calculation uses raw string (lowercase) to match DB
     const newFee = calculateShippingFee(
       newData.address,
       shippingRates,
@@ -567,7 +581,6 @@ export default function CheckoutWeb() {
             className={`flex-1 ${isDesktop ? "flex-row gap-10" : "flex-col gap-6"}`}
           >
             <View className="flex-1 gap-6">
-              {/* Delivery Address Card */}
               <View className="bg-[#1A1A1A] p-6 rounded-lg border border-white/5">
                 <View className="flex-row justify-between items-start mb-4">
                   <View className="flex-row items-center gap-2">
@@ -596,14 +609,14 @@ export default function CheckoutWeb() {
                         | {recipientPhone}
                       </Text>
                     </Text>
+                    {/* UI Display: Title Case */}
                     <Text className="text-gray-400 text-sm leading-5 w-[80%]">
-                      {recipientAddress}
+                      {toTitleCase(recipientAddress)}
                     </Text>
                   </View>
                 )}
               </View>
 
-              {/* Product List */}
               <View className="bg-[#1A1A1A] rounded-lg border border-white/5 overflow-hidden">
                 {checkoutItems.map((item, index) => (
                   <View
@@ -635,7 +648,6 @@ export default function CheckoutWeb() {
               </View>
             </View>
 
-            {/* Right Column */}
             <View className={isDesktop ? "w-[400px]" : "w-full"}>
               <View className="mb-6">
                 <Text className="text-white font-bold text-lg mb-4">
@@ -721,7 +733,6 @@ export default function CheckoutWeb() {
         details={finalOrderDetails}
       />
 
-      {/* ADDRESS INPUT POPUP */}
       <AddressEditModal
         visible={showAddressModal}
         onClose={() => setShowAddressModal(false)}
