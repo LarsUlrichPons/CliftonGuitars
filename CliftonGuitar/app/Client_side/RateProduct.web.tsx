@@ -2,14 +2,94 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
 import ProfileSidebar from "@/components/ProfileSidebar"; // Ensure path is correct
 import { supabase } from "@/lib/supabase";
-import { useAlert } from "@/lib/AlertContext";
-import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
+import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Modal,
+  Platform, // <-- Added missing import
+  ScrollView,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
+
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  type: "success" | "error";
+  onConfirm: () => void;
+}) => {
+  if (!visible) return null;
+
+  let iconName: any = "checkmark-circle";
+  let iconColor = "#4ADE80";
+  if (type === "error") {
+    iconName = "alert-circle";
+    iconColor = "#EF4444";
+  }
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={iconName}
+            size={56}
+            color={iconColor}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+          <TouchableOpacity
+            onPress={onConfirm}
+            className="w-full py-3 rounded-lg bg-[#FF9500] items-center"
+          >
+            <Text className="text-black font-bold uppercase tracking-widest text-sm">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+// --- MOVED OUTSIDE: RATING STAR (Prevents focus/re-render bugs) ---
+const RatingStar = ({
+  filled,
+  onPress,
+}: {
+  filled: boolean;
+  onPress: () => void;
+}) => (
+  <TouchableOpacity onPress={onPress} className="p-1">
+    <MaterialCommunityIcons
+      name={filled ? "star" : "star-outline"}
+      size={40}
+      color={filled ? "#FFD700" : "#444"}
+    />
+  </TouchableOpacity>
+);
 
 export default function RateProductWeb() {
   const router = useRouter();
-  const { showAlert } = useAlert();
   const params = useLocalSearchParams();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -33,8 +113,31 @@ export default function RateProductWeb() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  // --- LOGIC ---
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error",
+    onConfirm: () => {},
+  });
 
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error",
+    onConfirm?: () => void,
+  ) => {
+    setModalConfig({
+      title,
+      message,
+      type,
+      onConfirm: onConfirm || (() => setModalVisible(false)),
+    });
+    setModalVisible(true);
+  };
+
+  // --- LOGIC ---
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -82,11 +185,15 @@ export default function RateProductWeb() {
 
   const handleSubmit = async () => {
     if (rating === 0) {
-      showAlert("Rating Required", "Please select a star rating.", "error");
+      showModal("Rating Required", "Please select a star rating.", "error");
       return;
     }
     if (review.trim().length < 5) {
-      showAlert("Review Too Short", "Please write a review with at least 5 characters.", "error");
+      showModal(
+        "Review Too Short",
+        "Please write a review with at least 5 characters.",
+        "error",
+      );
       return;
     }
 
@@ -123,48 +230,39 @@ export default function RateProductWeb() {
         .eq("product_id", productId);
 
       // 3. Show Success
-      showAlert("Success!", "Review submitted! Thank you for your feedback.", "success", () => {
+      setIsSuccess(true);
+      showModal(
+        "Success!",
+        "Review submitted! Thank you for your feedback.",
+        "success",
+        () => {
+          setModalVisible(false);
           router.replace({
             pathname: "/(tabs)/profile",
-            params: { activeTab: "Completed" }, // Optional: Pass param to switch tab
+            params: { activeTab: "Completed" },
           });
-      });
-      setIsSuccess(true);
+        },
+      );
     } catch (error: any) {
-      showAlert("Error", error.message || "Failed to submit review.", "error");
+      showModal("Error", error.message || "Failed to submit review.", "error");
       setIsSubmitting(false);
     }
   };
-
-  const handleLogout = async () => {
-    showAlert("Logout", "Are you sure you want to logout?", "info", async () => {
-      await supabase.auth.signOut();
-      router.replace("/Client_side/login");
-    });
-  };
-
-  // --- RENDER HELPERS ---
-  const RatingStar = ({
-    filled,
-    onPress,
-  }: {
-    filled: boolean;
-    onPress: () => void;
-  }) => (
-    <TouchableOpacity onPress={onPress} className="p-1">
-      <MaterialCommunityIcons
-        name={filled ? "star" : "star-outline"}
-        size={40}
-        color={filled ? "#FFD700" : "#555"}
-      />
-    </TouchableOpacity>
-  );
 
   return (
     <View className="flex-1 bg-[#121212]">
       <Stack.Screen options={{ headerShown: false }} />
       <ChatBubble />
       <WebHeader />
+
+      {/* RENDER CUSTOM MODAL */}
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={modalConfig.onConfirm}
+      />
 
       <ScrollView
         className="flex-1 pt-24"
@@ -184,7 +282,7 @@ export default function RateProductWeb() {
             onMenuPress={(item) => {
               if (item.route) router.push(item.route as any);
             }}
-            onLogout={handleLogout}
+            // NO MORE onLogout PROP! The Sidebar handles it now.
           />
 
           {/* ================= MAIN CONTENT ================= */}
@@ -227,7 +325,7 @@ export default function RateProductWeb() {
                     source={{
                       uri:
                         productData.imageUrl ||
-                        "https://via.placeholder.com/100",
+                        "https://via.placeholder.com/150",
                     }}
                     className="w-16 h-16 rounded bg-gray-800 mr-4"
                     resizeMode="cover"
@@ -329,7 +427,7 @@ export default function RateProductWeb() {
                     {isSubmitting ? (
                       <ActivityIndicator color="white" size="small" />
                     ) : (
-                      <Text className="text-white font-bold text-base uppercase tracking-wider">
+                      <Text className="text-[#121212] font-bold text-base uppercase tracking-wider">
                         Submit Review
                       </Text>
                     )}

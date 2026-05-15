@@ -2,14 +2,16 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebHeader from "@/components/header";
 import ProfileSidebar from "@/components/ProfileSidebar";
 import { supabase } from "@/lib/supabase";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
   ScrollView,
   Text,
+  TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -29,6 +31,7 @@ type Order = {
   status: string;
   total_amount: number;
   payment_method: string;
+  cancellation_status: string | null;
   created_at: string;
   updated_at: string | null;
   shipping_address: string | null;
@@ -44,6 +47,53 @@ const ORDER_STEPS = [
   { label: "Order Received", status: "Completed" },
 ];
 
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  type: "success" | "error";
+  onConfirm: () => void;
+}) => {
+  if (!visible) return null;
+  const isError = type === "error";
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={isError ? "alert-circle" : "checkmark-circle"}
+            size={56}
+            color={isError ? "#EF4444" : "#4ADE80"}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+          <TouchableOpacity
+            onPress={onConfirm}
+            className={`w-full py-3 rounded-lg items-center ${isError ? "bg-red-500" : "bg-[#FF9500]"}`}
+          >
+            <Text className="text-black font-bold uppercase tracking-widest text-sm">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
 export default function OrderDetailsWeb() {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -53,9 +103,34 @@ export default function OrderDetailsWeb() {
 
   // --- STATE ---
   const [loading, setLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
   const [profileData, setProfileData] = useState<any>(null);
   const [customer, setCustomer] = useState<any>(null);
+
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error",
+    onConfirm: () => {},
+  });
+
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error",
+    onConfirm?: () => void,
+  ) => {
+    setModalConfig({
+      title,
+      message,
+      type,
+      onConfirm: onConfirm || (() => setModalVisible(false)),
+    });
+    setModalVisible(true);
+  };
 
   // --- LOGIC ---
   useEffect(() => {
@@ -84,14 +159,14 @@ export default function OrderDetailsWeb() {
           .from("orders")
           .select(
             `
-                        *,
-                        shipments ( tracking_number, courier ),
-                        order_items (
-                            quantity,
-                            price_at_purchase,
-                            products ( product_name, image_url )
-                        )
-                    `,
+              *,
+              shipments ( tracking_number, courier, status, actual_delivery_date ),
+              order_items (
+                  quantity,
+                  price_at_purchase,
+                  products ( product_name, image_url )
+              )
+            `,
           )
           .eq("id", parseInt(orderId))
           .single();
@@ -133,6 +208,42 @@ export default function OrderDetailsWeb() {
     return "pending";
   };
 
+  // --- ACTION: MARK ORDER RECEIVED ---
+  const handleOrderReceived = async () => {
+    if (!order) return;
+    setIsSubmitting(true);
+    try {
+      const { error } = await supabase
+        .from("orders")
+        .update({ status: "Completed" })
+        .eq("id", order.id);
+
+      if (error) throw error;
+
+      setOrder({ ...order, status: "Completed" });
+      showModal(
+        "Order Completed!",
+        "Thank you for confirming your order. You can now leave a review for your items.",
+        "success",
+        () => {
+          setModalVisible(false);
+          router.replace({
+            pathname: "/(tabs)/profile",
+            params: { activeTab: "Completed" },
+          });
+        },
+      );
+    } catch (error: any) {
+      showModal(
+        "Error",
+        error.message || "Failed to update order status.",
+        "error",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   if (loading) {
     return (
       <View className="flex-1 bg-[#121212] items-center justify-center">
@@ -146,21 +257,66 @@ export default function OrderDetailsWeb() {
   const shipmentInfo = Array.isArray(order.shipments)
     ? order.shipments[0]
     : order.shipments;
+
+  // Check if Admin has marked it as Delivered
+  const isShipmentDelivered =
+    shipmentInfo?.status === "Delivered" ||
+    shipmentInfo?.actual_delivery_date !== null;
+
   const subtotal = order.order_items.reduce(
     (sum, item) => sum + item.price_at_purchase * item.quantity,
     0,
   );
   const shippingFee = Math.max(0, order.total_amount - subtotal);
-  const orderDate = new Date(order.created_at).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
+  const cancelStatus = order.cancellation_status;
+  const isRequestActive =
+    cancelStatus === "Pending" || cancelStatus === "Processing";
+
+  // Dynamic Banner Logic
+  let bannerConfig = null;
+  if (cancelStatus) {
+    if (cancelStatus === "Pending" || cancelStatus === "Processing") {
+      bannerConfig = {
+        bg: "bg-[#1E293B]",
+        icon: "clock",
+        color: "#3B82F6",
+        textClass: "text-[#3B82F6]",
+        text: "UPON INSPECTION - Reviewing your request",
+        borderClass: "border-blue-500/30",
+      };
+    } else if (cancelStatus === "Approved") {
+      bannerConfig = {
+        bg: "bg-green-500/10",
+        icon: "check-circle",
+        color: "#22C55E",
+        textClass: "text-green-500",
+        text: "REQUEST ACCEPTED - Processed successfully",
+        borderClass: "border-green-500/30",
+      };
+    } else if (cancelStatus === "Rejected") {
+      bannerConfig = {
+        bg: "bg-red-500/10",
+        icon: "x-circle",
+        color: "#EF4444",
+        textClass: "text-red-500",
+        text: "REQUEST DENIED - Your request was not approved",
+        borderClass: "border-red-500/30",
+      };
+    }
+  }
 
   return (
     <View className="flex-1 bg-[#121212]">
       <ChatBubble />
       <WebHeader />
+
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={modalConfig.onConfirm}
+      />
 
       <ScrollView
         className="flex-1 pt-24"
@@ -192,7 +348,11 @@ export default function OrderDetailsWeb() {
                   Order ID: #{order.id}
                 </Text>
                 <Text className="text-[#FF9500] uppercase font-bold tracking-widest text-sm">
-                  {order.status}
+                  {isRequestActive
+                    ? cancelStatus === "Pending"
+                      ? "Cancellation Requested"
+                      : "Return Processing"
+                    : order.status}
                 </Text>
               </View>
 
@@ -339,6 +499,65 @@ export default function OrderDetailsWeb() {
                   Method: {order.payment_method}
                 </Text>
               </View>
+
+              {/* --- ACTION BUTTONS (ORDER RECEIVED) --- */}
+              {!cancelStatus && order.status === "To Receive" && (
+                <View className="mt-8 border-t border-white/5 pt-6">
+                  {isShipmentDelivered ? (
+                    <TouchableOpacity
+                      onPress={handleOrderReceived}
+                      disabled={isSubmitting}
+                      className={`w-full py-4 rounded-xl items-center shadow-lg flex-row justify-center ${isSubmitting ? "bg-gray-700 opacity-50" : "bg-[#FF9500] hover:bg-[#E68600]"}`}
+                    >
+                      {isSubmitting ? (
+                        <ActivityIndicator color="black" />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name="checkmark-done"
+                            size={20}
+                            color="black"
+                            style={{ marginRight: 8 }}
+                          />
+                          <Text className="text-black font-bold uppercase tracking-widest text-base">
+                            Order Received
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  ) : (
+                    <View className="w-full bg-[#252525] border border-white/10 py-4 rounded-xl items-center flex-row justify-center">
+                      <Ionicons
+                        name="time-outline"
+                        size={18}
+                        color="#9CA3AF"
+                        style={{ marginRight: 8 }}
+                      />
+                      <Text className="text-gray-400 font-bold uppercase tracking-widest text-sm">
+                        Waiting for Delivery Confirmation
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* --- DYNAMIC STATUS BANNER --- */}
+              {bannerConfig && (
+                <View
+                  className={`mt-8 ${bannerConfig.bg} py-4 px-4 items-center flex-row justify-center rounded-xl border ${bannerConfig.borderClass}`}
+                >
+                  <Feather
+                    name={bannerConfig.icon as any}
+                    size={18}
+                    color={bannerConfig.color}
+                  />
+                  <Text
+                    className={`${bannerConfig.textClass} ml-2 text-sm font-bold uppercase tracking-widest`}
+                  >
+                    {bannerConfig.text}
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
         </View>

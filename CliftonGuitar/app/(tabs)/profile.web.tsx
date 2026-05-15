@@ -292,22 +292,57 @@ export default function ProfileWebScreen() {
                     const isShipmentDelivered = order.shipments?.some(
                       (s) => s.status === "Delivered",
                     );
+
+                    const cancelStatus = order.cancellation_status;
                     const isRequestActive =
-                      order.cancellation_status === "Pending" ||
-                      order.cancellation_status === "Processing";
+                      cancelStatus === "Pending" ||
+                      cancelStatus === "Processing";
+
+                    // Dynamic Banner Logic
+                    let bannerConfig = null;
+                    if (cancelStatus) {
+                      if (
+                        cancelStatus === "Pending" ||
+                        cancelStatus === "Processing"
+                      ) {
+                        bannerConfig = {
+                          bg: "bg-[#1E293B]",
+                          icon: "clock",
+                          color: "#3B82F6",
+                          textClass: "text-[#3B82F6]",
+                          text: "UPON INSPECTION - Reviewing your request",
+                        };
+                      } else if (cancelStatus === "Approved") {
+                        bannerConfig = {
+                          bg: "bg-green-500/10",
+                          icon: "check-circle",
+                          color: "#22C55E",
+                          textClass: "text-green-500",
+                          text: "REQUEST ACCEPTED - Processed successfully",
+                        };
+                      } else if (cancelStatus === "Rejected") {
+                        bannerConfig = {
+                          bg: "bg-red-500/10",
+                          icon: "x-circle",
+                          color: "#EF4444",
+                          textClass: "text-red-500",
+                          text: "REQUEST DENIED - Your request was not approved",
+                        };
+                      }
+                    }
 
                     return (
                       <View
                         key={order.id}
-                        className="bg-[#222] rounded-lg border border-white/5 overflow-hidden"
+                        className={`bg-[#222] rounded-lg border overflow-hidden ${bannerConfig && cancelStatus === "Rejected" ? "border-red-500/30" : bannerConfig && cancelStatus === "Approved" ? "border-green-500/30" : "border-white/5"}`}
                       >
                         <View className="p-5">
                           <View className="flex-row justify-between mb-4 pb-3 border-b border-white/5">
                             <View className="flex-row items-center gap-3">
                               <Text className="text-white text-xs font-bold uppercase">
-                                {order.cancellation_status === "Pending"
+                                {cancelStatus === "Pending"
                                   ? "Cancellation Requested"
-                                  : order.cancellation_status === "Processing"
+                                  : cancelStatus === "Processing"
                                     ? "Return Processing"
                                     : `Order #${order.id}`}
                               </Text>
@@ -479,14 +514,22 @@ export default function ProfileWebScreen() {
                             </View>
                           )}
                         </View>
-                        {isRequestActive && (
-                          <View className="bg-[#1E293B] py-3 items-center border-t border-white/5">
-                            <View className="flex-row items-center gap-2">
-                              <Feather name="info" size={14} color="#3B82F6" />
-                              <Text className="text-[#3B82F6] text-xs font-medium uppercase tracking-tighter">
-                                Request is being reviewed by seller
-                              </Text>
-                            </View>
+
+                        {/* --- DYNAMIC STATUS BANNER --- */}
+                        {bannerConfig && (
+                          <View
+                            className={`${bannerConfig.bg} py-3 px-4 items-center flex-row justify-center border-t border-white/5`}
+                          >
+                            <Feather
+                              name={bannerConfig.icon as any}
+                              size={14}
+                              color={bannerConfig.color}
+                            />
+                            <Text
+                              className={`${bannerConfig.textClass} ml-2 text-xs font-bold uppercase tracking-widest`}
+                            >
+                              {bannerConfig.text}
+                            </Text>
                           </View>
                         )}
                       </View>

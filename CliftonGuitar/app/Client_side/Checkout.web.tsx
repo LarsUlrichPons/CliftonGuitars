@@ -45,16 +45,8 @@ const toTitleCase = (str: string) => {
     .join(" ");
 };
 
-const calculateShippingFee = (
-  address: string,
-  rates: any[],
-  currentSubtotal: number,
-  threshold: number,
-): number => {
-  // 1. Check threshold first
-  if (currentSubtotal >= threshold) return 0;
-
-  // 2. Ensure address is lowercase for keyword matching
+// Removed threshold and subtotal parameters
+const calculateShippingFee = (address: string, rates: any[]): number => {
   const lowerAddress = address.toLowerCase();
 
   const matchedRate = rates.find((rate) => {
@@ -85,7 +77,6 @@ const InputField = ({
       {label}
     </Text>
     <TextInput
-      // Display as Title Case if requested, but logic handles raw value
       value={isTitleCase ? toTitleCase(value) : value}
       onChangeText={onChangeText}
       placeholder={placeholder}
@@ -161,7 +152,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
       const fName = nameParts[0];
       const lName = nameParts.slice(1).join(" ");
 
-      // Save as lowercase for the DB logic
       const combinedAddress =
         `${formData.street.trim()}, ${formData.city.trim()}, ${formData.zip.trim()}`.toLowerCase();
 
@@ -401,10 +391,8 @@ export default function CheckoutWeb() {
 
   const [shippingRates, setShippingRates] = useState<any[]>([]);
   const [shippingFee, setShippingFee] = useState(0);
-  const [freeShippingThreshold, setFreeShippingThreshold] = useState(5000);
 
   const total = subtotal + shippingFee;
-  const isFreeShipping = shippingFee === 0 && subtotal >= freeShippingThreshold;
 
   const [finalOrderDetails, setFinalOrderDetails] = useState<OrderDetails>({
     orderNumber: "...",
@@ -421,25 +409,18 @@ export default function CheckoutWeb() {
       } = await supabase.auth.getUser();
       if (!user) return;
 
-      const [customerRes, ratesRes, settingsRes] = await Promise.all([
+      // Removed settings table fetch since free shipping is gone
+      const [customerRes, ratesRes] = await Promise.all([
         supabase
           .from("customers")
           .select("first_name, last_name, contact_num, address")
           .eq("user_id", user.id)
           .single(),
         supabase.from("shipping_rates" as any).select("*"),
-        supabase
-          .from("store_settings" as any)
-          .select("*")
-          .eq("key", "free_shipping_threshold")
-          .maybeSingle(),
       ]);
 
       const fetchedRates = ratesRes.data || [];
-      // const threshold = settingsRes.data ? Number(settingsRes.data.valueOf || settingsRes.data.value) : 5000;
-
       setShippingRates(fetchedRates);
-      // setFreeShippingThreshold(threshold);
 
       if (customerRes.data) {
         const fullAddr = customerRes.data.address || "No address set";
@@ -450,7 +431,7 @@ export default function CheckoutWeb() {
         setRecipientAddress(fullAddr);
 
         if (fullAddr !== "No address set") {
-          // setShippingFee(calculateShippingFee(fullAddr, fetchedRates, subtotal, threshold));
+          setShippingFee(calculateShippingFee(fullAddr, fetchedRates));
         }
       }
     } catch (error) {
@@ -470,13 +451,9 @@ export default function CheckoutWeb() {
     setRecipientName(newData.name);
     setRecipientPhone(newData.phone);
     setRecipientAddress(newData.address);
-    // Calculation uses raw string (lowercase) to match DB
-    const newFee = calculateShippingFee(
-      newData.address,
-      shippingRates,
-      subtotal,
-      freeShippingThreshold,
-    );
+
+    // Instantly recalculate shipping fee with new address
+    const newFee = calculateShippingFee(newData.address, shippingRates);
     setShippingFee(newFee);
   };
 
@@ -491,15 +468,17 @@ export default function CheckoutWeb() {
         selectedPayment === "Cash on Delivery" ? "To Pay" : "To Ship";
       let lastOrderId = "";
 
+      // Distribute shipping cost per order so total_amount isn't inflated in the DB
+      const shippingPerOrder = shippingFee / checkoutItems.length;
+
       for (const item of checkoutItems) {
-        const distributedShipping = shippingFee / checkoutItems.length;
-        const itemTotal = item.price * item.quantity + distributedShipping;
+        const itemSpecificTotal = item.price * item.quantity + shippingPerOrder;
 
         const { data: orderData, error: orderError } = await supabase
           .from("orders")
           .insert({
             user_id: user.id,
-            total_amount: itemTotal,
+            total_amount: itemSpecificTotal,
             payment_method: selectedPayment,
             shipping_address: recipientAddress,
             status: status,
@@ -516,6 +495,7 @@ export default function CheckoutWeb() {
           quantity: item.quantity,
           price_at_purchase: item.price,
         });
+
         await supabase.rpc("decrease_stock", {
           product_id_input: item.id,
           quantity_input: item.quantity,
@@ -581,6 +561,7 @@ export default function CheckoutWeb() {
             className={`flex-1 ${isDesktop ? "flex-row gap-10" : "flex-col gap-6"}`}
           >
             <View className="flex-1 gap-6">
+              {/* Delivery Address Card */}
               <View className="bg-[#1A1A1A] p-6 rounded-lg border border-white/5">
                 <View className="flex-row justify-between items-start mb-4">
                   <View className="flex-row items-center gap-2">
@@ -609,7 +590,6 @@ export default function CheckoutWeb() {
                         | {recipientPhone}
                       </Text>
                     </Text>
-                    {/* UI Display: Title Case */}
                     <Text className="text-gray-400 text-sm leading-5 w-[80%]">
                       {toTitleCase(recipientAddress)}
                     </Text>
@@ -617,6 +597,7 @@ export default function CheckoutWeb() {
                 )}
               </View>
 
+              {/* Product List */}
               <View className="bg-[#1A1A1A] rounded-lg border border-white/5 overflow-hidden">
                 {checkoutItems.map((item, index) => (
                   <View
@@ -648,6 +629,7 @@ export default function CheckoutWeb() {
               </View>
             </View>
 
+            {/* Right Column */}
             <View className={isDesktop ? "w-[400px]" : "w-full"}>
               <View className="mb-6">
                 <Text className="text-white font-bold text-lg mb-4">
@@ -684,16 +666,8 @@ export default function CheckoutWeb() {
                   {loadingAddress ? (
                     <ActivityIndicator size="small" color="#FF9500" />
                   ) : (
-                    <Text
-                      className={
-                        isFreeShipping
-                          ? "text-[#4ADE80] font-bold"
-                          : "text-white font-medium"
-                      }
-                    >
-                      {isFreeShipping
-                        ? "FREE"
-                        : `₱${shippingFee.toLocaleString("en-PH")}`}
+                    <Text className="text-white font-medium">
+                      ₱{shippingFee.toLocaleString("en-PH")}
                     </Text>
                   )}
                 </View>

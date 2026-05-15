@@ -1,8 +1,10 @@
 import WebFooter from "@/components/footer";
 import WebHeader from "@/components/header";
 import { supabase } from "@/lib/supabase";
-import { useAlert } from "@/lib/AlertContext";
-import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
+import {
+  Ionicons,
+  MaterialCommunityIcons
+} from "@expo/vector-icons";
 import { decode } from "base64-arraybuffer";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -11,6 +13,7 @@ import {
   ActivityIndicator,
   Image,
   Modal,
+  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -35,6 +38,53 @@ interface CartItem {
   image: string;
   cart_item_id?: number;
 }
+
+// --- COMPONENT: CUSTOM MODAL ---
+const CustomModal = ({
+  visible,
+  title,
+  message,
+  type,
+  onConfirm,
+}: {
+  visible: boolean;
+  title: string;
+  message: string;
+  type: "success" | "error";
+  onConfirm: () => void;
+}) => {
+  if (!visible) return null;
+  const isError = type === "error";
+
+  return (
+    <Modal animationType="fade" transparent={true} visible={visible}>
+      <View className="flex-1 items-center justify-center bg-black/80 p-6 z-50">
+        <View className="bg-[#1A1A1A] rounded-xl w-full max-w-sm p-8 border border-white/10 shadow-2xl items-center">
+          <Ionicons
+            name={isError ? "alert-circle" : "checkmark-circle"}
+            size={56}
+            color={isError ? "#EF4444" : "#4ADE80"}
+            className="mb-4"
+          />
+          <Text className="text-xl font-bold text-white text-center mb-2">
+            {title}
+          </Text>
+          <Text className="text-gray-400 text-center mb-8 leading-5">
+            {message}
+          </Text>
+          <TouchableOpacity
+            onPress={onConfirm}
+            className="w-full py-3 rounded-lg bg-[#FF9500] items-center"
+          >
+            <Text className="text-black font-bold uppercase tracking-widest text-sm">
+              OK
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
 
 // --- COMPONENT: SUCCESS MODAL ---
 const OrderSuccessModal = ({
@@ -89,11 +139,9 @@ const OrderSuccessModal = ({
 
           <TouchableOpacity
             onPress={onClose}
-            className="bg-[#3B82F6] w-full py-3 rounded-lg hover:bg-blue-600 transition-colors"
+            className="bg-[#3B82F6] w-full py-3 rounded-lg items-center"
           >
-            <Text className="text-white font-bold text-center">
-              Return to Home
-            </Text>
+            <Text className="text-white font-bold">Return to Home</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -117,6 +165,23 @@ export default function PaymentGcashWeb() {
   const [showOrderSuccess, setShowOrderSuccess] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [modalConfig, setModalConfig] = useState({
+    title: "",
+    message: "",
+    type: "success" as "success" | "error",
+  });
+
+  const showModal = (
+    title: string,
+    message: string,
+    type: "success" | "error",
+  ) => {
+    setModalConfig({ title, message, type });
+    setModalVisible(true);
+  };
+
   // --- DATA ---
   const totalAmount = Number(params.total || 0);
   const amountDueDisplay = totalAmount.toLocaleString("en-PH", {
@@ -132,7 +197,7 @@ export default function PaymentGcashWeb() {
 
   // --- VALIDATION ---
   const isRefExact =
-    referenceNumber.length === 12 || referenceNumber.length === 13; // Adjusted for flexibility
+    referenceNumber.length >= 12 && referenceNumber.length <= 13;
   const isGcashValid =
     gcashNumber.length === 11 && gcashNumber.startsWith("09");
   const hasScreenshot = paymentScreenshot !== null;
@@ -145,8 +210,6 @@ export default function PaymentGcashWeb() {
     paymentMethod: "GCash",
     estimatedDelivery: "3-5 Days",
   });
-
-  // --- HANDLERS ---
 
   const handleUploadScreenshot = async () => {
     try {
@@ -162,43 +225,49 @@ export default function PaymentGcashWeb() {
         setBase64Image(result.assets[0].base64 || null);
       }
     } catch (error) {
-      console.error("Error picking image:", error);
-      showAlert("Error", "Failed to pick image", "error");
+      showModal("Error", "Failed to pick image", "error");
     }
-  };
-
-  const handleRemoveScreenshot = () => {
-    setPaymentScreenshot(null);
-    setBase64Image(null);
   };
 
   const uploadProof = async (userId: string) => {
     if (!base64Image) return null;
     try {
       const fileName = `${userId}/${Date.now()}_receipt.jpg`;
-      // Handle base64 string cleaning if necessary
       const cleanBase64 = base64Image.includes("base64,")
         ? base64Image.split("base64,")[1]
         : base64Image;
-
       const { error } = await supabase.storage
         .from("receipts")
         .upload(fileName, decode(cleanBase64), { contentType: "image/jpeg" });
-
       if (error) throw error;
       const { data } = supabase.storage.from("receipts").getPublicUrl(fileName);
       return data.publicUrl;
     } catch (err: any) {
-      console.error("Upload Failed:", err.message);
+      console.error(err.message);
       return null;
     }
   };
 
   const handleSubmitPayment = async () => {
     if (!isFormValid) {
-      if (!isRefExact) showAlert("Reference Number", "Reference number must be 12 or 13 digits.", "error");
-      else if (!isGcashValid) showAlert("GCash Number", "GCash number must be 11 digits.", "error");
-      else if (!hasScreenshot) showAlert("Missing Proof", "Please upload a proof of payment.", "error");
+      if (!isRefExact)
+        showModal(
+          "Reference Number",
+          "Reference number must be 12 or 13 digits.",
+          "error",
+        );
+      else if (!isGcashValid)
+        showModal(
+          "GCash Number",
+          "GCash number must be 11 digits starting with 09.",
+          "error",
+        );
+      else if (!hasScreenshot)
+        showModal(
+          "Missing Proof",
+          "Please upload a proof of payment.",
+          "error",
+        );
       return;
     }
 
@@ -209,19 +278,16 @@ export default function PaymentGcashWeb() {
       } = await supabase.auth.getUser();
       if (!user) throw new Error("User not logged in");
 
-      // Get Address
       const { data: userData } = await supabase
         .from("customers")
         .select("address")
         .eq("user_id", user.id)
         .single();
-      const userAddress = userData?.address || "Address not found";
+      const userAddress = userData?.address || "Address not provided";
 
-      // Upload Proof
       const proofUrl = await uploadProof(user.id);
       if (!proofUrl) throw new Error("Failed to upload screenshot.");
 
-      // 1. Create Order
       const { data: orderData, error: orderError } = await supabase
         .from("orders")
         .insert({
@@ -239,7 +305,6 @@ export default function PaymentGcashWeb() {
 
       if (orderError) throw orderError;
 
-      // 2. Create Order Items
       const orderItemsData = checkoutItems.map((item) => ({
         order_id: orderData.id,
         product_id: item.id,
@@ -252,7 +317,6 @@ export default function PaymentGcashWeb() {
         .insert(orderItemsData);
       if (itemsError) throw itemsError;
 
-      // 3. Deduct Stock
       for (const item of orderItemsData) {
         await supabase.rpc("decrease_stock", {
           product_id_input: item.product_id,
@@ -260,25 +324,21 @@ export default function PaymentGcashWeb() {
         });
       }
 
-      // 4. Clear Cart
       const cartIds = checkoutItems
         .map((c) => c.cart_item_id)
         .filter((id) => id !== undefined);
-
-      if (cartIds.length > 0) {
+      if (cartIds.length > 0)
         await supabase.from("cart_items").delete().in("id", cartIds);
-      }
 
-      showAlert(
-        "Payment Submitted!",
-        `Order #${orderData.id}\nAmount: ₱${amountDueDisplay}\nMethod: GCash\n\nWe are verifying your transaction. Estimated delivery: 3-5 Days.`,
-        "success",
-        () => {
-            router.replace("/(tabs)/home");
-        }
-      );
+      setFinalOrderDetails({
+        orderNumber: `#${orderData.id}`,
+        totalAmount: amountDueDisplay,
+        paymentMethod: "GCash",
+        estimatedDelivery: "3-5 Days",
+      });
+      setShowOrderSuccess(true);
     } catch (error: any) {
-      showAlert("Payment Failed", error.message, "error");
+      showModal("Payment Failed", error.message, "error");
     } finally {
       setSubmitting(false);
     }
@@ -287,21 +347,23 @@ export default function PaymentGcashWeb() {
   return (
     <View className="flex-1 bg-[#121212] relative">
       <WebHeader />
+      <CustomModal
+        visible={modalVisible}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        type={modalConfig.type}
+        onConfirm={() => setModalVisible(false)}
+      />
 
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingBottom: 1 }}
-        scrollEnabled={true}
-      >
-        <View className="max-w-7xl mx-auto w-full px-6 pt-32">
+      <ScrollView className="flex-1" contentContainerStyle={{ flexGrow: 1 }}>
+        <View className="max-w-7xl mx-auto w-full px-6 pt-32 pb-20">
           <View
             className={`flex-1 ${isDesktop ? "flex-row gap-12" : "flex-col gap-8"}`}
           >
-            {/* --- LEFT COLUMN: SCAN & INFO --- */}
+            {/* LEFT COLUMN */}
             <View className={`${isDesktop ? "w-[400px]" : "w-full"}`}>
-              {/* Total Card */}
               <View className="bg-[#1A1A1A] p-6 rounded-xl border border-white/5 mb-6 shadow-lg">
-                <Text className="text-gray-400 text-sm font-medium uppercase tracking-wider mb-2">
+                <Text className="text-gray-400 text-xs font-bold uppercase tracking-widest mb-2">
                   Total Amount Due
                 </Text>
                 <Text className="text-4xl font-extrabold text-[#FF9500]">
@@ -309,30 +371,18 @@ export default function PaymentGcashWeb() {
                 </Text>
               </View>
 
-              {/* QR Code Card */}
               <View className="bg-white p-6 rounded-xl shadow-lg items-center mb-6">
-                <View className="w-full aspect-square bg-gray-100 mb-4 rounded-lg overflow-hidden border-2 border-blue-500 relative">
+                <View className="w-full aspect-square bg-gray-100 mb-4 rounded-lg overflow-hidden border-2 border-blue-500">
                   <Image
                     source={require("@/assets/images/qrcode.jpg")}
                     className="w-full h-full"
                     resizeMode="contain"
-                    style={{ width: "100%", height: "100%" }}
                   />
-                  {/* Fallback visual if no image */}
-                  <View className="absolute inset-0 items-center justify-center -z-10">
-                    <MaterialCommunityIcons
-                      name="qrcode-scan"
-                      size={64}
-                      color="#CBD5E1"
-                    />
-                  </View>
                 </View>
-
                 <Text className="text-gray-800 text-center text-sm mb-4">
-                  Scan to pay or send exactly{" "}
+                  Send exactly{" "}
                   <Text className="font-bold">₱{amountDueDisplay}</Text> to:
                 </Text>
-
                 <View className="bg-blue-50 w-full p-4 rounded-lg items-center border border-blue-100">
                   <Text className="text-blue-900 font-bold text-lg">
                     {merchantGcashName}
@@ -342,25 +392,16 @@ export default function PaymentGcashWeb() {
                   </Text>
                 </View>
               </View>
-
-              <View className="flex-row items-start gap-3 p-4 bg-blue-900/20 rounded-lg border border-blue-500/20">
-                <MaterialIcons name="info-outline" size={24} color="#60A5FA" />
-                <Text className="text-blue-200 text-xs flex-1 leading-5">
-                  Please ensure the reference number matches your GCash SMS
-                  confirmation to avoid delays in verification.
-                </Text>
-              </View>
             </View>
 
-            {/* --- RIGHT COLUMN: SUBMISSION FORM --- */}
+            {/* RIGHT COLUMN */}
             <View className="flex-1 bg-[#1A1A1A] p-8 rounded-xl border border-white/5 shadow-xl h-fit">
               <Text className="text-white text-2xl font-bold mb-6">
                 Submit Payment Proof
               </Text>
 
-              {/* Reference Number */}
               <View className="mb-6">
-                <Text className="text-gray-400 text-sm font-medium mb-2">
+                <Text className="text-gray-400 text-xs font-bold uppercase mb-2">
                   GCash Reference No. <Text className="text-red-500">*</Text>
                 </Text>
                 <TextInput
@@ -368,26 +409,18 @@ export default function PaymentGcashWeb() {
                   onChangeText={(text) =>
                     setReferenceNumber(text.replace(/[^0-9]/g, ""))
                   }
-                  placeholder="Enter 13-digit reference number"
-                  placeholderTextColor="#555"
+                  placeholder="13-digit reference number"
+                  placeholderTextColor="#444"
                   maxLength={13}
-                  className={`w-full h-14 bg-[#121212] border rounded-lg px-4 text-white text-base focus:border-[#FF9500] focus:ring-1 transition-all ${
-                    referenceNumber.length > 0 && !isRefExact
-                      ? "border-red-500"
-                      : "border-white/10"
-                  }`}
-                  style={{ outlineStyle: "none" } as any}
+                  className={`w-full h-14 bg-[#121212] border rounded-lg px-4 text-white text-base focus:border-[#FF9500] ${referenceNumber.length > 0 && !isRefExact ? "border-red-500" : "border-white/10"}`}
+                  style={Platform.select({
+                    web: { outlineStyle: "none" } as any,
+                  })}
                 />
-                {referenceNumber.length > 0 && !isRefExact && (
-                  <Text className="text-red-500 text-xs mt-1">
-                    Must be 12-13 digits
-                  </Text>
-                )}
               </View>
 
-              {/* GCash Number */}
               <View className="mb-6">
-                <Text className="text-gray-400 text-sm font-medium mb-2">
+                <Text className="text-gray-400 text-xs font-bold uppercase mb-2">
                   Your GCash Number <Text className="text-red-500">*</Text>
                 </Text>
                 <TextInput
@@ -395,24 +428,20 @@ export default function PaymentGcashWeb() {
                   onChangeText={(text) =>
                     setGcashNumber(text.replace(/[^0-9]/g, ""))
                   }
-                  placeholder="09xx xxx xxxx"
-                  placeholderTextColor="#555"
+                  placeholder="09123456789"
+                  placeholderTextColor="#444"
                   maxLength={11}
-                  className={`w-full h-14 bg-[#121212] border rounded-lg px-4 text-white text-base focus:border-[#FF9500] focus:ring-1 transition-all ${
-                    gcashNumber.length > 0 && !isGcashValid
-                      ? "border-red-500"
-                      : "border-white/10"
-                  }`}
-                  style={{ outlineStyle: "none" } as any}
+                  className={`w-full h-14 bg-[#121212] border rounded-lg px-4 text-white text-base focus:border-[#FF9500] ${gcashNumber.length > 0 && !isGcashValid ? "border-red-500" : "border-white/10"}`}
+                  style={Platform.select({
+                    web: { outlineStyle: "none" } as any,
+                  })}
                 />
               </View>
 
-              {/* Screenshot Upload */}
               <View className="mb-8">
-                <Text className="text-gray-400 text-sm font-medium mb-2">
+                <Text className="text-gray-400 text-xs font-bold uppercase mb-2">
                   Payment Screenshot <Text className="text-red-500">*</Text>
                 </Text>
-
                 {paymentScreenshot ? (
                   <View className="relative w-full h-64 bg-[#121212] rounded-lg border border-blue-500 overflow-hidden">
                     <Image
@@ -421,8 +450,8 @@ export default function PaymentGcashWeb() {
                       resizeMode="contain"
                     />
                     <TouchableOpacity
-                      onPress={handleRemoveScreenshot}
-                      className="absolute top-3 right-3 bg-red-500/90 hover:bg-red-600 p-2 rounded-full"
+                      onPress={() => setPaymentScreenshot(null)}
+                      className="absolute top-3 right-3 bg-red-500 p-2 rounded-full"
                     >
                       <MaterialCommunityIcons
                         name="close"
@@ -434,7 +463,7 @@ export default function PaymentGcashWeb() {
                 ) : (
                   <TouchableOpacity
                     onPress={handleUploadScreenshot}
-                    className="w-full h-40 bg-[#121212] border-2 border-dashed border-gray-700 rounded-lg items-center justify-center hover:bg-[#1f1f1f] hover:border-gray-500 transition-all cursor-pointer"
+                    className="w-full h-40 bg-[#121212] border-2 border-dashed border-gray-700 rounded-lg items-center justify-center"
                   >
                     <MaterialCommunityIcons
                       name="cloud-upload-outline"
@@ -444,39 +473,34 @@ export default function PaymentGcashWeb() {
                     <Text className="text-gray-500 font-medium mt-3">
                       Click to upload screenshot
                     </Text>
-                    <Text className="text-gray-700 text-xs mt-1">
-                      JPG, PNG supported
-                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
 
-              {/* Submit Button */}
               <TouchableOpacity
                 onPress={handleSubmitPayment}
                 disabled={!isFormValid || submitting}
-                className={`w-full py-4 rounded-lg items-center transition-all ${
-                  isFormValid && !submitting
-                    ? "bg-[#FF9500] hover:bg-[#E68A00] shadow-lg shadow-orange-900/20"
-                    : "bg-gray-800 cursor-not-allowed opacity-50"
-                }`}
+                className={`w-full py-4 rounded-lg items-center ${isFormValid && !submitting ? "bg-[#FF9500]" : "bg-gray-800 opacity-50"}`}
               >
                 {submitting ? (
-                  <ActivityIndicator color="white" />
+                  <ActivityIndicator color="black" />
                 ) : (
-                  <Text className="text-[#121212] font-bold text-lg uppercase tracking-wide">
-                    {isFormValid ? "Submit Payment" : "Complete All Fields"}
+                  <Text className="text-black font-bold text-lg uppercase">
+                    Submit Payment
                   </Text>
                 )}
               </TouchableOpacity>
             </View>
           </View>
         </View>
-
-        <View className="mt-20">
-          <WebFooter />
-        </View>
+        <WebFooter />
       </ScrollView>
+
+      <OrderSuccessModal
+        visible={showOrderSuccess}
+        onClose={() => router.replace("/(tabs)/home")}
+        details={finalOrderDetails}
+      />
     </View>
   );
 }
