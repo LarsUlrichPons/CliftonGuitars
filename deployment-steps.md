@@ -83,9 +83,24 @@ Add these variables to the **Environment Variables** section in your Vercel dash
 2. **Redirect URLs:** Add your production URL to the "Additional Redirect URLs" list.
 
 ### Step 4: Fix Hardcoded Admin Link
-In `CliftonGuitar/scripts/invite-admin.js`, replace:
-`const deepLink = "http://localhost:8081/Admin_Login";`
-with a dynamic URL using an environment variable or your Vercel domain.
+The link in `CliftonGuitar/scripts/invite-admin.js` currently points to `localhost`. To fix this for Vercel, use an environment variable:
+
+1.  **Modify the code in `scripts/invite-admin.js`:**
+    ```javascript
+    // Replace:
+    // const deepLink = `http://localhost:8081/Admin_Login`;
+
+    // With:
+    const baseUrl = process.env.PRODUCTION_URL || 'http://localhost:8081';
+    const deepLink = `${baseUrl}/Admin_Login`;
+    ```
+
+2.  **Add the variable to Vercel:**
+    In your Vercel Project Settings, add `PRODUCTION_URL` with the value of your live site (e.g., `https://clifton-guitars.vercel.app`).
+
+3.  **Update local .env:**
+    Add `PRODUCTION_URL=http://localhost:8081` to your local `.env` so it continues to work during development.
+
 
 ---
 

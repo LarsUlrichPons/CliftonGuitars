@@ -357,6 +357,7 @@ export type Database = {
           date_added: string | null
           description: string | null
           discount_percent: number | null
+          discount_end_date: string | null 
           image_url: string | null
           is_active: boolean | null
           price: number
@@ -370,6 +371,7 @@ export type Database = {
           date_added?: string | null
           description?: string | null
           discount_percent?: number | null
+          discount_end_date?: string | null
           image_url?: string | null
           is_active?: boolean | null
           price: number
@@ -383,6 +385,7 @@ export type Database = {
           date_added?: string | null
           description?: string | null
           discount_percent?: number | null
+          discount_end_date?: string | null
           image_url?: string | null
           is_active?: boolean | null
           price?: number
