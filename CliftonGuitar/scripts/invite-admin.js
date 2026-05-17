@@ -37,7 +37,7 @@ const run = async () => {
   const myIp = ip.address();
   // This link tells the app: "Open directly to the Admin_Login screen"
   const baseUrl = process.env.PRODUCTION_URL || 'http://localhost:8081';
-  const deepLink = `${baseUrl}/Admin_Login`;
+  const deepLink = `${baseUrl}/Admin_side/Admin_Login`;
 
   console.log('\n Creating Account');
 
