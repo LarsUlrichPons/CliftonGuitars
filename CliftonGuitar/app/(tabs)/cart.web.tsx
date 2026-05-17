@@ -2,7 +2,7 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebFooter from "@/components/footer";
 import WebHeader from "@/components/header";
 import { supabase } from "@/lib/supabase";
-import { Feather, Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -410,23 +410,10 @@ export default function CartScreenWeb() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 0 }}
       >
-        {/* Global Flash Sale Banner */}
-        {isFreeShippingGlobal && promoMessage && (
-          <View className="w-full bg-blue-600 py-3 mt-[85px] z-50 flex-row justify-center items-center shadow-lg">
-            <Feather name="zap" size={16} color="white" />
-            <Text className="text-white font-bold text-sm ml-2 tracking-widest uppercase text-center">
-              {promoMessage}
-            </Text>
-          </View>
-        )}
-
-        <View
-          className={`max-w-7xl mx-auto w-full px-6 ${isFreeShippingGlobal ? "pt-8" : "pt-40"}`}
-        >
+        <View className="max-w-7xl mx-auto w-full px-6 pt-[150px]">
           <Text className="text-white text-3xl font-bold mb-10 tracking-widest uppercase">
             Your Cart
           </Text>
-
           {loading ? (
             <View className="h-60 justify-center items-center">
               <ActivityIndicator size="large" color="#FF9500" />

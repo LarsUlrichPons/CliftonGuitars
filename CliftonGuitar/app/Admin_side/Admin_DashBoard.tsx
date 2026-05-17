@@ -250,14 +250,16 @@ export default function Admin_DashBoard() {
   }, []);
 
   const fetchActiveSales = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("products")
       .select("category, discount_percent, discount_end_date")
       .gt("discount_percent", 0);
 
-    if (data) {
+    // Added !error check, and cast data 'as any[]' to silence the strict TS error
+    if (data && !error) {
       const salesMap = new Map<string, ActiveSale>();
-      data.forEach((item) => {
+
+      (data as any[]).forEach((item) => {
         if (item.category && !salesMap.has(item.category)) {
           salesMap.set(item.category, {
             category: item.category,

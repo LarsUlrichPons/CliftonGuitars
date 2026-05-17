@@ -1,7 +1,7 @@
 import WebFooter from "@/components/footer";
 import WebHeader from "@/components/header";
 import { supabase } from "@/lib/supabase";
-import { Feather, Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -570,19 +570,7 @@ export default function CheckoutWeb() {
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
       >
-        {/* --- PROMO BANNER --- */}
-        {isFreeShippingGlobal && promoMessage && (
-          <View className="w-full bg-blue-600 py-3 mt-[85px] z-50 flex-row justify-center items-center shadow-lg">
-            <Feather name="zap" size={16} color="white" />
-            <Text className="text-white font-bold text-sm ml-2 tracking-widest uppercase text-center">
-              {promoMessage}
-            </Text>
-          </View>
-        )}
-
-        <View
-          className={`max-w-7xl mx-auto w-full px-6 ${isFreeShippingGlobal ? "pt-8" : "pt-32"}`}
-        >
+        <View className={`max-w-7xl mx-auto w-full px-6 pt-[150px]`}>
           <View
             className={`flex-1 ${isDesktop ? "flex-row gap-10" : "flex-col gap-6"}`}
           >
