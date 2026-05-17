@@ -17,7 +17,7 @@ import {
   TextInput,
   TouchableOpacity,
   useWindowDimensions,
-  View
+  View,
 } from "react-native";
 
 // --- COMPONENT: CUSTOM MODAL ---
@@ -318,7 +318,7 @@ export default function EditProfileWeb() {
         showsVerticalScrollIndicator={false}
       >
         <View
-          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
+          className={`w-full max-w-[1200px]  pt-[40px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
           <ProfileSidebar
             profile={profileData}

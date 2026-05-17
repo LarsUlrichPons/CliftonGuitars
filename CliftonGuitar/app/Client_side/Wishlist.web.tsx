@@ -211,13 +211,11 @@ export default function WishlistWeb() {
           .update({ quantity: (existingItem.quantity || 0) + 1 })
           .eq("id", existingItem.id);
       } else {
-        await supabase
-          .from("cart_items")
-          .insert({
-            user_id: user.id,
-            product_id: item.product_id,
-            quantity: 1,
-          });
+        await supabase.from("cart_items").insert({
+          user_id: user.id,
+          product_id: item.product_id,
+          quantity: 1,
+        });
       }
       showModal(
         "Added to Cart",
@@ -263,7 +261,7 @@ export default function WishlistWeb() {
         showsVerticalScrollIndicator={false}
       >
         <View
-          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
+          className={`w-full max-w-[1200px]  pt-[40px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
           <ProfileSidebar
             profile={profileData}
