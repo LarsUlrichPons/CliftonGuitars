@@ -234,7 +234,7 @@ export default function ProfileWebScreen() {
         contentContainerStyle={{ flexGrow: 1, alignItems: "center" }}
       >
         <View
-          className={`w-full max-w-[1200px] pt-[105px] py-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
+          className={`w-full max-w-[1200px] pt-[40px] py-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
           <ProfileSidebar
             profile={profile}

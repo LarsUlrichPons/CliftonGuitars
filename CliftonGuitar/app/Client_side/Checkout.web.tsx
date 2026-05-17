@@ -570,7 +570,7 @@ export default function CheckoutWeb() {
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
       >
-        <View className={`max-w-7xl mx-auto w-full px-6 `}>
+        <View className={`max-w-7xl mx-auto w-full px-6 pt-[130px]`}>
           <View
             className={`flex-1 ${isDesktop ? "flex-row gap-10" : "flex-col gap-6"}`}
           >
