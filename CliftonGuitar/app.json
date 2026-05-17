@@ -24,7 +24,7 @@
       "package": "com.anonymous.ReactNative"
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/logo.png"
     },
     "plugins": [
