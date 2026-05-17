@@ -410,7 +410,7 @@ export default function CartScreenWeb() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 0 }}
       >
-        <View className="max-w-7xl mx-auto w-full px-6 pt-[150px]">
+        <View className="max-w-7xl mx-auto w-full px-6 pt-[155px]">
           <Text className="text-white text-3xl font-bold mb-10 tracking-widest uppercase">
             Your Cart
           </Text>

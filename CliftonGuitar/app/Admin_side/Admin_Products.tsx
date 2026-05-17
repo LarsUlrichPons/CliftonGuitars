@@ -138,7 +138,6 @@ export default function Admin_Products() {
 
   // --- RESPONSIVE BREAKPOINTS ---
   const isDesktop = width >= 1024;
-  const isTabletOrMobile = width < 1024;
   const isSmallMobile = width < 480;
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -626,7 +625,7 @@ export default function Admin_Products() {
               <Text className="flex-1 font-bold text-gray-600 text-xs uppercase">
                 Product Name
               </Text>
-              <Text className="w-32 font-bold text-gray-600 text-xs uppercase">
+              <Text className="w-32 font-bold text-gray-600 text-xs uppercase text-right mr-6">
                 Price
               </Text>
               <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">
@@ -635,7 +634,7 @@ export default function Admin_Products() {
               <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">
                 Status
               </Text>
-              <Text className="w-24 font-bold text-gray-600 text-xs uppercase text-center">
+              <Text className="w-20 font-bold text-gray-600 text-xs uppercase text-center">
                 Actions
               </Text>
             </View>
@@ -651,125 +650,202 @@ export default function Admin_Products() {
               </Text>
             </View>
           ) : (
-            filteredProducts.map((item) => (
-              <View
-                key={item.product_id}
-                className={`bg-white rounded-lg mb-2 border transition-all hover:shadow-md ${isDesktop ? "flex-row items-center px-6 py-4" : "p-4 flex-col items-start"} ${item.is_active ? "border-gray-200" : "border-red-200 bg-red-50/50"}`}
-              >
-                <View
-                  className={`${isDesktop ? "w-20 mr-4" : "w-full items-center mb-4"}`}
-                >
-                  <Image
-                    source={{
-                      uri: item.image_url || "https://via.placeholder.com/100",
-                    }}
-                    className="w-16 h-16 md:w-12 md:h-12 rounded-md bg-gray-100 border border-gray-200"
-                    resizeMode="cover"
-                  />
-                </View>
+            filteredProducts.map((item) => {
+              const currentStock = item.inventory?.[0]?.stock_quantity || 0;
+              const hasDiscount = (item.discount_percent || 0) > 0;
+              const finalPrice = hasDiscount
+                ? item.price * (1 - (item.discount_percent || 0) / 100)
+                : item.price;
 
+              return (
                 <View
-                  className={`${isDesktop ? "flex-1 mr-4" : "w-full mb-3"}`}
+                  key={item.product_id}
+                  className={`bg-white rounded-xl mb-3 border border-gray-100 shadow-sm overflow-hidden ${isDesktop ? "flex-row items-center px-6 py-4" : "p-4"}`}
                 >
-                  <Text
-                    className="font-bold text-gray-900 text-base md:text-sm"
-                    numberOfLines={2}
-                  >
-                    {item.product_name}
-                  </Text>
-                  <Text className="text-gray-500 text-xs mt-1">
-                    {item.category}
-                  </Text>
-                </View>
+                  {/* --- RESPONSIVE CARD LOGIC --- */}
+                  {!isDesktop ? (
+                    // MOBILE COMPACT VIEW
+                    <View className="flex-row">
+                      <Image
+                        source={{
+                          uri:
+                            item.image_url || "https://via.placeholder.com/100",
+                        }}
+                        className="w-24 h-24 rounded-lg bg-gray-100 mr-4 border border-gray-200"
+                        resizeMode="cover"
+                      />
+                      <View className="flex-1 justify-between">
+                        <View className="flex-row justify-between items-start">
+                          <View className="flex-1 pr-2">
+                            <Text
+                              className="font-bold text-gray-900 text-base"
+                              numberOfLines={2}
+                            >
+                              {item.product_name}
+                            </Text>
+                            <Text className="text-gray-500 text-xs mt-1">
+                              {item.category}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => openEditModal(item)}
+                            className="p-2 bg-gray-50 rounded-full border border-gray-200 hover:bg-gray-100"
+                          >
+                            <Feather name="edit-2" size={14} color="#6B7280" />
+                          </TouchableOpacity>
+                        </View>
 
-                <View
-                  className={`${isDesktop ? "w-32" : "w-full flex-row justify-between mb-2 border-t border-gray-50 pt-3"}`}
-                >
-                  {!isDesktop && (
-                    <Text className="text-gray-500 text-sm font-semibold">
-                      Price:
-                    </Text>
-                  )}
-                  {(item.discount_percent || 0) > 0 ? (
-                    <View className={!isDesktop ? "items-end" : ""}>
-                      <Text className="text-gray-400 text-xs line-through">
-                        ₱{item.price.toLocaleString()}
-                      </Text>
-                      <View className="flex-row items-center gap-2">
-                        <Text className="text-red-600 font-bold text-sm">
-                          ₱
-                          {(
-                            item.price *
-                            (1 - (item.discount_percent || 0) / 100)
-                          ).toLocaleString(undefined, {
-                            minimumFractionDigits: 2,
-                          })}
-                        </Text>
-                        <Text className="text-[9px] font-bold text-white bg-red-500 px-1.5 py-0.5 rounded uppercase">
-                          -{item.discount_percent}%
-                        </Text>
+                        <View className="mt-3 flex-row items-end justify-between">
+                          <View>
+                            {hasDiscount ? (
+                              <View>
+                                <Text className="text-gray-400 text-[10px] line-through">
+                                  ₱{item.price.toLocaleString()}
+                                </Text>
+                                <View className="flex-row items-center gap-1.5">
+                                  <Text className="text-red-600 font-bold text-sm">
+                                    ₱
+                                    {finalPrice.toLocaleString(undefined, {
+                                      minimumFractionDigits: 2,
+                                      maximumFractionDigits: 2,
+                                    })}
+                                  </Text>
+                                  <Text className="text-[9px] font-bold text-white bg-red-500 px-1 py-0.5 rounded uppercase">
+                                    -{item.discount_percent}%
+                                  </Text>
+                                </View>
+                              </View>
+                            ) : (
+                              <Text className="text-gray-900 font-bold text-sm">
+                                ₱{item.price.toLocaleString()}
+                              </Text>
+                            )}
+                          </View>
+
+                          <View className="items-end gap-2">
+                            <View
+                              className={`px-2 py-0.5 rounded ${currentStock > 0 ? "bg-green-100" : "bg-red-100"}`}
+                            >
+                              <Text
+                                className={`text-[10px] font-bold ${currentStock > 0 ? "text-green-700" : "text-red-700"}`}
+                              >
+                                {currentStock} Units
+                              </Text>
+                            </View>
+                            <Switch
+                              trackColor={{ false: "#EF4444", true: "#10B981" }}
+                              thumbColor={"#FFFFFF"}
+                              onValueChange={() =>
+                                toggleProductStatus(
+                                  item.product_id,
+                                  item.is_active || false,
+                                )
+                              }
+                              value={item.is_active || false}
+                              style={{
+                                transform: [{ scaleX: 0.7 }, { scaleY: 0.7 }],
+                                margin: -5,
+                              }}
+                            />
+                          </View>
+                        </View>
                       </View>
                     </View>
                   ) : (
-                    <Text className="text-gray-900 font-bold text-sm">
-                      ₱{item.price.toLocaleString()}
-                    </Text>
+                    // DESKTOP TABLE ROW VIEW
+                    <>
+                      <View className="w-20 mr-4">
+                        <Image
+                          source={{
+                            uri:
+                              item.image_url ||
+                              "https://via.placeholder.com/100",
+                          }}
+                          className="w-16 h-16 rounded-md bg-gray-100 border border-gray-200"
+                          resizeMode="cover"
+                        />
+                      </View>
+
+                      <View className="flex-1 mr-4">
+                        <Text
+                          className="font-bold text-gray-900 text-sm"
+                          numberOfLines={2}
+                        >
+                          {item.product_name}
+                        </Text>
+                        <Text className="text-gray-500 text-xs mt-1">
+                          {item.category}
+                        </Text>
+                      </View>
+
+                      <View className="w-32 items-end mr-6">
+                        {hasDiscount ? (
+                          <View className="items-end">
+                            <Text className="text-gray-400 text-xs line-through">
+                              ₱{item.price.toLocaleString()}
+                            </Text>
+                            <View className="flex-row items-center gap-2">
+                              <Text className="text-red-600 font-bold text-sm">
+                                ₱
+                                {finalPrice.toLocaleString(undefined, {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}
+                              </Text>
+                              <Text className="text-[9px] font-bold text-white bg-red-500 px-1.5 py-0.5 rounded uppercase">
+                                -{item.discount_percent}%
+                              </Text>
+                            </View>
+                          </View>
+                        ) : (
+                          <Text className="text-gray-900 font-bold text-sm">
+                            ₱{item.price.toLocaleString()}
+                          </Text>
+                        )}
+                      </View>
+
+                      <View className="w-24 items-center">
+                        <View
+                          className={`px-2 py-1 rounded ${currentStock > 0 ? "bg-green-100" : "bg-red-100"}`}
+                        >
+                          <Text
+                            className={`text-xs font-bold ${currentStock > 0 ? "text-green-700" : "text-red-700"}`}
+                          >
+                            {currentStock} Units
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View className="w-24 items-center">
+                        <Switch
+                          trackColor={{ false: "#EF4444", true: "#10B981" }}
+                          thumbColor={"#FFFFFF"}
+                          onValueChange={() =>
+                            toggleProductStatus(
+                              item.product_id,
+                              item.is_active || false,
+                            )
+                          }
+                          value={item.is_active || false}
+                          style={{
+                            transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }],
+                          }}
+                        />
+                      </View>
+
+                      <View className="w-20 items-center">
+                        <TouchableOpacity
+                          onPress={() => openEditModal(item)}
+                          className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                        >
+                          <Feather name="edit-2" size={18} color="#6B7280" />
+                        </TouchableOpacity>
+                      </View>
+                    </>
                   )}
                 </View>
-
-                <View
-                  className={`${isDesktop ? "w-24 items-center" : "w-full flex-row justify-between mb-2"}`}
-                >
-                  {!isDesktop && (
-                    <Text className="text-gray-500 text-sm font-semibold">
-                      Stock:
-                    </Text>
-                  )}
-                  <View
-                    className={`px-2 py-1 rounded ${(item.inventory?.[0]?.stock_quantity || 0) > 0 ? "bg-green-100" : "bg-red-100"}`}
-                  >
-                    <Text
-                      className={`text-xs font-bold ${(item.inventory?.[0]?.stock_quantity || 0) > 0 ? "text-green-700" : "text-red-700"}`}
-                    >
-                      {item.inventory?.[0]?.stock_quantity || 0} Units
-                    </Text>
-                  </View>
-                </View>
-
-                <View
-                  className={`${isDesktop ? "w-24 items-center" : "w-full flex-row justify-between items-center mb-2"}`}
-                >
-                  {!isDesktop && (
-                    <Text className="text-gray-500 text-sm font-semibold">
-                      Visibility:
-                    </Text>
-                  )}
-                  <Switch
-                    trackColor={{ false: "#EF4444", true: "#10B981" }}
-                    thumbColor={"#FFFFFF"}
-                    onValueChange={() =>
-                      toggleProductStatus(
-                        item.product_id,
-                        item.is_active || false,
-                      )
-                    }
-                    value={item.is_active || false}
-                    style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
-                  />
-                </View>
-
-                <View
-                  className={`${isDesktop ? "w-24 items-center" : "absolute top-4 right-4"}`}
-                >
-                  <TouchableOpacity
-                    onPress={() => openEditModal(item)}
-                    className="p-2 hover:bg-gray-100 rounded-full transition-colors bg-gray-50 border border-gray-200 md:bg-transparent md:border-0"
-                  >
-                    <Feather name="edit-2" size={18} color="#6B7280" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))
+              );
+            })
           )}
         </ScrollView>
 
@@ -782,7 +858,7 @@ export default function Admin_Products() {
           onRequestClose={() => setBulkSaleModalVisible(false)}
         >
           <View className="flex-1 bg-black/50 justify-center items-center p-4 z-[100]">
-            <View className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+            <View className="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden w-[95%]">
               <View className="p-4 md:p-5 border-b border-orange-100 flex-row justify-between items-center bg-orange-50">
                 <View className="flex-row items-center">
                   <Feather
@@ -835,7 +911,7 @@ export default function Admin_Products() {
                             setBulkDiscount("0");
                           }
                         }}
-                        className={`px-3 py-1.5 rounded-lg border transition-all ${bulkCategory === cat ? "bg-orange-100 border-orange-400" : "bg-white border-gray-200 hover:border-orange-200"}`}
+                        className={`px-3 py-1.5 rounded-lg border transition-all ${bulkCategory === cat ? "bg-orange-100 border-orange-400" : "bg-white border-gray-200"}`}
                       >
                         <Text
                           className={`text-xs font-medium ${bulkCategory === cat ? "text-orange-800" : "text-gray-600"}`}
@@ -857,14 +933,12 @@ export default function Admin_Products() {
                         <TouchableOpacity
                           key={percent}
                           onPress={() => setBulkDiscount(percent)}
-                          className={`px-3 py-2 rounded-lg border transition-all ${bulkDiscount === percent ? "bg-orange-500 border-orange-500 shadow-sm" : "bg-white border-gray-200 hover:border-orange-400"}`}
+                          className={`px-3 py-2 rounded-lg border transition-all ${bulkDiscount === percent ? "bg-orange-500 border-orange-500 shadow-sm" : "bg-white border-gray-200"}`}
                         >
                           <Text
                             className={`text-xs font-bold ${bulkDiscount === percent ? "text-white" : "text-gray-700"}`}
                           >
-                            {percent === "0"
-                              ? "No Sale (Reset)"
-                              : `${percent}%`}
+                            {percent === "0" ? "No Sale" : `${percent}%`}
                           </Text>
                         </TouchableOpacity>
                       ),
@@ -876,19 +950,19 @@ export default function Admin_Products() {
               <View className="p-4 bg-gray-50 border-t border-gray-100 flex-row justify-end gap-3">
                 <TouchableOpacity
                   onPress={() => setBulkSaleModalVisible(false)}
-                  className="px-4 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50"
+                  className="px-4 py-2 rounded-lg border border-gray-300 bg-white"
                 >
                   <Text className="text-gray-700 font-medium">Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={handleApplyBulkSale}
                   disabled={bulkProcessing || !bulkCategory}
-                  className={`px-6 py-2 rounded-lg shadow-sm flex-row items-center ${bulkProcessing || !bulkCategory ? "bg-orange-300" : "bg-orange-600 hover:bg-orange-700"}`}
+                  className={`px-6 py-2 rounded-lg shadow-sm flex-row items-center ${bulkProcessing || !bulkCategory ? "bg-orange-300" : "bg-orange-600"}`}
                 >
                   {bulkProcessing ? (
                     <ActivityIndicator size="small" color="#fff" />
                   ) : (
-                    <Text className="text-white font-bold">Apply Sale</Text>
+                    <Text className="text-white font-bold">Apply</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -907,9 +981,9 @@ export default function Admin_Products() {
             behavior={Platform.OS === "ios" ? "padding" : "height"}
             className="flex-1"
           >
-            <View className="flex-1 bg-black/40 justify-center items-center p-4">
+            <View className="flex-1 bg-black/50 justify-center items-center p-4">
               <View
-                className={`bg-white rounded-2xl shadow-2xl overflow-hidden w-full max-w-[600px] max-h-[90%]`}
+                className={`bg-white rounded-2xl shadow-2xl overflow-hidden w-full w-[95%] max-w-[600px] max-h-[90%]`}
               >
                 <View className="px-4 md:px-6 py-4 border-b border-gray-100 flex-row justify-between items-center bg-white">
                   <Text className="text-lg font-bold text-gray-900">
@@ -929,7 +1003,7 @@ export default function Admin_Products() {
                 >
                   {/* Image and Basic Info - Stack on mobile, Row on desktop */}
                   <View
-                    className={`flex-col md:flex-row gap-4 md:gap-6 mb-6 ${!isTabletOrMobile ? "items-start" : "items-center"}`}
+                    className={`flex-col md:flex-row gap-4 md:gap-6 mb-6 ${!isDesktop ? "items-center" : "items-start"}`}
                   >
                     <TouchableOpacity
                       onPress={pickImage}
@@ -991,10 +1065,8 @@ export default function Admin_Products() {
                     </View>
                   </View>
 
-                  {/* Price and Stock - Stack on very small screens, row otherwise */}
-                  <View
-                    className={`flex-row flex-wrap md:flex-nowrap gap-4 mb-6`}
-                  >
+                  {/* Price and Stock - Responsive row with wrap */}
+                  <View className="flex-row flex-wrap md:flex-nowrap gap-4 mb-6">
                     <View className="flex-1 min-w-[120px]">
                       <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">
                         Price (₱)
@@ -1003,7 +1075,7 @@ export default function Admin_Products() {
                         value={price}
                         onChangeText={setPrice}
                         keyboardType="numeric"
-                        className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm w-full"
+                        className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm w-full h-12"
                         placeholder="0.00"
                         style={
                           Platform.OS === "web"
@@ -1012,22 +1084,47 @@ export default function Admin_Products() {
                         }
                       />
                     </View>
+
+                    {/* --- STOCK QUANTITY WITH LARGE FIXED PLUS/MINUS BUTTONS --- */}
                     <View className="flex-1 min-w-[120px]">
                       <Text className="text-xs font-bold text-gray-500 mb-1 uppercase">
                         Stock Quantity
                       </Text>
-                      <TextInput
-                        value={stock}
-                        onChangeText={setStock}
-                        keyboardType="numeric"
-                        className="bg-gray-50 border border-gray-200 p-2.5 rounded-lg text-sm w-full"
-                        placeholder="0"
-                        style={
-                          Platform.OS === "web"
-                            ? ({ outlineStyle: "none" } as any)
-                            : {}
-                        }
-                      />
+                      <View className="flex-row items-center border border-gray-200 rounded-lg bg-gray-50 h-12">
+                        <TouchableOpacity
+                          onPress={() => {
+                            const val = parseInt(stock) || 0;
+                            if (val > 0) setStock((val - 1).toString());
+                          }}
+                          className="w-12 h-12 bg-gray-100 border-r border-gray-200 justify-center items-center rounded-l-lg"
+                        >
+                          <Feather name="minus" size={18} color="#4B5563" />
+                        </TouchableOpacity>
+
+                        <TextInput
+                          value={stock}
+                          onChangeText={(val) =>
+                            setStock(val.replace(/[^0-9]/g, ""))
+                          }
+                          keyboardType="numeric"
+                          className="flex-1 text-center font-bold text-gray-800 text-base h-12"
+                          style={
+                            Platform.OS === "web"
+                              ? ({ outlineStyle: "none" } as any)
+                              : {}
+                          }
+                        />
+
+                        <TouchableOpacity
+                          onPress={() => {
+                            const val = parseInt(stock) || 0;
+                            setStock((val + 1).toString());
+                          }}
+                          className="w-12 h-12 bg-gray-100 border-l border-gray-200 justify-center items-center rounded-r-lg"
+                        >
+                          <Feather name="plus" size={18} color="#4B5563" />
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   </View>
 
@@ -1035,7 +1132,7 @@ export default function Admin_Products() {
                   <View className="mb-6 bg-orange-50 p-4 rounded-xl border border-orange-100">
                     <View className="flex-row justify-between items-center mb-3">
                       <Text className="text-xs font-bold text-orange-600 uppercase tracking-widest flex-row items-center">
-                        <Feather name="tag" size={12} color="#EA580C" /> Apply
+                        <Feather name="tag" size={12} color="#EA580C" />{" "}
                         Individual Sale
                       </Text>
                       {discount !== "0" && discount !== "" && (
@@ -1050,7 +1147,7 @@ export default function Admin_Products() {
                           <TouchableOpacity
                             key={percent}
                             onPress={() => setDiscount(percent)}
-                            className={`px-3 py-2 rounded-lg border transition-all ${discount === percent ? "bg-orange-500 border-orange-500 shadow-sm" : "bg-white border-orange-200 hover:border-orange-400"}`}
+                            className={`px-3 py-2 rounded-lg border transition-all ${discount === percent ? "bg-orange-500 border-orange-500 shadow-sm" : "bg-white border-orange-200"}`}
                           >
                             <Text
                               className={`text-xs font-bold ${discount === percent ? "text-white" : "text-orange-700"}`}
@@ -1089,14 +1186,14 @@ export default function Admin_Products() {
                 <View className="p-4 border-t border-gray-100 bg-gray-50 flex-row justify-end gap-3">
                   <TouchableOpacity
                     onPress={() => setModalVisible(false)}
-                    className="px-4 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50"
+                    className="px-4 py-2 rounded-lg border border-gray-300 bg-white"
                   >
                     <Text className="text-gray-700 font-medium">Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={handleSaveProduct}
                     disabled={uploading}
-                    className={`px-6 py-2 rounded-lg shadow-sm ${uploading ? "bg-blue-400" : "bg-blue-600 hover:bg-blue-700"}`}
+                    className={`px-6 py-2 rounded-lg shadow-sm ${uploading ? "bg-blue-400" : "bg-blue-600"}`}
                   >
                     {uploading ? (
                       <ActivityIndicator size="small" color="#fff" />
@@ -1120,7 +1217,7 @@ export default function Admin_Products() {
           onRequestClose={() => setCategoryModalVisible(false)}
         >
           <View className="flex-1 bg-black/50 justify-center items-center p-4 z-[101]">
-            <View className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[80%]">
+            <View className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[80%] w-[95%]">
               <View className="p-4 md:p-5 border-b border-gray-100 flex-row justify-between items-center bg-gray-50">
                 <Text className="text-lg font-bold text-gray-800">
                   Select Category
@@ -1143,7 +1240,7 @@ export default function Admin_Products() {
                           setCategory(cat);
                           setCategoryModalVisible(false);
                         }}
-                        className={`px-3 md:px-4 py-2 md:py-2.5 rounded-full border transition-all ${isSelected ? "bg-blue-600 border-blue-600 shadow-md" : "bg-white border-gray-200 hover:bg-gray-50 hover:border-gray-300"}`}
+                        className={`px-3 md:px-4 py-2 md:py-2.5 rounded-full border transition-all ${isSelected ? "bg-blue-600 border-blue-600 shadow-md" : "bg-white border-gray-200"}`}
                       >
                         <Text
                           className={`text-xs md:text-sm font-medium ${isSelected ? "text-white" : "text-gray-700"}`}

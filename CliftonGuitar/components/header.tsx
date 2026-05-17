@@ -20,6 +20,29 @@ interface NotificationItem {
   type?: string;
 }
 
+// --- LIVE COUNTDOWN CALCULATOR ---
+const getCountdown = (endDateStr: string | null, now: Date) => {
+  if (!endDateStr) return null; // No timer if no end date is set
+  const end = new Date(endDateStr).getTime();
+  const diff = end - now.getTime();
+
+  if (diff <= 0) return { expired: true, text: "00:00:00" };
+
+  const d = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const m = Math.floor((diff / 1000 / 60) % 60);
+  const s = Math.floor((diff / 1000) % 60);
+
+  const format = (num: number) => num.toString().padStart(2, "0");
+
+  if (d > 0)
+    return {
+      expired: false,
+      text: `${d}d ${format(h)}h ${format(m)}m ${format(s)}s`,
+    };
+  return { expired: false, text: `${format(h)}h ${format(m)}m ${format(s)}s` };
+};
+
 export default function WebHeader() {
   const router = useRouter();
 
@@ -33,9 +56,25 @@ export default function WebHeader() {
   const [showNotifications, setShowNotifications] = useState(false);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
-  // --- NEW: PROMO BANNER STATES ---
+  // --- PROMO BANNER STATES ---
   const [promoActive, setPromoActive] = useState(false);
   const [promoMessage, setPromoMessage] = useState("");
+  const [promoEndDate, setPromoEndDate] = useState<string | null>(null);
+
+  // --- LIVE CLOCK STATE ---
+  const [currentTime, setCurrentTime] = useState(new Date());
+
+  // 1-Second tick for the live countdown
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Calculate the live countdown object
+  const countdown = getCountdown(promoEndDate, currentTime);
+
+  // Auto-hide the banner if the timer hits zero!
+  const isPromoVisible = promoActive && (!countdown || !countdown.expired);
 
   // -------------------- FETCH DATA --------------------
   const fetchNotifications = useCallback(async () => {
@@ -61,15 +100,15 @@ export default function WebHeader() {
     try {
       const { data, error } = await supabase
         .from("store_settings" as any)
-        .select("is_free_shipping, announcement_message")
+        .select("is_free_shipping, announcement_message, promo_end_date")
         .eq("id", 1)
         .single();
 
       if (data && !error) {
-        // We cast data 'as any' here to silence the strict TypeScript error
         const settings = data as any;
         setPromoActive(settings.is_free_shipping);
         setPromoMessage(settings.announcement_message);
+        setPromoEndDate(settings.promo_end_date);
       }
     } catch (error) {
       console.error("Promo Fetch Error:", error);
@@ -90,16 +129,16 @@ export default function WebHeader() {
       )
       .subscribe();
 
-    // Real-time listener for the Admin Promo Toggle!
+    // Real-time listener for the Admin Promo Toggle
     const promoSub = supabase
       .channel("header-promo")
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "store_settings" },
         (payload) => {
-          // Instantly update the banner when admin makes a change
           setPromoActive(payload.new.is_free_shipping);
           setPromoMessage(payload.new.announcement_message);
+          setPromoEndDate(payload.new.promo_end_date);
         },
       )
       .subscribe();
@@ -179,18 +218,32 @@ export default function WebHeader() {
 
   return (
     <View className="absolute top-0 left-0 right-0 z-[100]">
-      {/* --- NEW: GLOBAL PROMO BANNER --- */}
-      {promoActive && promoMessage && (
-        <View className="w-full bg-[#FF9500] py-2 flex-row justify-center items-center shadow-md">
+      {/* --- GLOBAL PROMO BANNER WITH COUNTDOWN --- */}
+      {isPromoVisible && promoMessage && (
+        <View className="w-full bg-[#FF9500] py-2 flex-row justify-center items-center shadow-md flex-wrap px-4">
           <Feather name="zap" size={14} color="#121212" />
-          <Text className="text-[#121212] font-extrabold text-[11px] tracking-[0.2em] uppercase ml-2 text-center">
+          <Text className="text-[#121212] font-extrabold text-[10px] sm:text-[11px] tracking-[0.2em] uppercase ml-2 text-center">
             {promoMessage}
           </Text>
+
+          {countdown && !countdown.expired && (
+            <View className="ml-3 bg-[#121212] px-2.5 py-1 rounded shadow-sm flex-row items-center">
+              <Feather
+                name="clock"
+                size={10}
+                color="#FF9500"
+                style={{ marginRight: 4 }}
+              />
+              <Text className="text-[#FF9500] font-extrabold text-[10px] tracking-widest uppercase">
+                ENDS IN: {countdown.text}
+              </Text>
+            </View>
+          )}
         </View>
       )}
 
       {/* --- MAIN HEADER NAVIGATION --- */}
-      <View className="flex-row justify-between items-center px-6 py-4 bg-[#1A1A1A]/95 backdrop-blur-md border-b border-white/5">
+      <View className="flex-row justify-between items-center px-6 pt-4 pb-4 bg-[#1A1A1A]/95 backdrop-blur-md border-b border-white/5">
         {/* Logo */}
         <TouchableOpacity onPress={() => router.push("/(tabs)/home")}>
           <Image
@@ -314,7 +367,7 @@ export default function WebHeader() {
 
         {/* Notification Dropdown */}
         {showNotifications && (
-          <View className="absolute top-[75px] right-6 w-[380px] bg-[#1A1A1A] rounded-2xl border border-white/10 shadow-2xl overflow-hidden">
+          <View className="absolute top-[75px] right-6 w-[380px] bg-[#1A1A1A] rounded-2xl border border-white/10 shadow-2xl overflow-hidden z-[102]">
             <View className="flex-row justify-between items-center p-5 border-b border-white/5 bg-[#222]">
               <Text className="text-white text-lg font-bold">
                 Notifications
