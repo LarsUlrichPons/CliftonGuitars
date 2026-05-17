@@ -104,5 +104,40 @@ The link in `CliftonGuitar/scripts/invite-admin.js` currently points to `localho
 
 ---
 
-## 📢 Summary
-Addressing the **.env leak** is the top priority. Once the file is untracked and the keys are rotated, you can safely proceed with the Vercel deployment steps.
+## 🛠️ Fixing 404 Errors on Vercel
+
+If you are getting a 404 error after deploying, it is usually because Vercel doesn't know how to handle the "Single Page Application" (SPA) routing of Expo.
+
+### 1. Set the Correct Root Directory (Most Important)
+Since your project is inside a subfolder (`CliftonGuitar`), you must tell Vercel where the code lives:
+- Go to your **Project Settings** in Vercel.
+- Under **General**, find **Root Directory**.
+- Set it to: `CliftonGuitar`
+- Vercel will now look for your `package.json` and `vercel.json` correctly.
+
+### 2. Update `vercel.json`
+Your current `vercel.json` might not be redirecting correctly. Update `CliftonGuitar/vercel.json` to this configuration:
+```json
+{
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
+```
+*This tells Vercel: "If the user goes to any URL (like /Admin_Login), send them to index.html and let Expo Router handle the page."*
+
+### 3. Check Build Settings
+Ensure these are exactly as follows in Vercel:
+- **Build Command:** `npx expo export:web` (or `npx expo export -p web`)
+- **Output Directory:** `dist`
+- **Framework Preset:** `Other`
+
+### 4. Hydration / Static Issues
+In your `app.json`, you have `"output": "static"`. 
+- If you want a full SPA experience where everything works on refresh, you might prefer setting `"output": "single"` in `app.json` (under `web`). 
+- If you keep it as `static`, ensure your `vercel.json` has the `cleanUrls: true` and the rewrite to `index.html` as shown above.
+
