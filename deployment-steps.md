@@ -19,6 +19,22 @@ This report summarizes the security audit and provides a checklist for deploying
 
 ---
 
+## 🔑 JWT Migration Audit (Legacy Secret to Signing Keys)
+
+You mentioned migrating from **Legacy JWT Secrets** to **JWT Signing Keys**. Here is what that means for your app:
+
+### 1. Environment Variables (.env)
+- **Finding:** Your current `.env` does not contain `SUPABASE_JWT_SECRET`. This is **GOOD**. 
+- **Action:** If you were previously using a custom backend or edge functions that manually verified JWTs using a secret string, you no longer need that secret. Supabase now uses asymmetric signing (Public/Private keys) which is more secure.
+- **Verification:** Ensure your `.env` only contains the new `EXPO_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` you generated during the migration.
+
+### 2. App Code Audit
+- **Finding:** The app uses `@supabase/supabase-js` for all authentication.
+- **Result:** **No code changes are needed.** The Supabase client library handles the JWT verification and rotation automatically. As long as your `SUPABASE_URL` and `ANON_KEY` are correct, the client will use the new signing mechanism without any manual configuration.
+- **Security Check:** I searched for manual JWT verification logic (e.g., `jsonwebtoken.verify` or custom secret-based decoding) and found none. Your app relies on Supabase's built-in Auth, which is the recommended way to handle the migration.
+
+---
+
 ## 🛠️ How to Fix the .env Leak (Do this FIRST)
 
 Follow these steps in order to secure your project before pushing any more changes.
