@@ -1,7 +1,7 @@
 import WebFooter from "@/components/footer";
 import WebHeader from "@/components/header";
 import { supabase } from "@/lib/supabase";
-import { Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { Feather, Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -35,6 +35,14 @@ interface OrderDetails {
   estimatedDelivery: string;
 }
 
+interface StoreSettings {
+  id: number;
+  is_free_shipping: boolean;
+  announcement_title: string;
+  announcement_message: string;
+  free_shipping_threshold: number; // Added threshold
+}
+
 // --- HELPERS ---
 const toTitleCase = (str: string) => {
   if (!str) return "";
@@ -45,19 +53,15 @@ const toTitleCase = (str: string) => {
     .join(" ");
 };
 
-// Removed threshold and subtotal parameters
 const calculateShippingFee = (address: string, rates: any[]): number => {
   const lowerAddress = address.toLowerCase();
-
   const matchedRate = rates.find((rate) => {
     if (rate.is_default) return false;
     return rate.keywords.some((keyword: string) =>
       lowerAddress.includes(keyword.toLowerCase()),
     );
   });
-
   if (matchedRate) return Number(matchedRate.fee);
-
   const defaultRate = rates.find((rate) => rate.is_default);
   return defaultRate ? Number(defaultRate.fee) : 300;
 };
@@ -106,7 +110,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
       let street = addr,
         city = "",
         zip = "";
-
       if (addr.includes(",")) {
         const parts = addr.split(",").map((p: string) => p.trim());
         if (parts.length >= 3) {
@@ -115,7 +118,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
           street = parts.join(", ");
         }
       }
-
       setFormData({
         fullName: initialData.name || "",
         phone: initialData.phone || "",
@@ -151,7 +153,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
       const nameParts = formData.fullName.trim().split(" ");
       const fName = nameParts[0];
       const lName = nameParts.slice(1).join(" ");
-
       const combinedAddress =
         `${formData.street.trim()}, ${formData.city.trim()}, ${formData.zip.trim()}`.toLowerCase();
 
@@ -166,7 +167,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
         .eq("user_id", user.id);
 
       if (error) throw error;
-
       onSave({
         name: formData.fullName,
         phone: formData.phone,
@@ -192,7 +192,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
               <Ionicons name="close" size={24} color="white" />
             </TouchableOpacity>
           </View>
-
           <ScrollView className="p-6 max-h-[500px]">
             <InputField
               label="Full Name"
@@ -254,7 +253,6 @@ const AddressEditModal = ({ visible, onClose, onSave, initialData }: any) => {
               </View>
             </View>
           </ScrollView>
-
           <View className="p-6 bg-[#121212] flex-row gap-4">
             <TouchableOpacity
               onPress={onClose}
@@ -389,10 +387,19 @@ export default function CheckoutWeb() {
   );
   const [loadingAddress, setLoadingAddress] = useState(true);
 
+  // --- SHIPPING & PROMO STATES ---
   const [shippingRates, setShippingRates] = useState<any[]>([]);
-  const [shippingFee, setShippingFee] = useState(0);
+  const [originalShippingFee, setOriginalShippingFee] = useState(0);
+  const [isFreeShippingGlobal, setIsFreeShippingGlobal] = useState(false);
+  const [promoMessage, setPromoMessage] = useState("");
+  const [shippingThreshold, setShippingThreshold] = useState(0);
 
-  const total = subtotal + shippingFee;
+  // --- DERIVED TOTALS ---
+  const thresholdReached = subtotal >= shippingThreshold;
+  const isShippingActuallyFree =
+    isFreeShippingGlobal || (thresholdReached && shippingThreshold > 0);
+  const effectiveShippingFee = isShippingActuallyFree ? 0 : originalShippingFee;
+  const total = subtotal + effectiveShippingFee;
 
   const [finalOrderDetails, setFinalOrderDetails] = useState<OrderDetails>({
     orderNumber: "...",
@@ -409,18 +416,27 @@ export default function CheckoutWeb() {
       } = await supabase.auth.getUser();
       if (!user) return;
 
-      // Removed settings table fetch since free shipping is gone
-      const [customerRes, ratesRes] = await Promise.all([
+      const [customerRes, ratesRes, settingsRes] = await Promise.all([
         supabase
           .from("customers")
           .select("first_name, last_name, contact_num, address")
           .eq("user_id", user.id)
           .single(),
         supabase.from("shipping_rates" as any).select("*"),
+        supabase
+          .from("store_settings" as any)
+          .select("*")
+          .eq("id", 1)
+          .single(),
       ]);
 
       const fetchedRates = ratesRes.data || [];
       setShippingRates(fetchedRates);
+
+      const settingsData = settingsRes.data as StoreSettings | null;
+      setIsFreeShippingGlobal(settingsData?.is_free_shipping || false);
+      setPromoMessage(settingsData?.announcement_message || "");
+      setShippingThreshold(settingsData?.free_shipping_threshold || 5000);
 
       if (customerRes.data) {
         const fullAddr = customerRes.data.address || "No address set";
@@ -431,7 +447,7 @@ export default function CheckoutWeb() {
         setRecipientAddress(fullAddr);
 
         if (fullAddr !== "No address set") {
-          setShippingFee(calculateShippingFee(fullAddr, fetchedRates));
+          setOriginalShippingFee(calculateShippingFee(fullAddr, fetchedRates));
         }
       }
     } catch (error) {
@@ -451,10 +467,9 @@ export default function CheckoutWeb() {
     setRecipientName(newData.name);
     setRecipientPhone(newData.phone);
     setRecipientAddress(newData.address);
-
-    // Instantly recalculate shipping fee with new address
-    const newFee = calculateShippingFee(newData.address, shippingRates);
-    setShippingFee(newFee);
+    setOriginalShippingFee(
+      calculateShippingFee(newData.address, shippingRates),
+    );
   };
 
   const placeOrder = async () => {
@@ -468,8 +483,7 @@ export default function CheckoutWeb() {
         selectedPayment === "Cash on Delivery" ? "To Pay" : "To Ship";
       let lastOrderId = "";
 
-      // Distribute shipping cost per order so total_amount isn't inflated in the DB
-      const shippingPerOrder = shippingFee / checkoutItems.length;
+      const shippingPerOrder = effectiveShippingFee / checkoutItems.length;
 
       for (const item of checkoutItems) {
         const itemSpecificTotal = item.price * item.quantity + shippingPerOrder;
@@ -526,7 +540,7 @@ export default function CheckoutWeb() {
   };
 
   const handleFinalCheckout = () => {
-    if (total === 0) return alert("Cart is empty.");
+    if (total === 0 && subtotal === 0) return alert("Cart is empty.");
     if (!recipientAddress || recipientAddress === "No address set")
       return alert("Please add a delivery address.");
     if (selectedPayment === "Gcash") {
@@ -556,7 +570,19 @@ export default function CheckoutWeb() {
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 1 }}
       >
-        <View className="max-w-7xl mx-auto w-full px-6 pt-32">
+        {/* --- PROMO BANNER --- */}
+        {isFreeShippingGlobal && promoMessage && (
+          <View className="w-full bg-blue-600 py-3 mt-[85px] z-50 flex-row justify-center items-center shadow-lg">
+            <Feather name="zap" size={16} color="white" />
+            <Text className="text-white font-bold text-sm ml-2 tracking-widest uppercase text-center">
+              {promoMessage}
+            </Text>
+          </View>
+        )}
+
+        <View
+          className={`max-w-7xl mx-auto w-full px-6 ${isFreeShippingGlobal ? "pt-8" : "pt-32"}`}
+        >
           <View
             className={`flex-1 ${isDesktop ? "flex-row gap-10" : "flex-col gap-6"}`}
           >
@@ -655,22 +681,35 @@ export default function CheckoutWeb() {
                 <Text className="text-white font-bold text-lg mb-6 border-b border-white/10 pb-4">
                   Order Summary
                 </Text>
+
                 <View className="flex-row justify-between mb-3">
                   <Text className="text-gray-400">Subtotal</Text>
                   <Text className="text-white font-medium">
                     ₱{subtotal.toLocaleString("en-PH")}
                   </Text>
                 </View>
+
+                {/* --- SHIPPING FEE DISPLAY WITH THRESHOLD CHECK --- */}
                 <View className="flex-row justify-between mb-6 items-center">
                   <Text className="text-gray-400">Shipping Fee</Text>
                   {loadingAddress ? (
                     <ActivityIndicator size="small" color="#FF9500" />
+                  ) : isShippingActuallyFree ? (
+                    <View className="flex-row items-center gap-2">
+                      <Text className="text-gray-500 line-through text-xs">
+                        ₱{originalShippingFee.toLocaleString("en-PH")}
+                      </Text>
+                      <Text className="text-green-500 font-bold uppercase tracking-widest">
+                        Free
+                      </Text>
+                    </View>
                   ) : (
                     <Text className="text-white font-medium">
-                      ₱{shippingFee.toLocaleString("en-PH")}
+                      ₱{originalShippingFee.toLocaleString("en-PH")}
                     </Text>
                   )}
                 </View>
+
                 <View className="flex-row justify-between items-center mb-8 pt-4 border-t border-dashed border-white/10">
                   <Text className="text-white text-xl font-bold">
                     Total Payment
@@ -679,6 +718,7 @@ export default function CheckoutWeb() {
                     ₱{total.toLocaleString("en-PH")}
                   </Text>
                 </View>
+
                 <TouchableOpacity
                   onPress={handleFinalCheckout}
                   disabled={placingOrder}
@@ -706,7 +746,6 @@ export default function CheckoutWeb() {
         onClose={handleModalClose}
         details={finalOrderDetails}
       />
-
       <AddressEditModal
         visible={showAddressModal}
         onClose={() => setShowAddressModal(false)}

@@ -86,7 +86,10 @@ const SEARCH_FILTERS = ["All", "Order ID", "Customer", "Item", "Payment"];
 export default function Admin_Orders() {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  // --- Responsive Breakpoints ---
   const isDesktop = width >= 1024;
+  const isTablet = width >= 768 && width < 1024;
+  const isMobile = width < 768;
 
   // --- Sidebar State ---
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -195,7 +198,6 @@ export default function Admin_Orders() {
   });
 
   // 2. TRANSACTION GROUPING ENGINE
-  // 2. TRANSACTION GROUPING ENGINE
   const groupedTransactions = useMemo(() => {
     const groups: Record<string, any> = {};
 
@@ -240,22 +242,17 @@ export default function Admin_Orders() {
       }
     });
 
-    // Generate a uniform, professional display ID before returning
     return Object.values(groups)
       .map((group) => {
-        // Find the base Order ID for this transaction group
         group.orders.sort((a: Order, b: Order) => a.id - b.id);
         const baseId = group.orders[0].id;
 
-        // Format it nicely: e.g., "TRX-00141" or "GCASH-444455"
         if (
           group.payment_method?.toLowerCase() === "gcash" &&
           group.payment_ref_no
         ) {
-          // Use the last 6 digits of the GCash ref so it fits nicely on screen
           group.display_id = `GCASH-${group.payment_ref_no.slice(-6)}`;
         } else {
-          // Pad the lowest order ID with zeros for COD
           group.display_id = `TRX-${baseId.toString().padStart(5, "0")}`;
         }
 
@@ -433,8 +430,6 @@ export default function Admin_Orders() {
     }
   };
 
-  // --- NEW: FORCE COMPLETE FALLBACK ---
-  // Use this if the customer forgets to click "Order Received"
   const handleForceComplete = async (
     groupId: string,
     orderIds: number[],
@@ -445,7 +440,7 @@ export default function Admin_Orders() {
         ? window.confirm(
             "Force Complete this transaction? Use this only if the user forgot to confirm receipt.",
           )
-        : true; // Standard Alert could be used on mobile
+        : true;
 
     if (Platform.OS === "web" && !isConfirmed) return;
 
@@ -641,84 +636,135 @@ export default function Admin_Orders() {
           </TouchableWithoutFeedback>
         )}
 
-        {/* ... [Header and Search elements remain identical to your provided code] ... */}
-        <View className="bg-white px-6 py-4 border-b border-gray-200 flex-row justify-between items-center z-50 shadow-sm">
-          <View className="flex-row items-center gap-4">
+        {/* HEADER SECTION */}
+        <View className="bg-white px-4 md:px-6 py-4 border-b border-gray-200 flex-row justify-between items-center z-50 shadow-sm flex-wrap">
+          <View className="flex-row items-center gap-3 md:gap-4 mb-2 md:mb-0">
             {!isDesktop && (
               <TouchableOpacity onPress={() => setIsSidebarOpen(true)}>
                 <Feather name="menu" size={24} color="#374151" />
               </TouchableOpacity>
             )}
-            <Text className="text-2xl font-bold text-gray-900">
+            <Text className="text-xl md:text-2xl font-bold text-gray-900">
               Client Orders
             </Text>
           </View>
 
-          <View className="hidden md:flex flex-row items-center gap-2">
-            <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200 w-full max-w-md relative">
+          {/* DESKTOP SEARCH */}
+          {isDesktop && (
+            <View className="flex-row items-center gap-2">
+              <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200 w-full max-w-md relative">
+                <TouchableOpacity
+                  onPress={() => setShowFilterDropdown(!showFilterDropdown)}
+                  className="flex-row items-center border-r border-gray-300 pr-3 mr-3"
+                >
+                  <Text className="text-sm font-medium text-gray-700 mr-1">
+                    {searchFilter}
+                  </Text>
+                  <Feather name="chevron-down" size={16} color="#666" />
+                </TouchableOpacity>
+                <TextInput
+                  placeholder={`Search ${searchFilter}`}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  className="flex-1 text-sm text-gray-700 min-w-[150px]"
+                  style={
+                    Platform.OS === "web"
+                      ? ({ outlineStyle: "none" } as any)
+                      : {}
+                  }
+                  placeholderTextColor="#9CA3AF"
+                />
+                <Feather name="search" size={18} color="#9CA3AF" />
+                {showFilterDropdown && (
+                  <View className="absolute top-12 left-0 bg-white border border-gray-200 rounded-lg shadow-xl w-40 overflow-hidden z-50">
+                    {SEARCH_FILTERS.map((option) => (
+                      <TouchableOpacity
+                        key={option}
+                        onPress={() => {
+                          setSearchFilter(option);
+                          setShowFilterDropdown(false);
+                        }}
+                        className={`px-4 py-3 border-b border-gray-50 ${searchFilter === option ? "bg-blue-50" : "hover:bg-gray-50"}`}
+                      >
+                        <Text
+                          className={`text-sm ${searchFilter === option ? "text-blue-600 font-bold" : "text-gray-700"}`}
+                        >
+                          {option}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+              <View className="bg-gray-100 px-3 py-1 rounded-full">
+                <Text className="text-xs font-bold text-gray-600">
+                  {filteredOrders.length}
+                </Text>
+              </View>
+            </View>
+          )}
+        </View>
+
+        {/* MOBILE SEARCH */}
+        {!isDesktop && (
+          <View className="bg-white px-4 pb-4 border-b border-gray-200 z-40">
+            <View className="bg-gray-100 px-4 py-2 rounded-full flex-row items-center border border-gray-200">
               <TouchableOpacity
                 onPress={() => setShowFilterDropdown(!showFilterDropdown)}
-                className="flex-row items-center border-r border-gray-300 pr-3 mr-3"
+                className="flex-row items-center border-r border-gray-300 pr-2 mr-2"
               >
                 <Text className="text-sm font-medium text-gray-700 mr-1">
                   {searchFilter}
                 </Text>
-                <Feather name="chevron-down" size={16} color="#666" />
+                <Feather name="chevron-down" size={14} color="#666" />
               </TouchableOpacity>
               <TextInput
-                placeholder={`Search ${searchFilter}`}
+                placeholder={`Search...`}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                className="flex-1 text-sm text-gray-700 min-w-[150px]"
-                style={
-                  Platform.OS === "web" ? ({ outlineStyle: "none" } as any) : {}
-                }
+                className="flex-1 text-sm text-gray-700"
                 placeholderTextColor="#9CA3AF"
               />
               <Feather name="search" size={18} color="#9CA3AF" />
-              {showFilterDropdown && (
-                <View className="absolute top-12 left-0 bg-white border border-gray-200 rounded-lg shadow-xl w-40 overflow-hidden z-50">
-                  {SEARCH_FILTERS.map((option) => (
-                    <TouchableOpacity
-                      key={option}
-                      onPress={() => {
-                        setSearchFilter(option);
-                        setShowFilterDropdown(false);
-                      }}
-                      className={`px-4 py-3 border-b border-gray-50 ${searchFilter === option ? "bg-blue-50" : "hover:bg-gray-50"}`}
+            </View>
+            {/* Mobile Filter Dropdown */}
+            {showFilterDropdown && (
+              <View className="absolute top-12 left-4 bg-white border border-gray-200 rounded-lg shadow-xl w-40 overflow-hidden z-50">
+                {SEARCH_FILTERS.map((option) => (
+                  <TouchableOpacity
+                    key={option}
+                    onPress={() => {
+                      setSearchFilter(option);
+                      setShowFilterDropdown(false);
+                    }}
+                    className={`px-4 py-3 border-b border-gray-50 ${searchFilter === option ? "bg-blue-50" : "bg-white"}`}
+                  >
+                    <Text
+                      className={`text-sm ${searchFilter === option ? "text-blue-600 font-bold" : "text-gray-700"}`}
                     >
-                      <Text
-                        className={`text-sm ${searchFilter === option ? "text-blue-600 font-bold" : "text-gray-700"}`}
-                      >
-                        {option}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </View>
-            <View className="bg-gray-100 px-3 py-1 rounded-full">
-              <Text className="text-xs font-bold text-gray-600">
-                {filteredOrders.length}
-              </Text>
-            </View>
+                      {option}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </View>
-        </View>
+        )}
 
         <View className="bg-white border-b border-gray-200 z-20">
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            className="px-4 py-2"
+            className="px-2 md:px-4 py-2"
           >
             {TABS.map((tab) => (
               <TouchableOpacity
                 key={tab}
                 onPress={() => setActiveTab(tab)}
-                className={`mr-2 px-4 py-2 rounded-full border ${activeTab === tab ? "bg-blue-50 border-blue-200" : "bg-white border-gray-200"}`}
+                className={`mr-2 px-3 md:px-4 py-2 rounded-full border ${activeTab === tab ? "bg-blue-50 border-blue-200" : "bg-white border-gray-200"}`}
               >
                 <Text
-                  className={`text-sm font-bold ${activeTab === tab ? "text-blue-600" : "text-gray-500"}`}
+                  className={`text-xs md:text-sm font-bold ${activeTab === tab ? "text-blue-600" : "text-gray-500"}`}
                 >
                   {tab}
                 </Text>
@@ -728,7 +774,7 @@ export default function Admin_Orders() {
         </View>
 
         <ScrollView
-          className="flex-1 p-6"
+          className="flex-1 p-4 md:p-6"
           contentContainerStyle={{ paddingBottom: 50 }}
         >
           {loading ? (
@@ -763,60 +809,71 @@ export default function Admin_Orders() {
                   key={group.groupId}
                   className={`bg-white rounded-2xl mb-5 border border-gray-200 shadow-sm overflow-hidden ${group.hasCancelRequest ? "border-orange-200 bg-orange-50/30" : ""}`}
                 >
-                  <View className="p-5">
-                    <View className="flex-row justify-between items-start gap-6">
+                  <View className="p-4 md:p-5">
+                    {/* RESPONSIVE LAYOUT SWITCH: Flex-Col on Mobile, Flex-Row on Desktop */}
+                    <View
+                      className={`${isDesktop ? "flex-row justify-between items-start gap-6" : "flex-col gap-4"}`}
+                    >
                       {/* LEFT: GROUP SUMMARY */}
-                      <View className="flex-1">
-                        <View className="flex-row items-center gap-3 mb-2 flex-wrap">
-                          <Text className="text-lg font-bold text-gray-900">
+                      <View className="flex-1 w-full">
+                        <View className="flex-row items-center gap-2 md:gap-3 mb-2 flex-wrap">
+                          <Text className="text-base md:text-lg font-bold text-gray-900">
                             Transaction {group.display_id}
                           </Text>
                           <View
-                            className={`px-3 py-1 rounded-full ${groupStatusColor}`}
+                            className={`px-2 py-1 rounded-full ${groupStatusColor}`}
                           >
-                            <Text className="text-xs font-bold">
+                            <Text className="text-[10px] md:text-xs font-bold">
                               {group.status || "Mixed"}
                             </Text>
                           </View>
                           {group.hasCancelRequest && (
                             <View className="bg-orange-100 px-2 py-1 rounded-full">
-                              <Text className="text-orange-700 text-xs font-bold">
+                              <Text className="text-orange-700 text-[10px] md:text-xs font-bold">
                                 Action Needed
                               </Text>
                             </View>
                           )}
                         </View>
-                        <Text className="text-base font-semibold text-gray-800">
+                        <Text className="text-sm md:text-base font-semibold text-gray-800">
                           {group.customer?.first_name || "Guest"}{" "}
                           {group.customer?.last_name || ""}
                         </Text>
-                        <View className="flex-row flex-wrap items-center gap-3 mt-2">
-                          <Text className="text-sm text-gray-500">
+                        <View className="flex-row flex-wrap items-center gap-2 md:gap-3 mt-2">
+                          <Text className="text-xs md:text-sm text-gray-500">
                             {group.orders.length} item(s)
                           </Text>
                           <View className="w-1 h-1 bg-gray-300 rounded-full" />
-                          <Text className="text-sm text-blue-600 font-medium">
+                          <Text className="text-xs md:text-sm text-blue-600 font-medium">
                             {group.payment_method || "Unknown"}
                           </Text>
                           <View className="w-1 h-1 bg-gray-300 rounded-full" />
-                          <Text className="text-sm text-gray-500">
+                          <Text className="text-xs md:text-sm text-gray-500">
                             {orderDate}
                           </Text>
                         </View>
                       </View>
 
-                      {/* RIGHT: ACTIONS */}
-                      <View className="items-end justify-between min-w-[220px]">
-                        <View className="items-end">
+                      {/* RIGHT: ACTIONS & TOTAL */}
+                      <View
+                        className={`${isDesktop ? "items-end justify-between min-w-[220px]" : "w-full border-t border-gray-100 pt-4 mt-2"}`}
+                      >
+                        {/* Total Block */}
+                        <View
+                          className={`${isDesktop ? "items-end" : "flex-row justify-between items-center"}`}
+                        >
                           <Text className="text-xs uppercase text-gray-400 font-bold">
                             Total Checkout
                           </Text>
-                          <Text className="text-2xl font-bold text-gray-900">
+                          <Text className="text-xl md:text-2xl font-bold text-gray-900">
                             ₱{group.total_amount.toLocaleString()}
                           </Text>
                         </View>
 
-                        <View className="flex-row items-center gap-2 mt-6 flex-wrap justify-end">
+                        {/* Action Buttons */}
+                        <View
+                          className={`${isDesktop ? "flex-row items-center gap-2 mt-6 flex-wrap justify-end" : "flex-row items-center gap-2 mt-4 flex-wrap w-full"}`}
+                        >
                           {group.status === "To Pay" &&
                             !group.hasCancelRequest && (
                               <TouchableOpacity
@@ -829,7 +886,7 @@ export default function Admin_Orders() {
                                   )
                                 }
                                 disabled={isProcessing}
-                                className="bg-indigo-600 px-4 py-2 rounded-xl"
+                                className={`bg-indigo-600 px-4 py-2.5 rounded-xl ${isMobile ? "flex-1 items-center" : ""}`}
                               >
                                 {isProcessing ? (
                                   <ActivityIndicator
@@ -850,7 +907,7 @@ export default function Admin_Orders() {
                                 onPress={() =>
                                   handleShipGroup(group.orders, false)
                                 }
-                                className="bg-blue-600 px-4 py-2 rounded-xl flex-row items-center"
+                                className={`bg-blue-600 px-4 py-2.5 rounded-xl flex-row items-center justify-center ${isMobile ? "flex-1" : ""}`}
                               >
                                 <Feather
                                   name="truck"
@@ -864,7 +921,6 @@ export default function Admin_Orders() {
                               </TouchableOpacity>
                             )}
 
-                          {/* --- UPDATED: DELIVER / FORCE COMPLETE LOGIC --- */}
                           {group.status === "To Receive" &&
                             !group.hasCancelRequest && (
                               <>
@@ -877,7 +933,7 @@ export default function Admin_Orders() {
                                         group.user_id,
                                       )
                                     }
-                                    className="bg-green-600 px-4 py-2 rounded-xl flex-row items-center"
+                                    className={`bg-green-600 px-4 py-2.5 rounded-xl flex-row items-center justify-center ${isMobile ? "flex-1" : ""}`}
                                   >
                                     <Feather
                                       name="package"
@@ -890,8 +946,10 @@ export default function Admin_Orders() {
                                     </Text>
                                   </TouchableOpacity>
                                 ) : (
-                                  <View className="flex-row gap-2 items-center">
-                                    <View className="bg-green-100 px-3 py-2 rounded-xl">
+                                  <View
+                                    className={`flex-row gap-2 items-center ${isMobile ? "w-full justify-between" : ""}`}
+                                  >
+                                    <View className="bg-green-100 px-3 py-2.5 rounded-xl">
                                       <Text className="text-green-700 text-sm font-bold">
                                         Delivered
                                       </Text>
@@ -905,7 +963,7 @@ export default function Admin_Orders() {
                                         )
                                       }
                                       disabled={isProcessing}
-                                      className="bg-gray-800 px-3 py-2 rounded-xl flex-row items-center"
+                                      className="bg-gray-800 px-3 py-2.5 rounded-xl flex-row items-center"
                                     >
                                       {isProcessing ? (
                                         <ActivityIndicator
@@ -925,7 +983,7 @@ export default function Admin_Orders() {
 
                           <TouchableOpacity
                             onPress={() => toggleGroupExpand(group.groupId)}
-                            className="bg-gray-100 p-2 rounded-xl border border-gray-200"
+                            className="bg-gray-100 p-2.5 rounded-xl border border-gray-200 items-center justify-center"
                           >
                             <Feather
                               name={isExpanded ? "chevron-up" : "chevron-down"}
@@ -940,7 +998,7 @@ export default function Admin_Orders() {
 
                   {/* EXPANDED ITEM VIEW */}
                   {isExpanded && (
-                    <View className="border-t border-gray-100 px-5 py-5 bg-gray-50">
+                    <View className="border-t border-gray-100 px-4 md:px-5 py-4 md:py-5 bg-gray-50">
                       <Text className="text-sm font-bold text-gray-800 mb-3">
                         Individual Items
                       </Text>
@@ -961,7 +1019,7 @@ export default function Admin_Orders() {
                         return (
                           <View
                             key={order.id}
-                            className="flex-row items-center justify-between mb-3 bg-white p-3 rounded-lg border border-gray-100"
+                            className={`flex-col md:flex-row md:items-center justify-between mb-3 bg-white p-3 rounded-lg border border-gray-100 gap-3`}
                           >
                             <View className="flex-row items-center flex-1">
                               {product?.image_url && (
@@ -970,25 +1028,28 @@ export default function Admin_Orders() {
                                   className="w-12 h-12 rounded-lg mr-3"
                                 />
                               )}
-                              <View>
+                              <View className="flex-1">
                                 <Text className="text-sm font-bold text-gray-800">
                                   Order #{order.id}
                                 </Text>
-                                <Text className="text-sm font-medium text-gray-600">
+                                <Text
+                                  className="text-xs md:text-sm font-medium text-gray-600"
+                                  numberOfLines={1}
+                                >
                                   {product?.product_name}
                                 </Text>
                                 <Text className="text-xs text-gray-500">
-                                  Qty: {order.order_items[0].quantity} | ₱
+                                  Qty: {order.order_items[0]?.quantity || 0} | ₱
                                   {order.total_amount.toLocaleString()}
                                 </Text>
                               </View>
                             </View>
 
-                            <View className="flex-row gap-2">
+                            <View className="flex-row gap-2 self-end md:self-auto">
                               {needsAction && (
                                 <TouchableOpacity
                                   onPress={() => openRefundModal(order)}
-                                  className="bg-orange-100 border border-orange-300 px-3 py-1 rounded-lg flex-row items-center"
+                                  className="bg-orange-100 border border-orange-300 px-3 py-1.5 rounded-lg flex-row items-center"
                                 >
                                   <Feather
                                     name="alert-circle"
@@ -1004,7 +1065,7 @@ export default function Admin_Orders() {
                               {canViewInfo && (
                                 <TouchableOpacity
                                   onPress={() => openRefundDetails(order)}
-                                  className="bg-red-50 border border-red-200 px-3 py-1 rounded-lg"
+                                  className="bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg"
                                 >
                                   <Text className="text-xs text-red-700 font-bold">
                                     Refund Details
@@ -1016,8 +1077,13 @@ export default function Admin_Orders() {
                         );
                       })}
 
-                      <View className="flex-row mt-4 pt-4 border-t border-gray-200">
-                        <View className="flex-1 border-r border-gray-200 pr-4">
+                      {/* Payment & Shipment Box -> Responsive Stack */}
+                      <View
+                        className={`${isDesktop ? "flex-row mt-4 pt-4 border-t border-gray-200" : "flex-col mt-4 pt-4 border-t border-gray-200"}`}
+                      >
+                        <View
+                          className={`${isDesktop ? "flex-1 border-r border-gray-200 pr-4" : "w-full border-b border-gray-200 pb-4 mb-4"}`}
+                        >
                           <Text className="text-xs font-bold text-gray-800 uppercase mb-2">
                             Payment Details
                           </Text>
@@ -1038,7 +1104,10 @@ export default function Admin_Orders() {
                             </TouchableOpacity>
                           )}
                         </View>
-                        <View className="flex-1 pl-4">
+
+                        <View
+                          className={`${isDesktop ? "flex-1 pl-4" : "w-full"}`}
+                        >
                           <Text className="text-xs font-bold text-gray-800 uppercase mb-2">
                             Shipment Details
                           </Text>
@@ -1069,10 +1138,7 @@ export default function Admin_Orders() {
           )}
         </ScrollView>
 
-        {/* ... [ALL MODALS REMAIN EXACTLY THE SAME] ... */}
-        {/* I am keeping the modals exactly as you provided them for brevity, 
-            as no logic changes were needed inside the Modals themselves! */}
-
+        {/* MODALS - Added Responsive Row/Col logic to internal modal buttons/layouts */}
         <Modal
           visible={showRefundDetailsModal}
           transparent
@@ -1080,9 +1146,9 @@ export default function Admin_Orders() {
           onRequestClose={() => setShowRefundDetailsModal(false)}
         >
           <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+            <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
               <View className="flex-row justify-between items-center mb-4">
-                <Text className="text-xl font-bold text-gray-900">
+                <Text className="text-lg md:text-xl font-bold text-gray-900">
                   Request Details
                 </Text>
                 <TouchableOpacity
@@ -1096,9 +1162,9 @@ export default function Admin_Orders() {
                   className="max-h-[500px]"
                   showsVerticalScrollIndicator={false}
                 >
-                  <View className="space-y-4">
+                  <View className="space-y-4 gap-4">
                     <View
-                      className={`p-3 rounded-lg flex-row justify-center items-center mb-2 ${selectedRefundInfo.status === "Approved" ? "bg-green-100" : "bg-red-100"}`}
+                      className={`p-3 rounded-lg flex-row justify-center items-center ${selectedRefundInfo.status === "Approved" ? "bg-green-100" : "bg-red-100"}`}
                     >
                       <Feather
                         name={
@@ -1120,7 +1186,9 @@ export default function Admin_Orders() {
                         This request was {selectedRefundInfo.status}
                       </Text>
                     </View>
-                    <View className="flex-row gap-4">
+                    <View
+                      className={`${isMobile ? "flex-col gap-3" : "flex-row gap-4"}`}
+                    >
                       <View className="flex-1 bg-gray-50 p-3 rounded-lg">
                         <Text className="text-xs text-gray-500 font-bold uppercase">
                           Date Processed
@@ -1140,7 +1208,7 @@ export default function Admin_Orders() {
                         </Text>
                       </View>
                     </View>
-                    <View className="bg-gray-50 p-3 rounded-lg border border-gray-100">
+                    <View className="bg-gray-50 p-3 rounded-lg border border-gray-100 mt-4">
                       <Text className="text-xs text-gray-500 font-bold uppercase mb-1">
                         Reason
                       </Text>
@@ -1148,7 +1216,7 @@ export default function Admin_Orders() {
                         {selectedRefundInfo.reason || "No reason recorded"}
                       </Text>
                     </View>
-                    <View>
+                    <View className="mt-4">
                       <Text className="text-xs text-gray-500 font-bold uppercase mb-2">
                         Proof Image
                       </Text>
@@ -1160,7 +1228,7 @@ export default function Admin_Orders() {
                         >
                           <Image
                             source={{ uri: selectedRefundInfo.proofUrl }}
-                            className="w-full h-56 rounded-lg bg-gray-100 border border-gray-200"
+                            className="w-full h-48 md:h-56 rounded-lg bg-gray-100 border border-gray-200"
                             resizeMode="cover"
                           />
                         </TouchableOpacity>
@@ -1186,9 +1254,9 @@ export default function Admin_Orders() {
           onRequestClose={() => setShowRefundModal(false)}
         >
           <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+            <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
               <View className="flex-row justify-between items-center mb-4">
-                <Text className="text-xl font-bold text-gray-900">
+                <Text className="text-lg md:text-xl font-bold text-gray-900">
                   Review Request
                 </Text>
                 <TouchableOpacity onPress={() => setShowRefundModal(false)}>
@@ -1200,7 +1268,7 @@ export default function Admin_Orders() {
                   className="max-h-[500px]"
                   showsVerticalScrollIndicator={false}
                 >
-                  <View className="space-y-4">
+                  <View className="space-y-4 gap-4">
                     <View className="bg-gray-50 p-3 rounded-lg border border-gray-100">
                       <Text className="text-xs text-gray-500 font-bold uppercase mb-1">
                         Customers Reason
@@ -1210,7 +1278,7 @@ export default function Admin_Orders() {
                           "No reason provided"}
                       </Text>
                     </View>
-                    <View>
+                    <View className="mt-2">
                       <Text className="text-xs text-gray-500 font-bold uppercase mb-2">
                         Proof Image
                       </Text>
@@ -1226,7 +1294,7 @@ export default function Admin_Orders() {
                             source={{
                               uri: selectedSingleOrder.cancellation_proof_url,
                             }}
-                            className="w-full h-48 rounded-lg bg-gray-100 border border-gray-200"
+                            className="w-full h-40 md:h-48 rounded-lg bg-gray-100 border border-gray-200"
                             resizeMode="cover"
                           />
                         </TouchableOpacity>
@@ -1239,7 +1307,9 @@ export default function Admin_Orders() {
                       )}
                     </View>
 
-                    <View className="flex-row gap-3 mt-4 border-t border-gray-100 pt-4">
+                    <View
+                      className={`flex-row gap-3 mt-4 border-t border-gray-100 pt-4`}
+                    >
                       <TouchableOpacity
                         onPress={() =>
                           handleReviewRequest(
@@ -1283,9 +1353,9 @@ export default function Admin_Orders() {
           onRequestClose={() => setShowPaymentModal(false)}
         >
           <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
+            <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
               <View className="flex-row justify-between items-center mb-4">
-                <Text className="text-xl font-bold text-gray-900">
+                <Text className="text-lg md:text-xl font-bold text-gray-900">
                   Payment Details
                 </Text>
                 <TouchableOpacity onPress={() => setShowPaymentModal(false)}>
@@ -1293,8 +1363,10 @@ export default function Admin_Orders() {
                 </TouchableOpacity>
               </View>
               {selectedGroupOrders.length > 0 && (
-                <View className="space-y-4">
-                  <View className="flex-row gap-4">
+                <View className="space-y-4 gap-4">
+                  <View
+                    className={`${isMobile ? "flex-col gap-3" : "flex-row gap-4"}`}
+                  >
                     <View className="flex-1 bg-blue-50 p-3 rounded-lg">
                       <Text className="text-xs text-gray-500 uppercase font-bold">
                         Reference No.
@@ -1312,7 +1384,7 @@ export default function Admin_Orders() {
                       </Text>
                     </View>
                   </View>
-                  <View>
+                  <View className="mt-2">
                     <Text className="text-xs text-gray-500 font-bold uppercase mb-2">
                       Screenshot
                     </Text>
@@ -1328,12 +1400,12 @@ export default function Admin_Orders() {
                           source={{
                             uri: selectedGroupOrders[0].payment_proof_url,
                           }}
-                          className="w-full h-64 rounded-lg bg-gray-100 border border-gray-200"
+                          className="w-full h-48 md:h-64 rounded-lg bg-gray-100 border border-gray-200"
                           resizeMode="contain"
                         />
                       </TouchableOpacity>
                     ) : (
-                      <Text className="text-gray-400 italic">
+                      <Text className="text-gray-400 italic text-sm">
                         No screenshot available
                       </Text>
                     )}
@@ -1351,12 +1423,13 @@ export default function Admin_Orders() {
           onRequestClose={() => setShowShipmentModal(false)}
         >
           <View className="flex-1 bg-black/50 justify-center items-center p-4">
-            <View className="bg-white w-full max-w-md rounded-2xl p-6 shadow-xl">
-              <Text className="text-xl font-bold text-gray-900 mb-4">
+            <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
+              <Text className="text-lg md:text-xl font-bold text-gray-900 mb-4">
                 {isShipmentReadOnly
                   ? "Shipment Details"
                   : "Edit Shipment for Group"}
               </Text>
+
               <View className="mb-4">
                 <Text className="text-sm font-medium text-gray-700 mb-1">
                   Courier
@@ -1452,8 +1525,14 @@ export default function Admin_Orders() {
                   className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? "bg-gray-100 border-gray-200 text-gray-500" : "border-gray-300 bg-white"}`}
                   editable={!isShipmentReadOnly}
                   placeholder="TRACK-12345"
+                  style={
+                    Platform.OS === "web"
+                      ? ({ outlineStyle: "none" } as any)
+                      : {}
+                  }
                 />
               </View>
+
               <View className="mb-6">
                 <Text className="text-sm font-medium text-gray-700 mb-1">
                   Estimated Delivery
@@ -1464,8 +1543,14 @@ export default function Admin_Orders() {
                   className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? "bg-gray-100 border-gray-200 text-gray-500" : "border-gray-300 bg-white"}`}
                   editable={!isShipmentReadOnly}
                   placeholder="YYYY-MM-DD"
+                  style={
+                    Platform.OS === "web"
+                      ? ({ outlineStyle: "none" } as any)
+                      : {}
+                  }
                 />
               </View>
+
               <View className="flex-row gap-3">
                 <TouchableOpacity
                   onPress={() => setShowShipmentModal(false)}

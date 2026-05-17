@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -17,6 +17,7 @@ interface NotificationItem {
   message: string;
   created_at: string;
   is_read: boolean;
+  type?: string;
 }
 
 export default function WebHeader() {
@@ -32,7 +33,11 @@ export default function WebHeader() {
   const [showNotifications, setShowNotifications] = useState(false);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
-  // -------------------- NOTIFICATIONS --------------------
+  // --- NEW: PROMO BANNER STATES ---
+  const [promoActive, setPromoActive] = useState(false);
+  const [promoMessage, setPromoMessage] = useState("");
+
+  // -------------------- FETCH DATA --------------------
   const fetchNotifications = useCallback(async () => {
     try {
       const {
@@ -52,10 +57,31 @@ export default function WebHeader() {
     }
   }, []);
 
+  const fetchPromo = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("store_settings" as any)
+        .select("is_free_shipping, announcement_message")
+        .eq("id", 1)
+        .single();
+
+      if (data && !error) {
+        // We cast data 'as any' here to silence the strict TypeScript error
+        const settings = data as any;
+        setPromoActive(settings.is_free_shipping);
+        setPromoMessage(settings.announcement_message);
+      }
+    } catch (error) {
+      console.error("Promo Fetch Error:", error);
+    }
+  }, []);
+
   useEffect(() => {
     fetchNotifications();
+    fetchPromo();
 
-    const subscription = supabase
+    // Real-time listener for Notifications
+    const notifSub = supabase
       .channel("header-notifications")
       .on(
         "postgres_changes",
@@ -64,16 +90,33 @@ export default function WebHeader() {
       )
       .subscribe();
 
-    return () => {
-      supabase.removeChannel(subscription);
-    };
-  }, [fetchNotifications]);
+    // Real-time listener for the Admin Promo Toggle!
+    const promoSub = supabase
+      .channel("header-promo")
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "store_settings" },
+        (payload) => {
+          // Instantly update the banner when admin makes a change
+          setPromoActive(payload.new.is_free_shipping);
+          setPromoMessage(payload.new.announcement_message);
+        },
+      )
+      .subscribe();
 
-  const handleMarkAsRead = async (id: number) => {
+    return () => {
+      supabase.removeChannel(notifSub);
+      supabase.removeChannel(promoSub);
+    };
+  }, [fetchNotifications, fetchPromo]);
+
+  // -------------------- HANDLERS --------------------
+  const handleMarkAsRead = async (id: number, type?: string) => {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)),
     );
     await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+    if (type === "sale") setShowNotifications(false);
   };
 
   const handleReadAll = async () => {
@@ -81,30 +124,25 @@ export default function WebHeader() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-
-    if (user)
+    if (user) {
       await supabase
         .from("notifications")
         .update({ is_read: true })
         .eq("user_id", user.id)
         .eq("is_read", false);
+    }
   };
 
-  // -------------------- SEARCH --------------------
   const handleSearchChange = async (text: string) => {
     setSearchQuery(text);
-
     if (text.length > 0) {
       setShowResults(true);
-
-      // 1. FIX: Select "*" to get description, discount, etc.
       const { data } = await supabase
         .from("products")
         .select("*")
         .ilike("product_name", `%${text}%`)
-        .eq("is_active", true) // Ensure we only show active products
+        .eq("is_active", true)
         .limit(5);
-
       if (data) setSearchResults(data);
     } else {
       setShowResults(false);
@@ -114,8 +152,6 @@ export default function WebHeader() {
   const submitSearch = () => {
     if (searchQuery.trim()) {
       setShowResults(false);
-
-      // Check if we have an exact match in our current results to go direct
       const exactMatch = searchResults.find(
         (p) => p.product_name.toLowerCase() === searchQuery.toLowerCase(),
       );
@@ -133,7 +169,6 @@ export default function WebHeader() {
           },
         });
       } else {
-        // Fallback to list view
         router.push({
           pathname: "/Client_side/products",
           params: { search: searchQuery },
@@ -143,169 +178,217 @@ export default function WebHeader() {
   };
 
   return (
-    <View className="absolute top-0 left-0 right-0 z-[100] flex-row justify-between items-center px-6 py-4 bg-[#1A1A1A]/85 backdrop-blur-sm">
-      {/* Logo */}
-      <TouchableOpacity onPress={() => router.push("/(tabs)/home")}>
-        <Image
-          source={require("@/assets/images/cliftunes_logo.png")}
-          resizeMode="contain"
-          className="w-[120px] h-[45px]"
-          style={{ width: 120, height: 50 }}
-        />
-      </TouchableOpacity>
-
-      {/* Icons */}
-      <View className="flex-row items-center space-x-6">
-        {/* Search Bar */}
-        <View className="flex-1 max-w-[1000px] z-[101]">
-          <View className="flex-row items-center bg-[#2A2A2A] rounded-full px-10 py-2.5 border border-white/10">
-            <TextInput
-              className="flex-1 text-white text-[15px] mr-2"
-              placeholder="Search..."
-              placeholderTextColor="#9CA3AF"
-              value={searchQuery}
-              onChangeText={handleSearchChange}
-              onSubmitEditing={submitSearch}
-              style={{ outlineStyle: "none" } as any} // Removes web focus outline
-            />
-
-            {searchQuery.length > 0 && (
-              <TouchableOpacity
-                onPress={() => {
-                  setSearchQuery("");
-                  setShowResults(false);
-                }}
-              >
-                <Ionicons name="close" size={20} color="#9CA3AF" />
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity onPress={submitSearch} className="ml-2">
-              <Ionicons name="search" size={20} color="white" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Search Results Dropdown */}
-          {showResults && searchResults.length > 0 && (
-            <View className="absolute top-[60px] left-0 right-0 bg-[#2A2A2A] rounded-xl shadow-2xl border border-white/10 overflow-hidden z-50">
-              <ScrollView
-                className="max-h-[500px]"
-                showsVerticalScrollIndicator={true}
-                keyboardShouldPersistTaps="handled"
-              >
-                {searchResults.map((result) => (
-                  <TouchableOpacity
-                    key={result.product_id}
-                    onPress={() => {
-                      // 2. FIX: Pass ALL parameters required by ProductDetailScreenWeb
-                      router.push({
-                        pathname: "/Client_side/products_detail",
-                        params: {
-                          id: result.product_id,
-                          name: result.product_name,
-                          price: result.price,
-                          imageUrl: result.image_url,
-                          description: result.description,
-                          discount: result.discount || 0,
-                        },
-                      });
-                      setShowResults(false);
-                      setSearchQuery(""); // Clear search on selection
-                    }}
-                    className="flex-row items-center px-5 py-4 border-b border-white/5 hover:bg-white/5 transition-colors"
-                  >
-                    <Image
-                      source={{
-                        uri:
-                          result.image_url || "https://via.placeholder.com/150",
-                      }}
-                      className="w-16 h-16 rounded-lg bg-gray-700"
-                      resizeMode="cover"
-                    />
-                    <View className="ml-4 flex-1 justify-center">
-                      <Text
-                        className="text-white text-lg font-medium"
-                        numberOfLines={1}
-                      >
-                        {result.product_name}
-                      </Text>
-                      <Text className="text-[#FF9500] text-base mt-1">
-                        ₱{result.price?.toLocaleString()}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color="#666" />
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          )}
+    <View className="absolute top-0 left-0 right-0 z-[100]">
+      {/* --- NEW: GLOBAL PROMO BANNER --- */}
+      {promoActive && promoMessage && (
+        <View className="w-full bg-[#FF9500] py-2 flex-row justify-center items-center shadow-md">
+          <Feather name="zap" size={14} color="#121212" />
+          <Text className="text-[#121212] font-extrabold text-[11px] tracking-[0.2em] uppercase ml-2 text-center">
+            {promoMessage}
+          </Text>
         </View>
+      )}
 
-        <TouchableOpacity onPress={() => router.push("/(tabs)/cart")}>
-          <Ionicons name="bag-outline" size={25} color="white" />
+      {/* --- MAIN HEADER NAVIGATION --- */}
+      <View className="flex-row justify-between items-center px-6 py-4 bg-[#1A1A1A]/95 backdrop-blur-md border-b border-white/5">
+        {/* Logo */}
+        <TouchableOpacity onPress={() => router.push("/(tabs)/home")}>
+          <Image
+            source={require("@/assets/images/cliftunes_logo.png")}
+            resizeMode="contain"
+            className="w-[120px] h-[45px]"
+            style={{ width: 120, height: 50 }}
+          />
         </TouchableOpacity>
 
-        <TouchableOpacity
-          onPress={() => setShowNotifications(!showNotifications)}
-        >
-          <View>
-            <Ionicons name="notifications-outline" size={25} color="white" />
-            {unreadCount > 0 && (
-              <View className="absolute -top-1 -right-1 bg-red-500 rounded-full w-4 h-4 justify-center items-center">
-                <Text className="text-white text-[10px] font-bold">
-                  {unreadCount}
-                </Text>
+        {/* Icons */}
+        <View className="flex-row items-center space-x-6">
+          {/* Search Bar */}
+          <View className="flex-1 max-w-[1000px] z-[101]">
+            <View className="flex-row items-center bg-[#2A2A2A] rounded-full px-6 py-2.5 border border-white/10">
+              <TextInput
+                className="flex-1 text-white text-[15px] mr-2"
+                placeholder="Search gear..."
+                placeholderTextColor="#9CA3AF"
+                value={searchQuery}
+                onChangeText={handleSearchChange}
+                onSubmitEditing={submitSearch}
+                style={{ outlineStyle: "none" } as any}
+              />
+
+              {searchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setSearchQuery("");
+                    setShowResults(false);
+                  }}
+                >
+                  <Ionicons name="close" size={20} color="#9CA3AF" />
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity onPress={submitSearch} className="ml-2">
+                <Ionicons name="search" size={20} color="white" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Search Results Dropdown */}
+            {showResults && searchResults.length > 0 && (
+              <View className="absolute top-[50px] left-0 right-0 bg-[#2A2A2A] rounded-xl shadow-2xl border border-white/10 overflow-hidden z-50">
+                <ScrollView
+                  className="max-h-[400px]"
+                  showsVerticalScrollIndicator={true}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {searchResults.map((result) => (
+                    <TouchableOpacity
+                      key={result.product_id}
+                      onPress={() => {
+                        router.push({
+                          pathname: "/Client_side/products_detail",
+                          params: {
+                            id: result.product_id,
+                            name: result.product_name,
+                            price: result.price,
+                            imageUrl: result.image_url,
+                            description: result.description,
+                            discount: result.discount || 0,
+                          },
+                        });
+                        setShowResults(false);
+                        setSearchQuery("");
+                      }}
+                      className="flex-row items-center px-5 py-3 border-b border-white/5 hover:bg-white/5 transition-colors"
+                    >
+                      <Image
+                        source={{
+                          uri:
+                            result.image_url ||
+                            "https://via.placeholder.com/150",
+                        }}
+                        className="w-12 h-12 rounded bg-gray-700"
+                        resizeMode="cover"
+                      />
+                      <View className="ml-4 flex-1 justify-center">
+                        <Text
+                          className="text-white text-sm font-medium"
+                          numberOfLines={1}
+                        >
+                          {result.product_name}
+                        </Text>
+                        <Text className="text-[#FF9500] text-xs font-bold mt-1">
+                          ₱{result.price?.toLocaleString()}
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color="#666" />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
             )}
           </View>
-        </TouchableOpacity>
 
-        <TouchableOpacity onPress={() => router.push("/(tabs)/profile")}>
-          <Ionicons name="person-outline" size={25} color="white" />
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity onPress={() => router.push("/(tabs)/cart")}>
+            <Ionicons name="bag-outline" size={25} color="white" />
+          </TouchableOpacity>
 
-      {/* Notification Dropdown */}
-      {showNotifications && (
-        <View className="absolute top-[75px] right-6 w-[350px] bg-[#1A1A1A] rounded-xl p-4 border border-white/10 shadow-2xl">
-          <View className="flex-row justify-between mb-4">
-            <Text className="text-white text-lg font-bold">Notifications</Text>
-            <TouchableOpacity onPress={handleReadAll}>
-              <Text className="text-[#FF9500] text-xs">Mark all as read</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView
-            className="max-h-[350px]"
-            showsVerticalScrollIndicator={false}
+          <TouchableOpacity
+            onPress={() => setShowNotifications(!showNotifications)}
           >
-            {notifications.length > 0 ? (
-              notifications.map((n) => (
-                <TouchableOpacity
-                  key={n.id}
-                  onPress={() => handleMarkAsRead(n.id)}
-                  className={`p-3 rounded-lg mb-2 ${
-                    n.is_read
-                      ? "bg-[#2A2A2A]"
-                      : "bg-[#333] border-l-4 border-[#FF9500]"
-                  }`}
-                >
-                  <Text
-                    className={`${n.is_read ? "font-normal" : "font-bold"} text-white`}
-                  >
-                    {n.title}
+            <View>
+              <Ionicons name="notifications-outline" size={25} color="white" />
+              {unreadCount > 0 && (
+                <View className="absolute -top-1 -right-1 bg-red-500 rounded-full w-4 h-4 justify-center items-center border border-[#1A1A1A]">
+                  <Text className="text-white text-[10px] font-bold">
+                    {unreadCount > 9 ? "9+" : unreadCount}
                   </Text>
-                  <Text className="text-gray-300 text-xs">{n.message}</Text>
-                </TouchableOpacity>
-              ))
-            ) : (
-              <Text className="text-gray-400 text-center">
-                No new notifications
-              </Text>
-            )}
-          </ScrollView>
+                </View>
+              )}
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => router.push("/(tabs)/profile")}>
+            <Ionicons name="person-outline" size={25} color="white" />
+          </TouchableOpacity>
         </View>
-      )}
+
+        {/* Notification Dropdown */}
+        {showNotifications && (
+          <View className="absolute top-[75px] right-6 w-[380px] bg-[#1A1A1A] rounded-2xl border border-white/10 shadow-2xl overflow-hidden">
+            <View className="flex-row justify-between items-center p-5 border-b border-white/5 bg-[#222]">
+              <Text className="text-white text-lg font-bold">
+                Notifications
+              </Text>
+              {unreadCount > 0 && (
+                <TouchableOpacity onPress={handleReadAll}>
+                  <Text className="text-[#FF9500] text-xs font-bold uppercase tracking-wider">
+                    Mark all as read
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <ScrollView
+              className="max-h-[400px]"
+              showsVerticalScrollIndicator={false}
+            >
+              {notifications.length > 0 ? (
+                notifications.map((n) => {
+                  const isSale = n.type === "sale";
+                  const iconName = isSale ? "zap" : "box";
+                  const iconColor = isSale ? "#FF9500" : "#3B82F6";
+                  const iconBg = isSale ? "bg-[#FF9500]/20" : "bg-blue-500/20";
+
+                  return (
+                    <TouchableOpacity
+                      key={n.id}
+                      onPress={() => handleMarkAsRead(n.id, n.type)}
+                      className={`p-4 border-b border-white/5 flex-row items-start gap-4 transition-colors ${n.is_read ? "bg-transparent hover:bg-white/5" : "bg-[#252525] border-l-2 border-l-[#FF9500]"}`}
+                    >
+                      <View
+                        className={`w-10 h-10 rounded-full items-center justify-center mt-1 ${iconBg}`}
+                      >
+                        <Feather name={iconName} size={18} color={iconColor} />
+                      </View>
+                      <View className="flex-1">
+                        <Text
+                          className={`${n.is_read ? "text-gray-300 font-medium" : "text-white font-bold"} text-sm leading-5`}
+                        >
+                          {n.title}
+                        </Text>
+                        <Text className="text-gray-400 text-xs mt-1 leading-4">
+                          {n.message}
+                        </Text>
+                        <Text className="text-[10px] text-gray-500 mt-2 font-medium">
+                          {new Date(n.created_at).toLocaleDateString()} at{" "}
+                          {new Date(n.created_at).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </Text>
+                      </View>
+                      {!n.is_read && (
+                        <View className="w-2 h-2 rounded-full bg-[#FF9500] mt-2" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })
+              ) : (
+                <View className="p-8 items-center justify-center">
+                  <Ionicons
+                    name="notifications-off-outline"
+                    size={48}
+                    color="#444"
+                  />
+                  <Text className="text-gray-400 text-center mt-4">
+                    You&apos;re all caught up!
+                  </Text>
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        )}
+      </View>
     </View>
   );
 }

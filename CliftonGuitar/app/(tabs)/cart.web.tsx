@@ -2,7 +2,7 @@ import { ChatBubble } from "@/components/chatbubble";
 import WebFooter from "@/components/footer";
 import WebHeader from "@/components/header";
 import { supabase } from "@/lib/supabase";
-import { Ionicons } from "@expo/vector-icons";
+import { Feather, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -44,55 +44,38 @@ interface ProductRecommendation {
   discount_percent: number;
 }
 
-// --- HELPER: CALCULATE PRICE ---
+interface StoreSettings {
+  id: number;
+  is_free_shipping: boolean;
+  announcement_title: string;
+  announcement_message: string;
+  free_shipping_threshold: number; // --- NEW: Added Threshold ---
+}
+
+// --- HELPERS ---
 const getPriceDetails = (price: number, discount: number = 0) => {
   const finalPrice = discount > 0 ? price * (1 - discount / 100) : price;
-  return {
-    original: price,
-    final: finalPrice,
-    hasDiscount: discount > 0,
-  };
+  return { original: price, final: finalPrice, hasDiscount: discount > 0 };
 };
 
-// --- HELPER: STRICT LOCATION-BASED SHIPPING CALCULATOR ---
 const calculateShippingFee = (address: string, rates: any[]): number => {
   const lowerAddress = address?.toLowerCase() || "";
-
-  // 1. Try to find a matching region based on keywords
   const matchedRate = rates.find((rate) => {
     if (rate.is_default) return false;
     return rate.keywords.some((keyword: string) =>
       lowerAddress.includes(keyword),
     );
   });
-
   if (matchedRate) return Number(matchedRate.fee);
-
-  // 2. Fallback to default if no keywords match
   const defaultRate = rates.find((rate) => rate.is_default);
   return defaultRate ? Number(defaultRate.fee) : 300;
 };
 
-// --- CUSTOM TOAST COMPONENT ---
-const Toast = ({
-  visible,
-  message,
-  type,
-  opacity,
-  translateY,
-}: {
-  visible: boolean;
-  message: string;
-  type: string;
-  opacity: any;
-  translateY: any;
-}) => {
+// --- CUSTOM TOAST ---
+const Toast = ({ visible, message, type, opacity, translateY }: any) => {
   if (!visible) return null;
-
   let iconName: any = "checkmark-circle";
   let iconColor = "#10B981";
-  let bgColor = "bg-[#1A1A1A]";
-
   if (type === "error") {
     iconName = "alert-circle";
     iconColor = "#EF4444";
@@ -104,14 +87,14 @@ const Toast = ({
   return (
     <Animated.View
       style={{
-        opacity: opacity,
-        transform: [{ translateY: translateY }],
+        opacity,
+        transform: [{ translateY }],
         position: "absolute",
         top: 100,
         alignSelf: "center",
         zIndex: 9999,
       }}
-      className={`flex-row items-center gap-3 px-6 py-4 rounded-xl shadow-2xl border border-white/10 ${bgColor}`}
+      className="flex-row items-center gap-3 px-6 py-4 rounded-xl shadow-2xl border border-white/10 bg-[#1A1A1A]"
     >
       <Ionicons name={iconName} size={24} color={iconColor} />
       <Text className="text-white font-bold tracking-wide text-sm">
@@ -134,10 +117,13 @@ export default function CartScreenWeb() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<number | null>(null);
-
-  // --- SHIPPING STATE ---
   const [userAddress, setUserAddress] = useState("");
   const [shippingRates, setShippingRates] = useState<any[]>([]);
+
+  // --- PROMO & THRESHOLD STATES ---
+  const [isFreeShippingGlobal, setIsFreeShippingGlobal] = useState(false);
+  const [promoMessage, setPromoMessage] = useState("");
+  const [shippingThreshold, setShippingThreshold] = useState(0);
 
   // --- TOAST STATE ---
   const [toastVisible, setToastVisible] = useState(false);
@@ -148,7 +134,6 @@ export default function CartScreenWeb() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(-20)).current;
 
-  // --- TOAST FUNCTION ---
   const showToast = (
     msg: string,
     type: "success" | "error" | "info" = "success",
@@ -184,48 +169,45 @@ export default function CartScreenWeb() {
     }, 2500);
   };
 
-  // --- FETCH DATA ---
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
       const {
         data: { user },
       } = await supabase.auth.getUser();
-
       if (!user) {
         setLoading(false);
         return;
       }
 
-      // Fetch Cart Items, Recs, Address, and Shipping Rates
-      const [cartRes, recRes, customerRes, ratesRes] = await Promise.all([
-        supabase
-          .from("cart_items")
-          .select(
-            `
-          id, quantity, product_id,
-          products (
-            product_id, product_name, price, image_url, discount_percent, is_active,
-            inventory ( stock_quantity )
-          )
-        `,
-          )
-          .eq("user_id", user.id)
-          .order("created_at", { ascending: false }),
-        supabase
-          .from("products")
-          .select(
-            "product_id, product_name, price, image_url, discount_percent",
-          )
-          .eq("is_active", true)
-          .limit(4),
-        supabase
-          .from("customers")
-          .select("address")
-          .eq("user_id", user.id)
-          .single(),
-        supabase.from("shipping_rates" as any).select("*"),
-      ]);
+      const [cartRes, recRes, customerRes, ratesRes, settingsRes] =
+        await Promise.all([
+          supabase
+            .from("cart_items")
+            .select(
+              `id, quantity, product_id, products ( product_id, product_name, price, image_url, discount_percent, is_active, inventory ( stock_quantity ) )`,
+            )
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("products")
+            .select(
+              "product_id, product_name, price, image_url, discount_percent",
+            )
+            .eq("is_active", true)
+            .limit(4),
+          supabase
+            .from("customers")
+            .select("address")
+            .eq("user_id", user.id)
+            .single(),
+          supabase.from("shipping_rates" as any).select("*"),
+          supabase
+            .from("store_settings" as any)
+            .select("*")
+            .eq("id", 1)
+            .single(),
+        ]);
 
       if (cartRes.error) throw cartRes.error;
 
@@ -234,15 +216,13 @@ export default function CartScreenWeb() {
           const productInfo = Array.isArray(item.products)
             ? item.products[0]
             : item.products;
-
-          if (productInfo) {
+          if (productInfo)
             acc.push({
               id: item.id,
               quantity: item.quantity,
               product_id: item.product_id,
               products: productInfo,
             });
-          }
           return acc;
         },
         [],
@@ -250,10 +230,13 @@ export default function CartScreenWeb() {
 
       setCartItems(formattedData);
       if (recRes.data) setRecommendations(recRes.data as any);
-
-      // Store Shipping Data
       if (customerRes.data) setUserAddress(customerRes.data.address || "");
       if (ratesRes.data) setShippingRates(ratesRes.data);
+
+      const settingsData = settingsRes.data as StoreSettings | null;
+      setIsFreeShippingGlobal(settingsData?.is_free_shipping || false);
+      setPromoMessage(settingsData?.announcement_message || "");
+      setShippingThreshold(settingsData?.free_shipping_threshold || 5000); // Set the threshold
     } catch (error: any) {
       showToast(error.message, "error");
     } finally {
@@ -268,31 +251,22 @@ export default function CartScreenWeb() {
   // --- HANDLERS ---
   const toggleSelection = (id: number) => {
     const newSelection = new Set(selectedItems);
-    if (newSelection.has(id)) {
-      newSelection.delete(id);
-    } else {
-      newSelection.add(id);
-    }
+    newSelection.has(id) ? newSelection.delete(id) : newSelection.add(id);
     setSelectedItems(newSelection);
   };
 
   const toggleSelectAll = () => {
-    const availableItems = cartItems.filter((item) => {
-      const stock = item.products.inventory?.[0]?.stock_quantity || 0;
-      const isActive = item.products.is_active ?? true;
-      return stock > 0 && isActive;
-    });
-
+    const availableItems = cartItems.filter(
+      (item) =>
+        (item.products.inventory?.[0]?.stock_quantity || 0) > 0 &&
+        (item.products.is_active ?? true),
+    );
     const allSelected =
       availableItems.length > 0 &&
       availableItems.every((item) => selectedItems.has(item.id));
-
-    if (allSelected) {
-      setSelectedItems(new Set());
-    } else {
-      const allIds = new Set(availableItems.map((item) => item.id));
-      setSelectedItems(allIds);
-    }
+    setSelectedItems(
+      allSelected ? new Set() : new Set(availableItems.map((item) => item.id)),
+    );
   };
 
   const updateQuantity = async (
@@ -305,16 +279,13 @@ export default function CartScreenWeb() {
       showToast(`Only ${maxStock} items available`, "error");
       return;
     }
-
     setProcessingId(itemId);
     try {
       const { error } = await supabase
         .from("cart_items")
         .update({ quantity: newQuantity })
         .eq("id", itemId);
-
       if (error) throw error;
-
       setCartItems((prev) =>
         prev.map((item) =>
           item.id === itemId ? { ...item, quantity: newQuantity } : item,
@@ -335,9 +306,7 @@ export default function CartScreenWeb() {
           .from("cart_items")
           .delete()
           .eq("id", itemId);
-
         if (error) throw error;
-
         setCartItems((prev) => prev.filter((item) => item.id !== itemId));
         const newSelection = new Set(selectedItems);
         newSelection.delete(itemId);
@@ -368,12 +337,10 @@ export default function CartScreenWeb() {
           cart_item_id: item.id,
         };
       });
-
     if (itemsToCheckout.length === 0) {
       showToast("Please select items to checkout", "error");
       return;
     }
-
     router.push({
       pathname: "/Client_side/Checkout",
       params: {
@@ -384,36 +351,45 @@ export default function CartScreenWeb() {
   };
 
   // --- CALCULATIONS ---
-  const calculateSubtotal = () => {
-    return cartItems
-      .filter((item) => selectedItems.has(item.id))
-      .reduce((sum, item) => {
-        const { final } = getPriceDetails(
-          item.products.price,
-          item.products.discount_percent,
-        );
-        return sum + final * item.quantity;
-      }, 0);
-  };
+  const subtotal = cartItems
+    .filter((item) => selectedItems.has(item.id))
+    .reduce(
+      (sum, item) =>
+        sum +
+        getPriceDetails(item.products.price, item.products.discount_percent)
+          .final *
+          item.quantity,
+      0,
+    );
 
-  const subtotal = calculateSubtotal();
+  // --- NEW: Threshold Logic ---
+  const thresholdReached = subtotal >= shippingThreshold;
+  const isShippingActuallyFree =
+    isFreeShippingGlobal || (thresholdReached && shippingThreshold > 0);
 
-  // DYNAMIC LOCATION-BASED SHIPPING LOGIC
-  const shippingFee =
+  // Calculate Progress Bar
+  const amountNeeded = Math.max(0, shippingThreshold - subtotal);
+  const progressPercent =
+    shippingThreshold > 0
+      ? Math.min(100, (subtotal / shippingThreshold) * 100)
+      : 0;
+
+  const rawShippingFee =
     selectedItems.size > 0 && userAddress
       ? calculateShippingFee(userAddress, shippingRates)
       : selectedItems.size > 0
-        ? 300 // default fallback if no address is set yet but items are selected
+        ? 300
         : 0;
-
+  const originalShippingFee = rawShippingFee;
+  const shippingFee =
+    isShippingActuallyFree && selectedItems.size > 0 ? 0 : rawShippingFee;
   const total = subtotal + shippingFee;
 
-  const availableItemsCount = cartItems.filter((item) => {
-    const stock = item.products.inventory?.[0]?.stock_quantity || 0;
-    const isActive = item.products.is_active ?? true;
-    return stock > 0 && isActive;
-  }).length;
-
+  const availableItemsCount = cartItems.filter(
+    (item) =>
+      (item.products.inventory?.[0]?.stock_quantity || 0) > 0 &&
+      (item.products.is_active ?? true),
+  ).length;
   const isAllSelected =
     availableItemsCount > 0 && selectedItems.size === availableItemsCount;
 
@@ -421,7 +397,6 @@ export default function CartScreenWeb() {
     <View className="flex-1 bg-[#121212] relative">
       <ChatBubble />
       <WebHeader />
-
       <Toast
         visible={toastVisible}
         message={toastMessage}
@@ -435,7 +410,19 @@ export default function CartScreenWeb() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 0 }}
       >
-        <View className="max-w-7xl mx-auto w-full px-6 pt-40">
+        {/* Global Flash Sale Banner */}
+        {isFreeShippingGlobal && promoMessage && (
+          <View className="w-full bg-blue-600 py-3 mt-[85px] z-50 flex-row justify-center items-center shadow-lg">
+            <Feather name="zap" size={16} color="white" />
+            <Text className="text-white font-bold text-sm ml-2 tracking-widest uppercase text-center">
+              {promoMessage}
+            </Text>
+          </View>
+        )}
+
+        <View
+          className={`max-w-7xl mx-auto w-full px-6 ${isFreeShippingGlobal ? "pt-8" : "pt-40"}`}
+        >
           <Text className="text-white text-3xl font-bold mb-10 tracking-widest uppercase">
             Your Cart
           </Text>
@@ -465,18 +452,13 @@ export default function CartScreenWeb() {
             >
               {/* --- LEFT COLUMN: ITEMS --- */}
               <View className="flex-1">
-                {/* Select All Bar */}
                 <View className="bg-[#1A1A1A] px-5 py-4 rounded-lg mb-6 flex-row items-center justify-between border border-white/5">
                   <TouchableOpacity
                     onPress={toggleSelectAll}
                     className="flex-row items-center gap-3"
                   >
                     <View
-                      className={`w-5 h-5 rounded-sm border ${
-                        isAllSelected
-                          ? "bg-[#FF9500] border-[#FF9500]"
-                          : "border-gray-500 bg-transparent"
-                      } items-center justify-center`}
+                      className={`w-5 h-5 rounded-sm border ${isAllSelected ? "bg-[#FF9500] border-[#FF9500]" : "border-gray-500 bg-transparent"} items-center justify-center`}
                     >
                       {isAllSelected && (
                         <Ionicons name="checkmark" size={14} color="black" />
@@ -488,7 +470,6 @@ export default function CartScreenWeb() {
                   </TouchableOpacity>
                 </View>
 
-                {/* List Items */}
                 <View className="gap-4">
                   {cartItems.map((item) => {
                     const stock =
@@ -507,9 +488,7 @@ export default function CartScreenWeb() {
                         key={item.id}
                         className="bg-[#1A1A1A] p-5 rounded-lg flex-row items-start justify-between border border-white/5 hover:border-white/10 transition-all"
                       >
-                        {/* LEFT: Checkbox & Image */}
                         <View className="flex-row items-start gap-5 flex-1">
-                          {/* Checkbox */}
                           <TouchableOpacity
                             onPress={() =>
                               isBuyable && toggleSelection(item.id)
@@ -518,11 +497,7 @@ export default function CartScreenWeb() {
                             className="mt-8"
                           >
                             <View
-                              className={`w-5 h-5 rounded-sm border ${
-                                isSelected
-                                  ? "bg-[#FF9500] border-[#FF9500]"
-                                  : "border-gray-500 bg-transparent"
-                              } items-center justify-center`}
+                              className={`w-5 h-5 rounded-sm border ${isSelected ? "bg-[#FF9500] border-[#FF9500]" : "border-gray-500 bg-transparent"} items-center justify-center`}
                             >
                               {isSelected && (
                                 <Ionicons
@@ -533,12 +508,10 @@ export default function CartScreenWeb() {
                               )}
                             </View>
                           </TouchableOpacity>
-
-                          {/* CLICKABLE PRODUCT INFO */}
                           <TouchableOpacity
                             activeOpacity={0.7}
                             className="flex-row items-start gap-5 flex-1"
-                            onPress={() => {
+                            onPress={() =>
                               router.push({
                                 pathname: "/Client_side/products_detail",
                                 params: {
@@ -548,10 +521,9 @@ export default function CartScreenWeb() {
                                   imageUrl: item.products.image_url,
                                   discount: item.products.discount_percent,
                                 },
-                              });
-                            }}
+                              })
+                            }
                           >
-                            {/* Image */}
                             <View className="w-24 h-24 bg-[#111] rounded-md items-center justify-center border border-white/5">
                               <Image
                                 source={{ uri: item.products.image_url }}
@@ -559,8 +531,6 @@ export default function CartScreenWeb() {
                                 resizeMode="contain"
                               />
                             </View>
-
-                            {/* Info */}
                             <View className="flex-1 pr-4 pt-1">
                               <Text
                                 className="text-white text-base font-bold tracking-wide mb-1 hover:text-[#FF9500] transition-colors"
@@ -568,7 +538,6 @@ export default function CartScreenWeb() {
                               >
                                 {item.products.product_name}
                               </Text>
-
                               {!isBuyable ? (
                                 <Text className="text-red-500 text-[10px] font-bold tracking-widest uppercase mt-1">
                                   Out of Stock
@@ -578,17 +547,13 @@ export default function CartScreenWeb() {
                                   In Stock
                                 </Text>
                               )}
-
-                              {/* Price for Mobile Layout */}
                               {!isDesktop && (
                                 <View className="mt-2">
                                   <Text className="text-[#FF9500] font-bold text-lg">
                                     ₱
                                     {priceDetails.final.toLocaleString(
                                       undefined,
-                                      {
-                                        maximumFractionDigits: 0,
-                                      },
+                                      { maximumFractionDigits: 0 },
                                     )}
                                   </Text>
                                 </View>
@@ -597,9 +562,7 @@ export default function CartScreenWeb() {
                           </TouchableOpacity>
                         </View>
 
-                        {/* RIGHT: Price, Qty, Delete */}
                         <View className="flex-col items-end gap-4 h-full justify-between pt-1">
-                          {/* Price (Desktop) */}
                           {isDesktop && (
                             <View className="items-end">
                               <Text className="text-[#FF9500] font-bold text-lg">
@@ -613,16 +576,12 @@ export default function CartScreenWeb() {
                                   ₱
                                   {priceDetails.original.toLocaleString(
                                     undefined,
-                                    {
-                                      maximumFractionDigits: 0,
-                                    },
+                                    { maximumFractionDigits: 0 },
                                   )}
                                 </Text>
                               )}
                             </View>
                           )}
-
-                          {/* Quantity Selector */}
                           <View className="flex-row items-center border border-white/10 rounded-lg overflow-hidden h-9 bg-white/5">
                             <TouchableOpacity
                               onPress={() =>
@@ -656,8 +615,6 @@ export default function CartScreenWeb() {
                               <Text className="text-gray-300">+</Text>
                             </TouchableOpacity>
                           </View>
-
-                          {/* Delete */}
                           <TouchableOpacity
                             onPress={() => deleteItem(item.id)}
                             disabled={isProcessing}
@@ -682,9 +639,37 @@ export default function CartScreenWeb() {
               {/* --- RIGHT COLUMN: ORDER SUMMARY --- */}
               <View className={`${isDesktop ? "w-[380px]" : "w-full"}`}>
                 <View className="bg-[#1A1A1A] p-6 rounded-lg border border-white/5 sticky top-28 shadow-xl">
-                  <Text className="text-white text-lg font-bold mb-8 uppercase tracking-widest border-b border-white/10 pb-4">
+                  <Text className="text-white text-lg font-bold mb-6 uppercase tracking-widest border-b border-white/10 pb-4">
                     Order Summary
                   </Text>
+
+                  {/* --- NEW: THRESHOLD PROGRESS BAR --- */}
+                  {!isFreeShippingGlobal &&
+                    shippingThreshold > 0 &&
+                    selectedItems.size > 0 && (
+                      <View className="mb-6 bg-[#252525] p-4 rounded-lg border border-white/5">
+                        <View className="flex-row justify-between mb-2">
+                          <Text className="text-xs font-bold text-gray-300 uppercase">
+                            Free Shipping
+                          </Text>
+                          {thresholdReached ? (
+                            <Text className="text-xs font-bold text-green-400 uppercase">
+                              Unlocked!
+                            </Text>
+                          ) : (
+                            <Text className="text-xs font-bold text-[#FF9500]">
+                              ₱{amountNeeded.toLocaleString()} away
+                            </Text>
+                          )}
+                        </View>
+                        <View className="h-2 w-full bg-gray-800 rounded-full overflow-hidden">
+                          <View
+                            className={`h-full rounded-full transition-all duration-500 ${thresholdReached ? "bg-green-500" : "bg-[#FF9500]"}`}
+                            style={{ width: `${progressPercent}%` }}
+                          />
+                        </View>
+                      </View>
+                    )}
 
                   <View className="flex-row justify-between mb-4">
                     <Text className="text-gray-400 text-sm">Subtotal</Text>
@@ -695,9 +680,20 @@ export default function CartScreenWeb() {
 
                   <View className="flex-row justify-between mb-8 items-center">
                     <Text className="text-gray-400 text-sm">Shipping Fee</Text>
-                    <Text className="text-white text-sm font-medium">
-                      ₱{shippingFee.toLocaleString()}
-                    </Text>
+                    {isShippingActuallyFree && selectedItems.size > 0 ? (
+                      <View className="flex-row items-center gap-2">
+                        <Text className="text-gray-500 line-through text-xs">
+                          ₱{originalShippingFee.toLocaleString()}
+                        </Text>
+                        <Text className="text-green-500 font-bold uppercase tracking-widest">
+                          Free
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text className="text-white text-sm font-medium">
+                        ₱{shippingFee.toLocaleString()}
+                      </Text>
+                    )}
                   </View>
 
                   <View className="flex-row justify-between mb-8 pt-6 border-t border-dashed border-white/10 items-center">
@@ -712,11 +708,7 @@ export default function CartScreenWeb() {
                   <TouchableOpacity
                     onPress={handleCheckout}
                     disabled={selectedItems.size === 0}
-                    className={`h-12 items-center justify-center rounded-lg shadow-lg transition-all ${
-                      selectedItems.size > 0
-                        ? "bg-[#FF9500] hover:bg-[#E68A00]"
-                        : "bg-gray-800 opacity-50"
-                    }`}
+                    className={`h-12 items-center justify-center rounded-lg shadow-lg transition-all ${selectedItems.size > 0 ? "bg-[#FF9500] hover:bg-[#E68A00]" : "bg-gray-800 opacity-50"}`}
                   >
                     <Text className="text-black font-bold uppercase tracking-widest text-sm">
                       Checkout ({selectedItems.size})
@@ -732,12 +724,10 @@ export default function CartScreenWeb() {
             <Text className="text-white text-lg font-bold uppercase tracking-widest mb-8">
               You Might Also Like
             </Text>
-
             <View className="flex-row flex-wrap gap-6 justify-center md:justify-between">
               {recommendations.map((item) => {
                 const discountPercent = item.discount_percent || 0;
                 const hasDiscount = discountPercent > 0;
-
                 return (
                   <TouchableOpacity
                     key={item.product_id}
@@ -756,7 +746,6 @@ export default function CartScreenWeb() {
                     }
                     className={`bg-[#1A1A1A] w-[260px] rounded-lg overflow-hidden border border-white/5 hover:border-[#FF9500]/50 transition-colors shadow-lg relative group`}
                   >
-                    {/* Image Container */}
                     <View className="h-[260px] w-full bg-[#111] justify-center items-center relative">
                       <Image
                         source={{
@@ -766,8 +755,6 @@ export default function CartScreenWeb() {
                         className={`w-full h-full transition-transform duration-500 group-hover:scale-105`}
                         resizeMode="contain"
                       />
-
-                      {/* Sale Badge */}
                       {hasDiscount && (
                         <View className="absolute top-0 right-0 z-10">
                           <View className="bg-[#FF9500] px-3 py-1.5 rounded-bl-lg shadow-md">
@@ -778,8 +765,6 @@ export default function CartScreenWeb() {
                         </View>
                       )}
                     </View>
-
-                    {/* Info Container */}
                     <View className="p-5">
                       <Text
                         className="text-white text-sm font-bold leading-5 mb-2 h-10"
@@ -787,8 +772,6 @@ export default function CartScreenWeb() {
                       >
                         {item.product_name}
                       </Text>
-
-                      {/* Price */}
                       <View className="flex-row items-baseline gap-2">
                         {hasDiscount ? (
                           <>
@@ -818,7 +801,6 @@ export default function CartScreenWeb() {
             </View>
           </View>
         </View>
-
         <WebFooter />
       </ScrollView>
     </View>

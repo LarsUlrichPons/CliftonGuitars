@@ -3,15 +3,15 @@ import { Feather } from "@expo/vector-icons";
 import { Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Platform,
-    ScrollView,
-    StatusBar,
-    Text,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  ScrollView,
+  StatusBar,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import AdminSidebar from "../../components/AdminSidebar";
 import { supabase } from "../../lib/supabase";
@@ -33,6 +33,7 @@ type RecentOrder = {
 
 type ReportStats = {
   totalRevenue: number;
+  totalRefunded: number; // --- NEW: Track Capital Loss ---
   totalOrders: number;
   totalCustomers: number;
   totalProducts: number;
@@ -40,6 +41,7 @@ type ReportStats = {
   pendingOrders: number;
   completedOrders: number;
   cancelledOrders: number;
+  returnedOrders: number; // --- NEW: Track Return Count ---
   totalReviews: number;
   avgRating: number;
   topReviewedProduct: string;
@@ -121,6 +123,8 @@ function statusStyle(status: string) {
       return { bg: "bg-green-100", text: "text-green-700" };
     case "Cancelled":
       return { bg: "bg-red-100", text: "text-red-700" };
+    case "Return/Refunded":
+      return { bg: "bg-red-100", text: "text-red-800" };
     case "Pending":
       return { bg: "bg-yellow-100", text: "text-yellow-700" };
     default:
@@ -128,11 +132,8 @@ function statusStyle(status: string) {
   }
 }
 
-// ─── Rank Medal ──────────────────────────────────────────────────────────────
+// ─── Rank Label ────────────────────────────────────────────────────
 function rankLabel(i: number) {
-  if (i === 0) return "🥇";
-  if (i === 1) return "🥈";
-  if (i === 2) return "🥉";
   return `${i + 1}`;
 }
 
@@ -149,6 +150,7 @@ export default function Admin_Reports() {
 
   const [stats, setStats] = useState<ReportStats>({
     totalRevenue: 0,
+    totalRefunded: 0, // --- NEW ---
     totalOrders: 0,
     totalCustomers: 0,
     totalProducts: 0,
@@ -156,6 +158,7 @@ export default function Admin_Reports() {
     pendingOrders: 0,
     completedOrders: 0,
     cancelledOrders: 0,
+    returnedOrders: 0, // --- NEW ---
     totalReviews: 0,
     avgRating: 0,
     topReviewedProduct: "N/A",
@@ -210,15 +213,27 @@ export default function Admin_Reports() {
         .order("created_at", { ascending: false });
 
       const totalOrders = orders?.length || 0;
+
       const completedList =
         orders?.filter((o) => o.status === "Completed") || [];
       const totalRevenue = completedList.reduce(
         (s, o) => s + (o.total_amount || 0),
         0,
       );
+
+      // --- NEW: Calculate Refunds ---
+      const returnedList =
+        orders?.filter((o) => o.status === "Return/Refunded") || [];
+      const totalRefunded = returnedList.reduce(
+        (s, o) => s + (o.total_amount || 0),
+        0,
+      );
+
       const pendingOrders =
         orders?.filter(
-          (o) => o.status && !["Completed", "Cancelled"].includes(o.status),
+          (o) =>
+            o.status &&
+            !["Completed", "Cancelled", "Return/Refunded"].includes(o.status),
         ).length || 0;
       const cancelledOrders =
         orders?.filter((o) => o.status === "Cancelled").length || 0;
@@ -316,7 +331,7 @@ export default function Admin_Reports() {
         highestStockCount = 0;
       }
 
-      // Best Sellers – units sold only (no revenue column)
+      // Best Sellers – units sold only
       const { data: orderItems } = await supabase
         .from("order_items")
         .select(
@@ -344,7 +359,7 @@ export default function Admin_Reports() {
         .sort((a, b) => b.total_sold - a.total_sold)
         .slice(0, 5);
 
-      // Ratings – derived from products table
+      // Ratings
       const totalReviews = (products || []).reduce(
         (s, p) => s + (p.total_ratings || 0),
         0,
@@ -360,6 +375,7 @@ export default function Admin_Reports() {
 
       setStats({
         totalRevenue,
+        totalRefunded, // Set refunded amount
         totalOrders,
         totalCustomers: totalCustomers || 0,
         totalProducts: totalProducts || 0,
@@ -367,6 +383,7 @@ export default function Admin_Reports() {
         pendingOrders,
         completedOrders: completedList.length,
         cancelledOrders,
+        returnedOrders: returnedList.length, // Set returned count
         totalReviews,
         avgRating,
         topReviewedProduct,
@@ -447,20 +464,20 @@ export default function Admin_Reports() {
 
     let y = 76;
 
-    // KPI tiles
+    // KPI tiles (Adjusted to include Refunds)
     const kpis = [
       {
         label: "Total Revenue",
-        value: `PHP ${stats.totalRevenue.toLocaleString()}`,
+        value: `PHP ${(stats.totalRevenue / 1000).toFixed(1)}k`, // Condensed for space
         color: C.green,
+      },
+      {
+        label: "Capital Loss",
+        value: `PHP ${(stats.totalRefunded / 1000).toFixed(1)}k`,
+        color: C.red,
       },
       { label: "Total Orders", value: `${stats.totalOrders}`, color: C.blue },
       { label: "Customers", value: `${stats.totalCustomers}`, color: C.purple },
-      {
-        label: "Avg Rating",
-        value: `${stats.avgRating.toFixed(1)} / 5.0`,
-        color: C.amber,
-      },
     ];
     const tW = (pageW - 28 - 9) / 4;
     kpis.forEach((k, i) => {
@@ -523,9 +540,14 @@ export default function Admin_Reports() {
           "Total Revenue (Completed Orders)",
           `PHP ${stats.totalRevenue.toLocaleString()}`,
         ],
+        [
+          "Refunded Amount (Capital Loss)",
+          `PHP ${stats.totalRefunded.toLocaleString()}`, // Explicitly shows the loss here
+        ],
         ["Total Orders", `${stats.totalOrders}`],
         ["Completed Orders", `${stats.completedOrders}`],
         ["Pending Orders", `${stats.pendingOrders}`],
+        ["Returned/Refunded Orders", `${stats.returnedOrders}`],
         ["Cancelled Orders", `${stats.cancelledOrders}`],
         [
           "Completion Rate",
@@ -535,6 +557,11 @@ export default function Admin_Reports() {
       columnStyles: {
         0: { fontStyle: "bold", cellWidth: 110 },
         1: { halign: "right" },
+      },
+      didParseCell: (d: any) => {
+        // Highlight the refund row in red for the admin
+        if (d.section === "body" && d.row.index === 1)
+          d.cell.styles.textColor = C.red;
       },
     });
 
@@ -561,7 +588,7 @@ export default function Admin_Reports() {
       columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
     });
 
-    // 3. Best Sellers – units sold only
+    // 3. Best Sellers
     guard(70);
     y = sH("3. Top 5 Best-Selling Products", y);
     y = tbl({
@@ -615,11 +642,11 @@ export default function Admin_Reports() {
         ["Total Products Listed", `${stats.totalProducts}`],
         ["Total Stock Units", `${stats.totalStock.toLocaleString()}`],
         [
-          "⚠ Lowest Stock Item",
+          "Lowest Stock Item",
           `${stats.lowestStockProduct} (${stats.lowestStockCount} units)`,
         ],
         [
-          "✓ Highest Stock Item",
+          "Highest Stock Item",
           `${stats.highestStockProduct} (${stats.highestStockCount} units)`,
         ],
         ["Pending Shipments", `${stats.pendingOrders} orders`],
@@ -654,7 +681,7 @@ export default function Admin_Reports() {
         ["Most Reviewed Product", stats.topReviewedProduct],
         [
           "Highest Rated Product",
-          `${stats.highestRatedProduct} (${stats.highestRatedScore.toFixed(1)}★)`,
+          `${stats.highestRatedProduct} (${stats.highestRatedScore.toFixed(1)} / 5.0)`,
         ],
       ],
       columnStyles: {
@@ -770,6 +797,17 @@ export default function Admin_Reports() {
                   value={`₱${stats.totalRevenue.toLocaleString()}`}
                   sub="From completed orders"
                 />
+
+                {/* --- NEW: REFUND / CAPITAL LOSS CARD --- */}
+                <StatCard
+                  icon="trending-down"
+                  iconBg="bg-red-100"
+                  iconColor="#DC2626"
+                  label="Refunds (Loss)"
+                  value={`₱${stats.totalRefunded.toLocaleString()}`}
+                  sub={`${stats.returnedOrders} items returned`}
+                />
+
                 <StatCard
                   icon="shopping-cart"
                   iconBg="bg-blue-100"
@@ -805,7 +843,7 @@ export default function Admin_Reports() {
                         <Feather name="trending-up" size={14} color="white" />
                       </View>
                       <Text className="text-amber-700 font-bold text-xs uppercase tracking-widest">
-                        🏆 Best Seller
+                        Best Seller
                       </Text>
                     </View>
                     <Text
@@ -830,7 +868,7 @@ export default function Admin_Reports() {
                       <Feather name="star" size={14} color="white" />
                     </View>
                     <Text className="text-green-700 font-bold text-xs uppercase tracking-widest">
-                      ⭐ Highest Rated
+                      Highest Rated
                     </Text>
                   </View>
                   <Text
@@ -854,7 +892,7 @@ export default function Admin_Reports() {
                       <Feather name="message-circle" size={14} color="white" />
                     </View>
                     <Text className="text-blue-700 font-bold text-xs uppercase tracking-widest">
-                      💬 Most Reviewed
+                      Most Reviewed
                     </Text>
                   </View>
                   <Text
@@ -873,9 +911,7 @@ export default function Admin_Reports() {
               <SectionHeader title="Top 5 Best Sellers" icon="trending-up" />
               <View className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                 <View className="flex-row bg-gray-900 px-4 py-3">
-                  <Text className="text-white font-bold text-sm w-8">
-                    #
-                  </Text>
+                  <Text className="text-white font-bold text-sm w-8">#</Text>
                   <Text className="text-white font-bold text-sm flex-1">
                     Product
                   </Text>
@@ -1039,12 +1075,12 @@ export default function Admin_Reports() {
                       color: "text-gray-900",
                     },
                     {
-                      label: "⚠ Lowest Stock",
+                      label: "Lowest Stock",
                       value: `${stats.lowestStockProduct} (${stats.lowestStockCount})`,
                       color: "text-red-500",
                     },
                     {
-                      label: "✓ Highest Stock",
+                      label: "Highest Stock",
                       value: `${stats.highestStockProduct} (${stats.highestStockCount})`,
                       color: "text-green-600",
                     },
@@ -1190,7 +1226,7 @@ export default function Admin_Reports() {
                     { label: "Most Reviewed", value: stats.topReviewedProduct },
                     {
                       label: "Highest Rated",
-                      value: `${stats.highestRatedProduct} (${stats.highestRatedScore.toFixed(1)}★)`,
+                      value: `${stats.highestRatedProduct} (${stats.highestRatedScore.toFixed(1)} / 5.0)`,
                     },
                   ].map((row, i) => (
                     <View
