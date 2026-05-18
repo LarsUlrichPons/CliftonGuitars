@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -22,58 +23,52 @@ interface NotificationItem {
 
 // --- LIVE COUNTDOWN CALCULATOR ---
 const getCountdown = (endDateStr: string | null, now: Date) => {
-  if (!endDateStr) return null; // No timer if no end date is set
+  if (!endDateStr) return null;
   const end = new Date(endDateStr).getTime();
   const diff = end - now.getTime();
-
   if (diff <= 0) return { expired: true, text: "00:00:00" };
-
   const d = Math.floor(diff / (1000 * 60 * 60 * 24));
   const h = Math.floor((diff / (1000 * 60 * 60)) % 24);
   const m = Math.floor((diff / 1000 / 60) % 60);
   const s = Math.floor((diff / 1000) % 60);
-
-  const format = (num: number) => num.toString().padStart(2, "0");
-
+  const fmt = (n: number) => n.toString().padStart(2, "0");
   if (d > 0)
-    return {
-      expired: false,
-      text: `${d}d ${format(h)}h ${format(m)}m ${format(s)}s`,
-    };
-  return { expired: false, text: `${format(h)}h ${format(m)}m ${format(s)}s` };
+    return { expired: false, text: `${d}d ${fmt(h)}h ${fmt(m)}m ${fmt(s)}s` };
+  return { expired: false, text: `${fmt(h)}h ${fmt(m)}m ${fmt(s)}s` };
 };
 
 export default function WebHeader() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+
+  // Responsive flags
+  const isMobile = width < 480;
+  const isTablet = width >= 480 && width < 768;
 
   // Search States
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   // Notification States
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
-  // --- PROMO BANNER STATES ---
+  // Promo Banner States
   const [promoActive, setPromoActive] = useState(false);
   const [promoMessage, setPromoMessage] = useState("");
   const [promoEndDate, setPromoEndDate] = useState<string | null>(null);
 
-  // --- LIVE CLOCK STATE ---
+  // Live Clock
   const [currentTime, setCurrentTime] = useState(new Date());
-
-  // 1-Second tick for the live countdown
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  // Calculate the live countdown object
   const countdown = getCountdown(promoEndDate, currentTime);
-
-  // Auto-hide the banner if the timer hits zero!
   const isPromoVisible = promoActive && (!countdown || !countdown.expired);
 
   // -------------------- FETCH DATA --------------------
@@ -83,13 +78,11 @@ export default function WebHeader() {
         data: { user },
       } = await supabase.auth.getUser();
       if (!user) return;
-
       const { data, error } = await supabase
         .from("notifications")
         .select("*")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false });
-
       if (!error) setNotifications((data as any) || []);
     } catch (error) {
       console.error("Error:", error);
@@ -103,12 +96,11 @@ export default function WebHeader() {
         .select("is_free_shipping, announcement_message, promo_end_date")
         .eq("id", 1)
         .single();
-
       if (data && !error) {
-        const settings = data as any;
-        setPromoActive(settings.is_free_shipping);
-        setPromoMessage(settings.announcement_message);
-        setPromoEndDate(settings.promo_end_date);
+        const s = data as any;
+        setPromoActive(s.is_free_shipping);
+        setPromoMessage(s.announcement_message);
+        setPromoEndDate(s.promo_end_date);
       }
     } catch (error) {
       console.error("Promo Fetch Error:", error);
@@ -119,7 +111,6 @@ export default function WebHeader() {
     fetchNotifications();
     fetchPromo();
 
-    // Real-time listener for Notifications
     const notifSub = supabase
       .channel("header-notifications")
       .on(
@@ -129,7 +120,6 @@ export default function WebHeader() {
       )
       .subscribe();
 
-    // Real-time listener for the Admin Promo Toggle
     const promoSub = supabase
       .channel("header-promo")
       .on(
@@ -191,10 +181,10 @@ export default function WebHeader() {
   const submitSearch = () => {
     if (searchQuery.trim()) {
       setShowResults(false);
+      setShowMobileSearch(false);
       const exactMatch = searchResults.find(
         (p) => p.product_name.toLowerCase() === searchQuery.toLowerCase(),
       );
-
       if (exactMatch) {
         router.push({
           pathname: "/Client_side/products_detail",
@@ -216,18 +206,86 @@ export default function WebHeader() {
     }
   };
 
+  // Numeric values that can't be expressed as Tailwind classes
+  const logoWidth = isMobile ? 90 : isTablet ? 105 : 120;
+  const logoHeight = isMobile ? 36 : isTablet ? 42 : 50;
+  const iconSize = isMobile ? 22 : 25;
+  const notifDropdownStyle = isMobile
+    ? { width: width - 24, right: 12 }
+    : isTablet
+      ? { width: 340, right: 6 }
+      : { width: 380, right: 6 };
+
+  // Shared search results dropdown rendered in both desktop and mobile search bars
+  const SearchDropdown = () =>
+    showResults && searchResults.length > 0 ? (
+      <View className="absolute top-[50px] left-0 right-0 bg-[#2A2A2A] rounded-xl shadow-2xl border border-white/10 overflow-hidden z-50">
+        <ScrollView
+          className="max-h-[400px]"
+          showsVerticalScrollIndicator
+          keyboardShouldPersistTaps="handled"
+        >
+          {searchResults.map((result) => (
+            <TouchableOpacity
+              key={result.product_id}
+              onPress={() => {
+                router.push({
+                  pathname: "/Client_side/products_detail",
+                  params: {
+                    id: result.product_id,
+                    name: result.product_name,
+                    price: result.price,
+                    imageUrl: result.image_url,
+                    description: result.description,
+                    discount: result.discount || 0,
+                  },
+                });
+                setShowResults(false);
+                setSearchQuery("");
+                setShowMobileSearch(false);
+              }}
+              className="flex-row items-center px-5 py-3 border-b border-white/5"
+            >
+              <Image
+                source={{
+                  uri: result.image_url || "https://via.placeholder.com/150",
+                }}
+                className="w-12 h-12 rounded bg-gray-700"
+                resizeMode="cover"
+              />
+              <View className="ml-4 flex-1 justify-center">
+                <Text
+                  className="text-white text-sm font-medium"
+                  numberOfLines={1}
+                >
+                  {result.product_name}
+                </Text>
+                <Text className="text-[#FF9500] text-xs font-bold mt-1">
+                  ₱{result.price?.toLocaleString()}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color="#666" />
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+    ) : null;
+
   return (
     <View className="absolute top-0 left-0 right-0 z-[100]">
-      {/* --- GLOBAL PROMO BANNER WITH COUNTDOWN --- */}
+      {/* --- PROMO BANNER WITH COUNTDOWN --- */}
       {isPromoVisible && promoMessage && (
-        <View className="w-full bg-[#FF9500] py-2 flex-row justify-center items-center shadow-md flex-wrap px-4">
+        <View className="w-full bg-[#FF9500] py-2 flex-row justify-center items-center flex-wrap px-4 gap-2">
           <Feather name="zap" size={14} color="#121212" />
-          <Text className="text-[#121212] font-extrabold text-[10px] sm:text-[11px] tracking-[0.2em] uppercase ml-2 text-center">
+          <Text
+            className={`text-[#121212] font-extrabold tracking-[0.2em] uppercase ml-2 text-center ${
+              isMobile ? "text-[9px] tracking-[0.1em]" : "text-[11px]"
+            }`}
+          >
             {promoMessage}
           </Text>
-
           {countdown && !countdown.expired && (
-            <View className="ml-3 bg-[#121212] px-2.5 py-1 rounded shadow-sm flex-row items-center">
+            <View className="ml-3 bg-[#121212] px-2.5 py-1 rounded flex-row items-center">
               <Feather
                 name="clock"
                 size={10}
@@ -242,22 +300,28 @@ export default function WebHeader() {
         </View>
       )}
 
-      {/* --- MAIN HEADER NAVIGATION --- */}
-      <View className="flex-row justify-between items-center px-6 pt-4 pb-4 bg-[#1A1A1A]/95 backdrop-blur-md border-b border-white/5">
+      {/* --- MAIN HEADER --- */}
+      <View
+        className={`flex-row justify-between items-center bg-[#1A1A1A]/95 border-b border-white/5 ${
+          isMobile ? "px-4 pt-3 pb-3" : "px-6 pt-4 pb-4"
+        }`}
+      >
         {/* Logo */}
         <TouchableOpacity onPress={() => router.push("/(tabs)/home")}>
           <Image
             source={require("@/assets/images/cliftunes_logo.png")}
             resizeMode="contain"
-            className="w-[120px] h-[45px]"
-            style={{ width: 120, height: 50 }}
+            style={{ width: logoWidth, height: logoHeight }}
           />
         </TouchableOpacity>
 
-        {/* Icons */}
-        <View className="flex-row items-center space-x-6">
-          {/* Search Bar */}
-          <View className="flex-1 max-w-[1000px] z-[101]">
+        {/* Desktop / Tablet Search Bar — hidden on mobile */}
+        {!isMobile && (
+          <View
+            className={`flex-1 z-[101] ${
+              isTablet ? "max-w-[320px] mx-3" : "max-w-[600px] mx-4"
+            }`}
+          >
             <View className="flex-row items-center bg-[#2A2A2A] rounded-full px-6 py-2.5 border border-white/10">
               <TextInput
                 className="flex-1 text-white text-[15px] mr-2"
@@ -268,7 +332,6 @@ export default function WebHeader() {
                 onSubmitEditing={submitSearch}
                 style={{ outlineStyle: "none" } as any}
               />
-
               {searchQuery.length > 0 && (
                 <TouchableOpacity
                   onPress={() => {
@@ -279,77 +342,44 @@ export default function WebHeader() {
                   <Ionicons name="close" size={20} color="#9CA3AF" />
                 </TouchableOpacity>
               )}
-
               <TouchableOpacity onPress={submitSearch} className="ml-2">
                 <Ionicons name="search" size={20} color="white" />
               </TouchableOpacity>
             </View>
-
-            {/* Search Results Dropdown */}
-            {showResults && searchResults.length > 0 && (
-              <View className="absolute top-[50px] left-0 right-0 bg-[#2A2A2A] rounded-xl shadow-2xl border border-white/10 overflow-hidden z-50">
-                <ScrollView
-                  className="max-h-[400px]"
-                  showsVerticalScrollIndicator={true}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {searchResults.map((result) => (
-                    <TouchableOpacity
-                      key={result.product_id}
-                      onPress={() => {
-                        router.push({
-                          pathname: "/Client_side/products_detail",
-                          params: {
-                            id: result.product_id,
-                            name: result.product_name,
-                            price: result.price,
-                            imageUrl: result.image_url,
-                            description: result.description,
-                            discount: result.discount || 0,
-                          },
-                        });
-                        setShowResults(false);
-                        setSearchQuery("");
-                      }}
-                      className="flex-row items-center px-5 py-3 border-b border-white/5 hover:bg-white/5 transition-colors"
-                    >
-                      <Image
-                        source={{
-                          uri:
-                            result.image_url ||
-                            "https://via.placeholder.com/150",
-                        }}
-                        className="w-12 h-12 rounded bg-gray-700"
-                        resizeMode="cover"
-                      />
-                      <View className="ml-4 flex-1 justify-center">
-                        <Text
-                          className="text-white text-sm font-medium"
-                          numberOfLines={1}
-                        >
-                          {result.product_name}
-                        </Text>
-                        <Text className="text-[#FF9500] text-xs font-bold mt-1">
-                          ₱{result.price?.toLocaleString()}
-                        </Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={16} color="#666" />
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </View>
-            )}
+            <SearchDropdown />
           </View>
+        )}
 
-          <TouchableOpacity onPress={() => router.push("/(tabs)/cart")}>
-            <Ionicons name="bag-outline" size={25} color="white" />
+        {/* Icons Row */}
+        <View className={`flex-row items-center ${isMobile ? 'gap-3' : isTablet ? 'gap-5' : 'gap-8'}`}>
+          {/* Mobile: search icon that expands the bar below */}
+          {isMobile && (
+            <TouchableOpacity
+              onPress={() => setShowMobileSearch((v) => !v)}
+            >
+              <Ionicons
+                name={showMobileSearch ? "close" : "search-outline"}
+                size={iconSize}
+                color="white"
+              />
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            onPress={() => router.push("/(tabs)/cart")}
+          >
+            <Ionicons name="bag-outline" size={iconSize} color="white" />
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={() => setShowNotifications(!showNotifications)}
           >
             <View>
-              <Ionicons name="notifications-outline" size={25} color="white" />
+              <Ionicons
+                name="notifications-outline"
+                size={iconSize}
+                color="white"
+              />
               {unreadCount > 0 && (
                 <View className="absolute -top-1 -right-1 bg-red-500 rounded-full w-4 h-4 justify-center items-center border border-[#1A1A1A]">
                   <Text className="text-white text-[10px] font-bold">
@@ -360,14 +390,19 @@ export default function WebHeader() {
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity onPress={() => router.push("/(tabs)/profile")}>
-            <Ionicons name="person-outline" size={25} color="white" />
+          <TouchableOpacity
+            onPress={() => router.push("/(tabs)/profile")}
+          >
+            <Ionicons name="person-outline" size={iconSize} color="white" />
           </TouchableOpacity>
         </View>
 
         {/* Notification Dropdown */}
         {showNotifications && (
-          <View className="absolute top-[75px] right-6 w-[380px] bg-[#1A1A1A] rounded-2xl border border-white/10 shadow-2xl overflow-hidden z-[102]">
+          <View
+            className="absolute top-[72px] bg-[#1A1A1A] rounded-2xl border border-white/10 shadow-2xl overflow-hidden z-[102]"
+            style={notifDropdownStyle}
+          >
             <View className="flex-row justify-between items-center p-5 border-b border-white/5 bg-[#222]">
               <Text className="text-white text-lg font-bold">
                 Notifications
@@ -396,7 +431,11 @@ export default function WebHeader() {
                     <TouchableOpacity
                       key={n.id}
                       onPress={() => handleMarkAsRead(n.id, n.type)}
-                      className={`p-4 border-b border-white/5 flex-row items-start gap-4 transition-colors ${n.is_read ? "bg-transparent hover:bg-white/5" : "bg-[#252525] border-l-2 border-l-[#FF9500]"}`}
+                      className={`p-4 border-b border-white/5 flex-row items-start gap-4 ${
+                        n.is_read
+                          ? "bg-transparent"
+                          : "bg-[#252525] border-l-2 border-l-[#FF9500]"
+                      }`}
                     >
                       <View
                         className={`w-10 h-10 rounded-full items-center justify-center mt-1 ${iconBg}`}
@@ -405,7 +444,11 @@ export default function WebHeader() {
                       </View>
                       <View className="flex-1">
                         <Text
-                          className={`${n.is_read ? "text-gray-300 font-medium" : "text-white font-bold"} text-sm leading-5`}
+                          className={`text-sm leading-5 ${
+                            n.is_read
+                              ? "text-gray-300 font-medium"
+                              : "text-white font-bold"
+                          }`}
                         >
                           {n.title}
                         </Text>
@@ -442,6 +485,38 @@ export default function WebHeader() {
           </View>
         )}
       </View>
+
+      {/* --- MOBILE SEARCH BAR (expands below header) --- */}
+      {isMobile && showMobileSearch && (
+        <View className="bg-[#1A1A1A] px-3 py-2.5 border-b border-white/5 z-[101]">
+          <View className="flex-row items-center bg-[#2A2A2A] rounded-full px-5 py-2.5 border border-white/10">
+            <TextInput
+              className="flex-1 text-white text-[15px] mr-2"
+              placeholder="Search gear..."
+              placeholderTextColor="#9CA3AF"
+              value={searchQuery}
+              onChangeText={handleSearchChange}
+              onSubmitEditing={submitSearch}
+              autoFocus
+              style={{ outlineStyle: "none" } as any}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSearchQuery("");
+                  setShowResults(false);
+                }}
+              >
+                <Ionicons name="close" size={20} color="#9CA3AF" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={submitSearch} className="ml-2">
+              <Ionicons name="search" size={20} color="white" />
+            </TouchableOpacity>
+          </View>
+          <SearchDropdown />
+        </View>
+      )}
     </View>
   );
 }

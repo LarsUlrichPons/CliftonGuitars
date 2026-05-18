@@ -89,6 +89,7 @@ export default function WebProductsScreen() {
   const [isSortOpen, setIsSortOpen] = useState(false);
   const [sortBy, setSortBy] = useState("bestselling");
   const [hoveredIcon, setHoveredIcon] = useState<string | null>(null);
+  const [activeSlide, setActiveSlide] = useState(0);
 
   // --- FETCH PRODUCTS (Includes Inventory & Ratings) ---
   useEffect(() => {
@@ -200,6 +201,40 @@ export default function WebProductsScreen() {
     setIsSortOpen(false);
   };
 
+  const renderCategoryItem = (cat: any) => {
+    const isActive = selectedCategory === cat.name;
+    return (
+      <TouchableOpacity
+        key={cat.id}
+        activeOpacity={0.8}
+        onPress={() => handleCategoryPress(cat.name)}
+        className="items-center group"
+      >
+        <View
+          className={`h-40 w-24 justify-end items-center mb-3 transition-transform duration-300 ${
+            isActive ? "scale-110 opacity-100" : "opacity-70 hover:opacity-100"
+          }`}
+        >
+          <Image
+            source={cat.image}
+            className="w-full h-full"
+            resizeMode="contain"
+            style={{ width: 200, height: 200 }}
+          />
+        </View>
+        <Text
+          className={`text-xs font-bold tracking-wide text-center transition-colors duration-300 ${
+            isActive ? "text-[#FF9500]" : "text-white"
+          }`}
+        >
+          {cat.label}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
+
+  const isSmallMobile = width < 640;
+
   return (
     <View className="flex-1 bg-[#121212]">
       <ChatBubble />
@@ -207,66 +242,76 @@ export default function WebProductsScreen() {
 
       <ScrollView className="flex-1 pt-20" showsVerticalScrollIndicator={false}>
         {/* --- 1. CATEGORY SELECTION --- */}
-        <View className="w-full bg-[#1A1A1A] border-b border-white/5 py-12">
-          <View className="max-w-7xl mx-auto w-full flex-row flex-wrap justify-center gap-32 px-4">
-            {CATEGORIES.map((cat) => {
-              const isActive = selectedCategory === cat.name;
-              return (
-                <TouchableOpacity
-                  key={cat.id}
-                  activeOpacity={0.8}
-                  onPress={() => handleCategoryPress(cat.name)}
-                  className="items-center group"
+        <View className="w-full bg-[#1A1A1A] border-b border-white/5 pb-12 pt-[85px]">
+          {isSmallMobile ? (
+            <View>
+              <ScrollView
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                className="w-full"
+                onScroll={(e) => {
+                  const contentOffset = e.nativeEvent.contentOffset.x;
+                  const currentIndex = Math.round(contentOffset / width);
+                  setActiveSlide(currentIndex);
+                }}
+                scrollEventThrottle={16}
+              >
+                {/* Slide 1 */}
+                <View
+                  style={{ width }}
+                  className="flex-row justify-center items-center gap-6"
                 >
-                  <View
-                    className={`h-40 w-24 justify-end items-center mb-3 transition-transform duration-300 ${
-                      isActive
-                        ? "scale-110 opacity-100"
-                        : "opacity-70 hover:opacity-100"
-                    }`}
-                  >
-                    <Image
-                      source={cat.image}
-                      className="w-full h-full"
-                      resizeMode="contain"
-                      style={{ width: 200, height: 200 }}
-                    />
-                  </View>
-                  <Text
-                    className={`text-xs font-bold tracking-wide text-center transition-colors duration-300 ${
-                      isActive ? "text-[#FF9500]" : "text-white"
-                    }`}
-                  >
-                    {cat.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+                  {CATEGORIES.slice(0, 3).map((cat) => renderCategoryItem(cat))}
+                </View>
+                {/* Slide 2 */}
+                <View
+                  style={{ width }}
+                  className="flex-row justify-center items-center gap-6"
+                >
+                  {CATEGORIES.slice(3, 6).map((cat) => renderCategoryItem(cat))}
+                </View>
+              </ScrollView>
+
+              {/* Pagination Dots */}
+              <View className="flex-row justify-center items-center gap-2 mt-8">
+                <View
+                  className={`w-1.5 h-1.5 rounded-full ${activeSlide === 0 ? "bg-[#FF9500]" : "bg-white/20"}`}
+                />
+                <View
+                  className={`w-1.5 h-1.5 rounded-full ${activeSlide === 1 ? "bg-[#FF9500]" : "bg-white/20"}`}
+                />
+              </View>
+            </View>
+          ) : (
+            <View className="max-w-7xl mx-auto w-full flex-row flex-wrap justify-center gap-16 sm:gap-16 md:gap-32 lg:gap-24 px-4">
+              {CATEGORIES.map((cat) => renderCategoryItem(cat))}
+            </View>
+          )}
         </View>
 
         {/* --- 2. TITLE & SORT BAR --- */}
         <View
-          className="max-w-7xl mx-auto w-full px-8 py-10 flex-row justify-between items-end"
+          className="max-w-7xl mx-auto w-full px-4 md:px-8 pt-12 md:pt-16 pb-8 md:pb-12 flex-col md:flex-row justify-between items-start md:items-end gap-6 md:gap-0"
           style={{ zIndex: 50 }}
         >
           <View>
-            <Text className="text-white text-4xl font-bold uppercase tracking-widest mb-2">
+            <Text className="text-white text-2xl sm:text-3xl md:text-4xl font-bold uppercase tracking-widest mb-1 md:mb-2">
               {selectedCategory === "All" ? "ALL PRODUCTS" : selectedCategory}
             </Text>
-            <Text className="text-gray-400 text-sm">
+            <Text className="text-gray-400 text-xs sm:text-sm">
               {products.length} Items Found
             </Text>
           </View>
 
           {/* Sort Dropdown */}
-          <View className="relative">
+          <View className="relative w-full md:w-auto">
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => setIsSortOpen(!isSortOpen)}
-              className="bg-white px-4 py-2.5 rounded flex-row items-center gap-3 shadow-lg"
+              className="bg-white px-4 py-2.5 rounded flex-row items-center justify-between md:justify-start gap-3 shadow-lg"
             >
-              <Text className="text-black text-sm font-bold uppercase">
+              <Text className="text-black text-xs sm:text-sm font-bold uppercase">
                 {SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ||
                   "Sort By"}
               </Text>
@@ -279,7 +324,7 @@ export default function WebProductsScreen() {
 
             {isSortOpen && (
               <View
-                className="absolute top-full right-0 mt-2 w-48 bg-[#222] rounded-lg shadow-xl border border-white/10 overflow-hidden"
+                className="absolute top-full left-0 md:right-0 md:left-auto mt-2 w-full md:w-48 bg-[#222] rounded-lg shadow-xl border border-white/10 overflow-hidden"
                 style={{ zIndex: 1000 }}
               >
                 {SORT_OPTIONS.map((option) => (
@@ -309,7 +354,7 @@ export default function WebProductsScreen() {
         </View>
 
         {/* --- 3. PRODUCT GRID --- */}
-        <View className="max-w-7xl mx-auto w-full px-8 pb-24 min-h-[500px]">
+        <View className="max-w-7xl mx-auto w-full px-4 md:px-8 pb-48 min-h-[500px]">
           {loading ? (
             <ActivityIndicator size="large" color="#FF9500" className="mt-20" />
           ) : products.length === 0 ? (
@@ -328,7 +373,7 @@ export default function WebProductsScreen() {
               </TouchableOpacity>
             </View>
           ) : (
-            <View className="flex-row flex-wrap gap-8 justify-center">
+            <View className="flex-row flex-wrap gap-4 md:gap-6 lg:gap-8 justify-center">
               {products.map((item) => {
                 const stock = item.inventory?.[0]?.stock_quantity || 0;
                 const isOutOfStock = stock <= 0;
@@ -353,10 +398,10 @@ export default function WebProductsScreen() {
                         },
                       })
                     }
-                    className={`bg-[#1A1A1A] w-[280px] rounded-lg overflow-hidden border border-white/5 hover:border-[#FF9500]/50 transition-colors shadow-lg relative group`}
+                    className={`bg-[#1A1A1A] w-[calc(100%-16px)] sm:w-[calc(50%-24px)] md:w-[240px] lg:w-[280px] rounded-lg overflow-hidden border border-white/5 hover:border-[#FF9500]/50 transition-colors shadow-lg relative group`}
                   >
                     {/* Image Container */}
-                    <View className="h-[280px] w-full bg-[#111] justify-center items-center relative">
+                    <View className="h-[200px] sm:h-[240px] md:h-[280px] w-full bg-[#111] justify-center items-center relative">
                       <Image
                         source={{
                           uri:

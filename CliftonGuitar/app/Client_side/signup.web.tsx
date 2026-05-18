@@ -144,9 +144,16 @@ const SignupWeb = () => {
   const handleSignup = async () => {
     setError(null);
 
-    // Basic Validation
+    const emailRegex = /\S+@\S+\.\S+/;
+
+    // --- 1. Validation Checks (Matching Mobile) ---
     if (!username || !email || !password || !confirmPassword) {
       setError("Please fill in all fields.");
+      return;
+    }
+
+    if (!emailRegex.test(email)) {
+      setError("Please enter a valid email address.");
       return;
     }
 
@@ -155,20 +162,45 @@ const SignupWeb = () => {
       return;
     }
 
+    if (
+      password.length < 8 ||
+      !/[0-9]/.test(password) ||
+      !/[A-Z]/.test(password) ||
+      !/[^a-zA-Z0-9]/.test(password)
+    ) {
+      setError(
+        "Password must be at least 8 characters, with a number, capital letter, and symbol."
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
-      // Step 1: Check if username is already taken in your 'customers' table
-      const { data: existingUser } = await supabase
+      // Step 1: Check if username is already taken
+      const { data: existingUser, error: userCheckError } = await supabase
         .from("customers")
         .select("username")
         .eq("username", username)
         .maybeSingle();
 
+      if (userCheckError) throw userCheckError;
       if (existingUser) {
         throw new Error("This username is already taken.");
       }
 
-      // Step 2: Supabase Auth Signup
+      // Step 2: Check if email is already taken in 'customers' table
+      const { data: existingEmail, error: emailCheckError } = await supabase
+        .from("customers")
+        .select("email")
+        .eq("email", email)
+        .maybeSingle();
+
+      if (emailCheckError) throw emailCheckError;
+      if (existingEmail) {
+        throw new Error("This email is already taken.");
+      }
+
+      // Step 3: Supabase Auth Signup
       const { error: signUpError } = await supabase.auth.signUp({
         email: email,
         password: password,
@@ -179,7 +211,13 @@ const SignupWeb = () => {
         },
       });
 
-      if (signUpError) throw signUpError;
+      // Handle Supabase Auth specific errors
+      if (signUpError) {
+        if (signUpError.message.includes("already registered") || signUpError.message.includes("unique")) {
+           throw new Error("This email is already registered.");
+        }
+        throw signUpError;
+      }
 
       // Success: Redirect to login or show verification message
       showCustomAlert(

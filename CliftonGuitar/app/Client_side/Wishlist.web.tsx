@@ -308,6 +308,7 @@ export default function WishlistWeb() {
                   <WishlistItemCard
                     key={item.id}
                     item={item}
+                    isMobile={isMobile}
                     onAddToCart={() => handleAddToCart(item)}
                     onRemove={() => handleRemove(item.id)}
                     onPress={() =>
@@ -327,16 +328,20 @@ export default function WishlistWeb() {
   );
 }
 
-const WishlistItemCard = ({ item, onAddToCart, onRemove, onPress }: any) => {
+const WishlistItemCard = ({ item, onAddToCart, onRemove, onPress, isMobile }: any) => {
   const product = item.product;
   const stock = product.inventory?.[0]?.stock_quantity || 0;
   const inStock = stock > 0 && product.is_active;
 
   return (
-    <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-6 flex-row items-center gap-6 shadow-sm">
+    <View 
+      className={`bg-[#1A1A1A] rounded-xl border border-white/5 p-4 sm:p-6 shadow-sm ${
+        isMobile ? "flex-col items-center" : "flex-row items-center"
+      } gap-4 sm:gap-6`}
+    >
       <TouchableOpacity
         onPress={onPress}
-        className="w-24 h-24 bg-white rounded-lg overflow-hidden border border-white/5"
+        className={`${isMobile ? "w-40 h-40" : "w-24 h-24"} bg-white rounded-lg overflow-hidden border border-white/5`}
       >
         <Image
           source={{
@@ -354,13 +359,16 @@ const WishlistItemCard = ({ item, onAddToCart, onRemove, onPress }: any) => {
         )}
       </TouchableOpacity>
 
-      <View className="flex-1">
+      <View className={`flex-1 ${isMobile ? "items-center w-full" : ""}`}>
         <TouchableOpacity onPress={onPress}>
-          <Text className="text-white text-lg font-bold mb-1" numberOfLines={1}>
+          <Text 
+            className={`text-white font-bold mb-1 ${isMobile ? "text-xl text-center" : "text-lg"}`} 
+            numberOfLines={2}
+          >
             {product.product_name}
           </Text>
         </TouchableOpacity>
-        <Text className="text-[#FF9500] text-xl font-bold mb-2">
+        <Text className={`text-[#FF9500] font-bold mb-2 ${isMobile ? "text-2xl" : "text-xl"}`}>
           ₱{product.price.toLocaleString("en-PH")}
         </Text>
         <Text
@@ -374,23 +382,25 @@ const WishlistItemCard = ({ item, onAddToCart, onRemove, onPress }: any) => {
         </Text>
       </View>
 
-      <View className="items-end gap-3">
+      <View className={`${isMobile ? "flex-row w-full gap-3 mt-4" : "items-end gap-3"}`}>
         <TouchableOpacity
           onPress={onRemove}
-          className="p-2 bg-white/5 rounded-full"
+          className={`p-2 bg-white/5 rounded-full ${isMobile ? "flex-1 items-center justify-center py-3" : ""}`}
         >
           <MaterialCommunityIcons
             name="trash-can-outline"
-            size={20}
+            size={24}
             color="#EF4444"
           />
         </TouchableOpacity>
         <TouchableOpacity
           onPress={onAddToCart}
           disabled={!inStock}
-          className={`flex-row items-center px-5 py-2.5 rounded-lg gap-2 ${inStock ? "bg-[#FF9500]" : "bg-gray-800 opacity-50"}`}
+          className={`flex-row items-center px-5 py-2.5 rounded-lg gap-2 ${
+            inStock ? "bg-[#FF9500]" : "bg-gray-800 opacity-50"
+          } ${isMobile ? "flex-[4] justify-center py-3" : ""}`}
         >
-          <MaterialCommunityIcons name="cart-outline" size={18} color="black" />
+          <MaterialCommunityIcons name="cart-outline" size={20} color="black" />
           <Text className="text-black font-bold text-xs uppercase">
             Add to Cart
           </Text>
