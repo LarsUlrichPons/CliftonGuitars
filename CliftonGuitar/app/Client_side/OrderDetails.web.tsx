@@ -272,37 +272,45 @@ export default function OrderDetailsWeb() {
   const isRequestActive =
     cancelStatus === "Pending" || cancelStatus === "Processing";
 
-  // Dynamic Banner Logic
+  // --- SYNCED: DYNAMIC BANNER LOGIC ---
   let bannerConfig = null;
-  if (cancelStatus) {
-    if (cancelStatus === "Pending" || cancelStatus === "Processing") {
-      bannerConfig = {
-        bg: "bg-[#1E293B]",
-        icon: "clock",
-        color: "#3B82F6",
-        textClass: "text-[#3B82F6]",
-        text: "UPON INSPECTION - Reviewing your request",
-        borderClass: "border-blue-500/30",
-      };
-    } else if (cancelStatus === "Approved") {
-      bannerConfig = {
-        bg: "bg-green-500/10",
-        icon: "check-circle",
-        color: "#22C55E",
-        textClass: "text-green-500",
-        text: "REQUEST ACCEPTED - Processed successfully",
-        borderClass: "border-green-500/30",
-      };
-    } else if (cancelStatus === "Rejected") {
-      bannerConfig = {
-        bg: "bg-red-500/10",
-        icon: "x-circle",
-        color: "#EF4444",
-        textClass: "text-red-500",
-        text: "REQUEST DENIED - Your request was not approved",
-        borderClass: "border-red-500/30",
-      };
-    }
+  if (cancelStatus === "Pending" || cancelStatus === "Processing") {
+    bannerConfig = {
+      bg: "bg-[#1E293B]",
+      icon: "clock",
+      color: "#3B82F6",
+      textClass: "text-[#3B82F6]",
+      text: "UPON INSPECTION - Reviewing your request",
+      borderClass: "border-blue-500/30",
+    };
+  } else if (cancelStatus === "Approved") {
+    bannerConfig = {
+      bg: "bg-green-500/10",
+      icon: "check-circle",
+      color: "#22C55E",
+      textClass: "text-green-500",
+      text: "REQUEST ACCEPTED - Processed successfully",
+      borderClass: "border-green-500/30",
+    };
+  } else if (cancelStatus === "Rejected") {
+    bannerConfig = {
+      bg: "bg-red-500/10",
+      icon: "x-circle",
+      color: "#EF4444",
+      textClass: "text-red-500",
+      text: "REQUEST DENIED - Your request was not approved",
+      borderClass: "border-red-500/30",
+    };
+  } else if (order.status === "Cancelled") {
+    // NEW: Catch-all for when Admin completely cancels the order
+    bannerConfig = {
+      bg: "bg-red-500/10",
+      icon: "slash",
+      color: "#EF4444",
+      textClass: "text-red-500",
+      text: "ORDER CANCELLED",
+      borderClass: "border-red-500/30",
+    };
   }
 
   return (
@@ -318,12 +326,14 @@ export default function OrderDetailsWeb() {
         onConfirm={modalConfig.onConfirm}
       />
 
+      {/* --- SYNCED: HEIGHT & PADDING TO MATCH PROFILEWEB --- */}
       <ScrollView
-        className="flex-1 pt-24"
+        className="flex-1 pt-14"
         contentContainerStyle={{ flexGrow: 1, alignItems: "center" }}
+        showsVerticalScrollIndicator={false}
       >
         <View
-          className={`w-full max-w-[1200px] pb-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
+          className={`w-full max-w-[1200px] pt-[85px] py-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
         >
           <ProfileSidebar
             profile={profileData}
@@ -335,14 +345,8 @@ export default function OrderDetailsWeb() {
           />
 
           <View className="flex-1">
-            <View className="flex-row items-center gap-4 mb-6">
-              <Text className="text-white text-2xl font-medium">
-                Order Details
-              </Text>
-            </View>
-
             {/* --- STATUS & ADDRESS --- */}
-            <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-8 mb-6">
+            <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-8 mb-6 shadow-xl">
               <View className="flex-row justify-between items-center mb-8 border-b border-white/10 pb-4">
                 <Text className="text-white text-lg font-bold">
                   Order ID: #{order.id}
@@ -438,7 +442,7 @@ export default function OrderDetailsWeb() {
             </View>
 
             {/* --- PRODUCTS & TOTALS --- */}
-            <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-8">
+            <View className="bg-[#1A1A1A] rounded-xl border border-white/5 p-8 shadow-xl">
               <View className="border-b border-white/10 pb-6 mb-6">
                 {order.order_items.map((item, index) => (
                   <View

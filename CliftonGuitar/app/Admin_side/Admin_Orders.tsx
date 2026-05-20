@@ -321,7 +321,15 @@ export default function Admin_Orders() {
           "Payment Confirmed ✅",
           `Your payment has been verified for your recent transaction. We are now preparing your items.`,
         );
+      } else if (newStatus === "Cancelled") {
+        // Handle Rejections directly from the To Pay tab
+        await notifyUser(
+          userId,
+          "Transaction Rejected ❌",
+          `Your unpaid transaction was rejected and cancelled. If you believe this is a mistake, please contact support.`,
+        );
       }
+
       fetchOrders();
       if (Platform.OS !== "web")
         Alert.alert("Success", `Orders marked as ${newStatus}`);
@@ -870,44 +878,106 @@ export default function Admin_Orders() {
                           </Text>
                         </View>
 
-                        {/* Action Buttons */}
+                        {/* --- CONSISTENT ACTION BUTTONS --- */}
                         <View
                           className={`${isDesktop ? "flex-row items-center gap-2 mt-6 flex-wrap justify-end" : "flex-row items-center gap-2 mt-4 flex-wrap w-full"}`}
                         >
+                          {/* 1. To Pay Actions */}
                           {group.status === "To Pay" &&
                             !group.hasCancelRequest && (
-                              <TouchableOpacity
-                                onPress={() =>
-                                  updateGroupStatus(
-                                    group.groupId,
-                                    allOrderIds,
-                                    "To Ship",
-                                    group.user_id,
-                                  )
-                                }
-                                disabled={isProcessing}
-                                className={`bg-indigo-600 px-4 py-2.5 rounded-xl ${isMobile ? "flex-1 items-center" : ""}`}
-                              >
-                                {isProcessing ? (
-                                  <ActivityIndicator
-                                    color="#fff"
-                                    size="small"
+                              <>
+                                <TouchableOpacity
+                                  onPress={() => {
+                                    if (Platform.OS === "web") {
+                                      if (
+                                        window.confirm(
+                                          "Are you sure you want to reject this unpaid transaction?",
+                                        )
+                                      ) {
+                                        updateGroupStatus(
+                                          group.groupId,
+                                          allOrderIds,
+                                          "Cancelled",
+                                          group.user_id,
+                                        );
+                                      }
+                                    } else {
+                                      Alert.alert(
+                                        "Reject Transaction",
+                                        "Are you sure you want to reject this unpaid transaction?",
+                                        [
+                                          { text: "Cancel", style: "cancel" },
+                                          {
+                                            text: "Reject",
+                                            style: "destructive",
+                                            onPress: () =>
+                                              updateGroupStatus(
+                                                group.groupId,
+                                                allOrderIds,
+                                                "Cancelled",
+                                                group.user_id,
+                                              ),
+                                          },
+                                        ],
+                                      );
+                                    }
+                                  }}
+                                  disabled={isProcessing}
+                                  className={`bg-red-50 border border-red-200 px-4 py-2.5 rounded-xl flex-row items-center justify-center hover:bg-red-100 transition-colors ${isMobile ? "flex-1" : ""}`}
+                                >
+                                  <Feather
+                                    name="x-circle"
+                                    size={14}
+                                    color="#DC2626"
+                                    style={{ marginRight: 6 }}
                                   />
-                                ) : (
-                                  <Text className="text-white text-sm font-bold">
-                                    Confirm All
+                                  <Text className="text-red-600 text-sm font-bold">
+                                    Reject
                                   </Text>
-                                )}
-                              </TouchableOpacity>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  onPress={() =>
+                                    updateGroupStatus(
+                                      group.groupId,
+                                      allOrderIds,
+                                      "To Ship",
+                                      group.user_id,
+                                    )
+                                  }
+                                  disabled={isProcessing}
+                                  className={`bg-indigo-600 px-4 py-2.5 rounded-xl flex-row items-center justify-center hover:bg-indigo-700 transition-colors ${isMobile ? "flex-[1.5]" : ""}`}
+                                >
+                                  {isProcessing ? (
+                                    <ActivityIndicator
+                                      color="#fff"
+                                      size="small"
+                                    />
+                                  ) : (
+                                    <>
+                                      <Feather
+                                        name="check"
+                                        size={14}
+                                        color="white"
+                                        style={{ marginRight: 6 }}
+                                      />
+                                      <Text className="text-white text-sm font-bold">
+                                        Confirm All
+                                      </Text>
+                                    </>
+                                  )}
+                                </TouchableOpacity>
+                              </>
                             )}
 
+                          {/* 2. To Ship Actions */}
                           {group.status === "To Ship" &&
                             !group.hasCancelRequest && (
                               <TouchableOpacity
                                 onPress={() =>
                                   handleShipGroup(group.orders, false)
                                 }
-                                className={`bg-blue-600 px-4 py-2.5 rounded-xl flex-row items-center justify-center ${isMobile ? "flex-1" : ""}`}
+                                className={`bg-blue-600 px-4 py-2.5 rounded-xl flex-row items-center justify-center hover:bg-blue-700 transition-colors ${isMobile ? "flex-1" : ""}`}
                               >
                                 <Feather
                                   name="truck"
@@ -921,6 +991,7 @@ export default function Admin_Orders() {
                               </TouchableOpacity>
                             )}
 
+                          {/* 3. To Receive Actions */}
                           {group.status === "To Receive" &&
                             !group.hasCancelRequest && (
                               <>
@@ -933,7 +1004,7 @@ export default function Admin_Orders() {
                                         group.user_id,
                                       )
                                     }
-                                    className={`bg-green-600 px-4 py-2.5 rounded-xl flex-row items-center justify-center ${isMobile ? "flex-1" : ""}`}
+                                    className={`bg-green-600 px-4 py-2.5 rounded-xl flex-row items-center justify-center hover:bg-green-700 transition-colors ${isMobile ? "flex-1" : ""}`}
                                   >
                                     <Feather
                                       name="package"
@@ -963,7 +1034,7 @@ export default function Admin_Orders() {
                                         )
                                       }
                                       disabled={isProcessing}
-                                      className="bg-gray-800 px-3 py-2.5 rounded-xl flex-row items-center"
+                                      className="bg-gray-800 px-3 py-2.5 rounded-xl flex-row items-center hover:bg-gray-900 transition-colors"
                                     >
                                       {isProcessing ? (
                                         <ActivityIndicator
@@ -981,9 +1052,57 @@ export default function Admin_Orders() {
                               </>
                             )}
 
+                          {/* 4. Cancelled, Refunded, or Action Needed Details */}
+                          {(group.status === "Cancelled" ||
+                            group.status === "Return/Refunded" ||
+                            group.hasCancelRequest) && (
+                            <TouchableOpacity
+                              onPress={() => {
+                                const targetOrder =
+                                  group.orders.find(
+                                    (o: Order) =>
+                                      o.cancellation_status ||
+                                      (o.refunds && o.refunds.length > 0),
+                                  ) || group.orders[0];
+
+                                if (
+                                  targetOrder.cancellation_status ===
+                                    "Pending" ||
+                                  targetOrder.cancellation_status ===
+                                    "Processing"
+                                ) {
+                                  openRefundModal(targetOrder);
+                                } else {
+                                  openRefundDetails(targetOrder);
+                                }
+                              }}
+                              className={`${group.hasCancelRequest ? "bg-orange-100 border-orange-300" : "bg-gray-100 border-gray-200"} border px-4 py-2.5 rounded-xl flex-row items-center justify-center hover:opacity-80 transition-colors ${isMobile ? "flex-1" : ""}`}
+                            >
+                              <Feather
+                                name={
+                                  group.hasCancelRequest
+                                    ? "alert-circle"
+                                    : "file-text"
+                                }
+                                size={14}
+                                color={
+                                  group.hasCancelRequest ? "#EA580C" : "#4B5563"
+                                }
+                                style={{ marginRight: 6 }}
+                              />
+                              <Text
+                                className={`${group.hasCancelRequest ? "text-orange-700" : "text-gray-700"} text-sm font-bold`}
+                              >
+                                {group.hasCancelRequest
+                                  ? "Review Request"
+                                  : "View Details"}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+
                           <TouchableOpacity
                             onPress={() => toggleGroupExpand(group.groupId)}
-                            className="bg-gray-100 p-2.5 rounded-xl border border-gray-200 items-center justify-center"
+                            className="bg-gray-100 p-2.5 rounded-xl border border-gray-200 items-center justify-center hover:bg-gray-200 transition-colors"
                           >
                             <Feather
                               name={isExpanded ? "chevron-up" : "chevron-down"}
@@ -1004,18 +1123,6 @@ export default function Admin_Orders() {
                       </Text>
                       {group.orders.map((order: Order) => {
                         const product = getProductInfo(order.order_items[0]);
-                        const isRejected =
-                          order.cancellation_status === "Rejected";
-                        const isApproved =
-                          order.cancellation_status === "Approved";
-                        const hasRefundData =
-                          order.refunds && order.refunds.length > 0;
-                        const canViewInfo =
-                          isRejected || isApproved || hasRefundData;
-                        const needsAction =
-                          order.cancellation_status === "Processing" ||
-                          order.cancellation_status === "Pending";
-
                         return (
                           <View
                             key={order.id}
@@ -1044,35 +1151,6 @@ export default function Admin_Orders() {
                                 </Text>
                               </View>
                             </View>
-
-                            <View className="flex-row gap-2 self-end md:self-auto">
-                              {needsAction && (
-                                <TouchableOpacity
-                                  onPress={() => openRefundModal(order)}
-                                  className="bg-orange-100 border border-orange-300 px-3 py-1.5 rounded-lg flex-row items-center"
-                                >
-                                  <Feather
-                                    name="alert-circle"
-                                    size={12}
-                                    color="#EA580C"
-                                    style={{ marginRight: 4 }}
-                                  />
-                                  <Text className="text-orange-700 text-xs font-bold">
-                                    Review Request
-                                  </Text>
-                                </TouchableOpacity>
-                              )}
-                              {canViewInfo && (
-                                <TouchableOpacity
-                                  onPress={() => openRefundDetails(order)}
-                                  className="bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg"
-                                >
-                                  <Text className="text-xs text-red-700 font-bold">
-                                    Refund Details
-                                  </Text>
-                                </TouchableOpacity>
-                              )}
-                            </View>
                           </View>
                         );
                       })}
@@ -1098,7 +1176,7 @@ export default function Admin_Orders() {
                               onPress={() => openPaymentModal(group.orders)}
                               className="mt-2"
                             >
-                              <Text className="text-blue-600 text-xs font-bold">
+                              <Text className="text-blue-600 text-xs font-bold hover:underline">
                                 View Receipt
                               </Text>
                             </TouchableOpacity>
@@ -1124,7 +1202,7 @@ export default function Admin_Orders() {
                             onPress={() => handleShipGroup(group.orders, true)}
                             className="mt-2"
                           >
-                            <Text className="text-blue-600 text-xs font-bold">
+                            <Text className="text-blue-600 text-xs font-bold hover:underline">
                               View Full Details
                             </Text>
                           </TouchableOpacity>
@@ -1138,14 +1216,14 @@ export default function Admin_Orders() {
           )}
         </ScrollView>
 
-        {/* MODALS - Added Responsive Row/Col logic to internal modal buttons/layouts */}
+        {/* MODALS */}
         <Modal
           visible={showRefundDetailsModal}
           transparent
           animationType="fade"
           onRequestClose={() => setShowRefundDetailsModal(false)}
         >
-          <View className="flex-1 bg-black/50 justify-center items-center p-4">
+          <View className="flex-1 bg-black/50 justify-center items-center p-4 z-50">
             <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
               <View className="flex-row justify-between items-center mb-4">
                 <Text className="text-lg md:text-xl font-bold text-gray-900">
@@ -1253,7 +1331,7 @@ export default function Admin_Orders() {
           animationType="fade"
           onRequestClose={() => setShowRefundModal(false)}
         >
-          <View className="flex-1 bg-black/50 justify-center items-center p-4">
+          <View className="flex-1 bg-black/50 justify-center items-center p-4 z-50">
             <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
               <View className="flex-row justify-between items-center mb-4">
                 <Text className="text-lg md:text-xl font-bold text-gray-900">
@@ -1320,7 +1398,7 @@ export default function Admin_Orders() {
                               : "Cancel",
                           )
                         }
-                        className="flex-1 bg-red-100 py-3 rounded-xl items-center border border-red-200"
+                        className="flex-1 bg-red-50 py-3 rounded-xl items-center border border-red-200 hover:bg-red-100 transition-colors"
                       >
                         <Text className="text-red-700 font-bold">Reject</Text>
                       </TouchableOpacity>
@@ -1334,7 +1412,7 @@ export default function Admin_Orders() {
                               : "Cancel",
                           )
                         }
-                        className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md"
+                        className="flex-1 bg-green-600 py-3 rounded-xl items-center shadow-md hover:bg-green-700 transition-colors"
                       >
                         <Text className="text-white font-bold">Approve</Text>
                       </TouchableOpacity>
@@ -1352,7 +1430,7 @@ export default function Admin_Orders() {
           animationType="fade"
           onRequestClose={() => setShowPaymentModal(false)}
         >
-          <View className="flex-1 bg-black/50 justify-center items-center p-4">
+          <View className="flex-1 bg-black/50 justify-center items-center p-4 z-50">
             <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
               <View className="flex-row justify-between items-center mb-4">
                 <Text className="text-lg md:text-xl font-bold text-gray-900">
@@ -1422,7 +1500,7 @@ export default function Admin_Orders() {
           animationType="slide"
           onRequestClose={() => setShowShipmentModal(false)}
         >
-          <View className="flex-1 bg-black/50 justify-center items-center p-4">
+          <View className="flex-1 bg-black/50 justify-center items-center p-4 z-50">
             <View className="bg-white w-full max-w-md rounded-2xl p-5 md:p-6 shadow-xl">
               <Text className="text-lg md:text-xl font-bold text-gray-900 mb-4">
                 {isShipmentReadOnly
@@ -1438,7 +1516,7 @@ export default function Admin_Orders() {
                   onPress={() => {
                     if (!isShipmentReadOnly) setShowCourierPicker(true);
                   }}
-                  className={`border rounded-lg p-3 flex-row justify-between items-center ${isShipmentReadOnly ? "bg-gray-100 border-gray-200" : "bg-white border-gray-300"}`}
+                  className={`border rounded-lg p-3 flex-row justify-between items-center ${isShipmentReadOnly ? "bg-gray-100 border-gray-200" : "bg-white border-gray-300 hover:border-gray-400"}`}
                 >
                   <Text
                     className={`text-base ${courier ? "text-gray-900" : "text-gray-400"} ${isShipmentReadOnly ? "text-gray-500" : ""}`}
@@ -1460,7 +1538,7 @@ export default function Admin_Orders() {
                 <TouchableWithoutFeedback
                   onPress={() => setShowCourierPicker(false)}
                 >
-                  <View className="flex-1 bg-black/50 justify-center items-center p-4">
+                  <View className="flex-1 bg-black/50 justify-center items-center p-4 z-[100]">
                     <TouchableWithoutFeedback>
                       <View
                         className="bg-white rounded-2xl shadow-xl w-full max-w-sm overflow-hidden"
@@ -1476,7 +1554,7 @@ export default function Admin_Orders() {
                           </Text>
                           <TouchableOpacity
                             onPress={() => setShowCourierPicker(false)}
-                            className="p-1 rounded-full bg-gray-100"
+                            className="p-1 rounded-full bg-gray-100 hover:bg-gray-200"
                           >
                             <Feather name="x" size={18} color="#666" />
                           </TouchableOpacity>
@@ -1492,7 +1570,7 @@ export default function Admin_Orders() {
                                 setcourier(c);
                                 setShowCourierPicker(false);
                               }}
-                              className={`flex-row justify-between items-center px-4 py-3 mb-1 rounded-xl ${courier === c ? "bg-blue-50 border border-blue-200" : "bg-gray-50 border border-gray-100"}`}
+                              className={`flex-row justify-between items-center px-4 py-3 mb-1 rounded-xl transition-colors ${courier === c ? "bg-blue-50 border border-blue-200" : "bg-gray-50 border border-gray-100 hover:bg-gray-100"}`}
                             >
                               <Text
                                 className={`text-sm font-medium ${courier === c ? "text-blue-600 font-bold" : "text-gray-700"}`}
@@ -1522,7 +1600,7 @@ export default function Admin_Orders() {
                 <TextInput
                   value={trackingNumber}
                   onChangeText={setTrackingNumber}
-                  className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? "bg-gray-100 border-gray-200 text-gray-500" : "border-gray-300 bg-white"}`}
+                  className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? "bg-gray-100 border-gray-200 text-gray-500" : "border-gray-300 bg-white hover:border-gray-400"}`}
                   editable={!isShipmentReadOnly}
                   placeholder="TRACK-12345"
                   style={
@@ -1540,7 +1618,7 @@ export default function Admin_Orders() {
                 <TextInput
                   value={estimatedDate}
                   onChangeText={setEstimatedDate}
-                  className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? "bg-gray-100 border-gray-200 text-gray-500" : "border-gray-300 bg-white"}`}
+                  className={`border rounded-lg p-3 text-base ${isShipmentReadOnly ? "bg-gray-100 border-gray-200 text-gray-500" : "border-gray-300 bg-white hover:border-gray-400"}`}
                   editable={!isShipmentReadOnly}
                   placeholder="YYYY-MM-DD"
                   style={
@@ -1554,14 +1632,14 @@ export default function Admin_Orders() {
               <View className="flex-row gap-3">
                 <TouchableOpacity
                   onPress={() => setShowShipmentModal(false)}
-                  className="flex-1 bg-gray-200 py-3 rounded-xl items-center"
+                  className="flex-1 bg-gray-200 py-3 rounded-xl items-center hover:bg-gray-300 transition-colors"
                 >
                   <Text className="text-gray-700 font-bold">Close</Text>
                 </TouchableOpacity>
                 {!isShipmentReadOnly && (
                   <TouchableOpacity
                     onPress={saveShipmentForGroup}
-                    className="flex-1 bg-blue-600 py-3 rounded-xl items-center"
+                    className="flex-1 bg-blue-600 py-3 rounded-xl items-center hover:bg-blue-700 transition-colors"
                   >
                     <Text className="text-white font-bold">Save All</Text>
                   </TouchableOpacity>
@@ -1577,10 +1655,10 @@ export default function Admin_Orders() {
           animationType="fade"
           onRequestClose={() => setViewImage(null)}
         >
-          <View className="flex-1 bg-black/95 justify-center items-center p-4 relative">
+          <View className="flex-1 bg-black/95 justify-center items-center p-4 relative z-[999]">
             <TouchableOpacity
               onPress={() => setViewImage(null)}
-              className="absolute top-10 right-6 p-3 bg-white/10 rounded-full z-50"
+              className="absolute top-10 right-6 p-3 bg-white/10 rounded-full z-50 hover:bg-white/20 transition-colors"
             >
               <Feather name="x" size={24} color="white" />
             </TouchableOpacity>

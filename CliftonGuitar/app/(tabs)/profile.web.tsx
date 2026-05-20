@@ -86,7 +86,7 @@ const CustomModal = ({
           </Text>
           <TouchableOpacity
             onPress={onConfirm}
-            className="w-full py-3 rounded-lg bg-[#FF9500] items-center"
+            className="w-full py-3 rounded-lg bg-[#FF9500] hover:bg-[#e68600] items-center transition-colors"
           >
             <Text className="text-black font-bold uppercase tracking-widest text-sm">
               OK
@@ -170,7 +170,7 @@ export default function ProfileWebScreen() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     fetchData();
@@ -232,6 +232,7 @@ export default function ProfileWebScreen() {
       <ScrollView
         className="flex-1 pt-14"
         contentContainerStyle={{ flexGrow: 1, alignItems: "center" }}
+        showsVerticalScrollIndicator={false}
       >
         <View
           className={`w-full max-w-[1200px] pt-[85px] py-10 px-6 mx-auto gap-6 ${isMobile ? "flex-col" : "flex-row items-start"}`}
@@ -248,7 +249,7 @@ export default function ProfileWebScreen() {
             }}
           />
 
-          <View className="flex-1 bg-[#1A1A1A] rounded-xl border border-white/5 min-h-[600px] overflow-hidden">
+          <View className="flex-1 bg-[#1A1A1A] rounded-xl border border-white/5 min-h-[600px] overflow-hidden shadow-xl">
             <View className="p-6 border-b border-white/10">
               <Text className="text-white text-xl font-bold">My Orders</Text>
             </View>
@@ -259,7 +260,7 @@ export default function ProfileWebScreen() {
                   <TouchableOpacity
                     key={tab}
                     onPress={() => setActiveTab(tab)}
-                    className={`mr-8 py-4 border-b-2 ${activeTab === tab ? "border-[#FF9500]" : "border-transparent"}`}
+                    className={`mr-8 py-4 border-b-2 transition-colors ${activeTab === tab ? "border-[#FF9500]" : "border-transparent hover:border-white/20"}`}
                   >
                     <Text
                       className={`${activeTab === tab ? "text-[#FF9500]" : "text-gray-400"} font-medium text-sm`}
@@ -271,7 +272,7 @@ export default function ProfileWebScreen() {
               </ScrollView>
             </View>
 
-            <View className="p-6 flex-1 bg-[#1A1A1A]">
+            <View className="p-4 md:p-6 flex-1 bg-[#1A1A1A]">
               {loading ? (
                 <ActivityIndicator
                   size="large"
@@ -281,7 +282,9 @@ export default function ProfileWebScreen() {
               ) : filteredOrders.length === 0 ? (
                 <View className="flex-1 items-center justify-center py-20 opacity-30">
                   <Feather name="shopping-bag" size={64} color="#fff" />
-                  <Text className="text-gray-400 mt-4">No orders found</Text>
+                  <Text className="text-gray-400 mt-4 font-medium tracking-wide">
+                    No orders found
+                  </Text>
                 </View>
               ) : (
                 <View className="gap-4">
@@ -298,48 +301,55 @@ export default function ProfileWebScreen() {
                       cancelStatus === "Pending" ||
                       cancelStatus === "Processing";
 
-                    // Dynamic Banner Logic
+                    // --- UPDATED: DYNAMIC BANNER LOGIC ---
                     let bannerConfig = null;
-                    if (cancelStatus) {
-                      if (
-                        cancelStatus === "Pending" ||
-                        cancelStatus === "Processing"
-                      ) {
-                        bannerConfig = {
-                          bg: "bg-[#1E293B]",
-                          icon: "clock",
-                          color: "#3B82F6",
-                          textClass: "text-[#3B82F6]",
-                          text: "UPON INSPECTION - Reviewing your request",
-                        };
-                      } else if (cancelStatus === "Approved") {
-                        bannerConfig = {
-                          bg: "bg-green-500/10",
-                          icon: "check-circle",
-                          color: "#22C55E",
-                          textClass: "text-green-500",
-                          text: "REQUEST ACCEPTED - Processed successfully",
-                        };
-                      } else if (cancelStatus === "Rejected") {
-                        bannerConfig = {
-                          bg: "bg-red-500/10",
-                          icon: "x-circle",
-                          color: "#EF4444",
-                          textClass: "text-red-500",
-                          text: "REQUEST DENIED - Your request was not approved",
-                        };
-                      }
+                    if (
+                      cancelStatus === "Pending" ||
+                      cancelStatus === "Processing"
+                    ) {
+                      bannerConfig = {
+                        bg: "bg-blue-500/10",
+                        icon: "clock",
+                        color: "#3B82F6",
+                        textClass: "text-blue-500",
+                        text: "UPON INSPECTION - Reviewing your request",
+                      };
+                    } else if (cancelStatus === "Approved") {
+                      bannerConfig = {
+                        bg: "bg-green-500/10",
+                        icon: "check-circle",
+                        color: "#22C55E",
+                        textClass: "text-green-500",
+                        text: "REQUEST ACCEPTED - Processed successfully",
+                      };
+                    } else if (cancelStatus === "Rejected") {
+                      bannerConfig = {
+                        bg: "bg-red-500/10",
+                        icon: "x-circle",
+                        color: "#EF4444",
+                        textClass: "text-red-500",
+                        text: "REQUEST DENIED - Your request was not approved",
+                      };
+                    } else if (order.status === "Cancelled") {
+                      // NEW: Catch-all for when the Admin directly rejects a To-Pay order!
+                      bannerConfig = {
+                        bg: "bg-red-500/10",
+                        icon: "slash",
+                        color: "#EF4444",
+                        textClass: "text-red-500",
+                        text: "ORDER CANCELLED",
+                      };
                     }
 
                     return (
                       <View
                         key={order.id}
-                        className={`bg-[#222] rounded-lg border overflow-hidden ${bannerConfig && cancelStatus === "Rejected" ? "border-red-500/30" : bannerConfig && cancelStatus === "Approved" ? "border-green-500/30" : "border-white/5"}`}
+                        className={`bg-[#222] rounded-lg border overflow-hidden shadow-md ${bannerConfig && (cancelStatus === "Rejected" || order.status === "Cancelled") ? "border-red-500/30" : bannerConfig && cancelStatus === "Approved" ? "border-green-500/30" : "border-white/5"}`}
                       >
                         <View className="p-5">
                           <View className="flex-row justify-between mb-4 pb-3 border-b border-white/5">
                             <View className="flex-row items-center gap-3">
-                              <Text className="text-white text-xs font-bold uppercase">
+                              <Text className="text-white text-xs font-bold uppercase tracking-wider">
                                 {cancelStatus === "Pending"
                                   ? "Cancellation Requested"
                                   : cancelStatus === "Processing"
@@ -361,7 +371,7 @@ export default function ProfileWebScreen() {
                                 params: { id: order.id },
                               })
                             }
-                            className="flex-row items-center"
+                            className="flex-row items-center hover:opacity-80 transition-opacity"
                           >
                             <Image
                               source={{
@@ -369,7 +379,7 @@ export default function ProfileWebScreen() {
                                   product?.image_url ||
                                   "https://via.placeholder.com/100",
                               }}
-                              className="w-16 h-16 rounded bg-[#252525]"
+                              className="w-16 h-16 rounded bg-[#111] border border-white/5"
                               resizeMode="contain"
                             />
                             <View className="flex-1 ml-4">
@@ -382,14 +392,14 @@ export default function ProfileWebScreen() {
                               <Text className="text-gray-500 text-xs mt-1">
                                 Quantity: x{firstItem?.quantity}
                               </Text>
-                              <Text className="text-[#FF9500] font-bold mt-1">
+                              <Text className="text-[#FF9500] font-bold mt-1 tracking-wide">
                                 ₱{order.total_amount.toLocaleString()}
                               </Text>
                             </View>
                             <Feather
                               name="chevron-right"
                               size={20}
-                              color="#444"
+                              color="#555"
                             />
                           </TouchableOpacity>
 
@@ -403,7 +413,7 @@ export default function ProfileWebScreen() {
                                   <View className="flex-row gap-2">
                                     <TouchableOpacity
                                       onPress={() => setConfirmingOrderId(null)}
-                                      className="px-3 py-1.5"
+                                      className="px-3 py-1.5 hover:bg-white/10 rounded transition-colors"
                                     >
                                       <Text className="text-gray-500 text-xs font-bold">
                                         Cancel
@@ -413,7 +423,7 @@ export default function ProfileWebScreen() {
                                       onPress={() =>
                                         handleConfirmReceipt(order.id)
                                       }
-                                      className="bg-[#FF9500] px-4 py-1.5 rounded shadow-sm"
+                                      className="bg-[#FF9500] px-4 py-1.5 rounded shadow-sm hover:bg-[#e68600] transition-colors"
                                     >
                                       {processingId === order.id ? (
                                         <ActivityIndicator
@@ -421,7 +431,7 @@ export default function ProfileWebScreen() {
                                           color="white"
                                         />
                                       ) : (
-                                        <Text className="text-white text-xs font-bold">
+                                        <Text className="text-[#121212] text-xs font-bold">
                                           Confirm
                                         </Text>
                                       )}
@@ -429,7 +439,7 @@ export default function ProfileWebScreen() {
                                   </View>
                                 </View>
                               ) : (
-                                <View className="flex-row justify-end gap-3">
+                                <View className="flex-row justify-end gap-3 flex-wrap">
                                   <TouchableOpacity
                                     onPress={() =>
                                       router.push({
@@ -437,26 +447,30 @@ export default function ProfileWebScreen() {
                                         params: { id: order.id },
                                       })
                                     }
-                                    className="px-4 py-2 rounded border border-white/10 bg-[#252525]"
+                                    className="px-4 py-2 rounded border border-white/10 bg-[#252525] hover:bg-[#333] transition-colors"
                                   >
                                     <Text className="text-white text-xs font-medium">
                                       Details
                                     </Text>
                                   </TouchableOpacity>
-                                  {activeTab === "To Pay" && (
-                                    <TouchableOpacity
-                                      onPress={() =>
-                                        router.push(
-                                          `/Client_side/CancelOrder?orderId=${order.id}`,
-                                        )
-                                      }
-                                      className="px-4 py-2 rounded border border-red-500/20 bg-red-500/10"
-                                    >
-                                      <Text className="text-red-500 font-medium text-xs">
-                                        Cancel Order
-                                      </Text>
-                                    </TouchableOpacity>
-                                  )}
+
+                                  {/* UPDATED: Hide Cancel if already rejected to prevent spam */}
+                                  {activeTab === "To Pay" &&
+                                    cancelStatus !== "Rejected" && (
+                                      <TouchableOpacity
+                                        onPress={() =>
+                                          router.push(
+                                            `/Client_side/CancelOrder?orderId=${order.id}`,
+                                          )
+                                        }
+                                        className="px-4 py-2 rounded border border-red-500/20 bg-red-500/10 hover:bg-red-500/20 transition-colors"
+                                      >
+                                        <Text className="text-red-500 font-bold text-xs tracking-wider">
+                                          Cancel Order
+                                        </Text>
+                                      </TouchableOpacity>
+                                    )}
+
                                   {activeTab === "To Receive" && (
                                     <TouchableOpacity
                                       onPress={() =>
@@ -464,29 +478,33 @@ export default function ProfileWebScreen() {
                                         setConfirmingOrderId(order.id)
                                       }
                                       disabled={!isShipmentDelivered}
-                                      className={`px-6 py-2 rounded-lg ${isShipmentDelivered ? "bg-[#FF9500]" : "bg-white/5 opacity-40"}`}
+                                      className={`px-6 py-2 rounded-lg transition-colors ${isShipmentDelivered ? "bg-[#FF9500] hover:bg-[#e68600]" : "bg-white/5 opacity-40"}`}
                                     >
                                       <Text
-                                        className={`font-bold text-xs ${isShipmentDelivered ? "text-black" : "text-gray-500"}`}
+                                        className={`font-bold text-xs ${isShipmentDelivered ? "text-[#121212]" : "text-gray-500"}`}
                                       >
                                         Order Received
                                       </Text>
                                     </TouchableOpacity>
                                   )}
+
                                   {activeTab === "Completed" && (
                                     <>
-                                      <TouchableOpacity
-                                        onPress={() =>
-                                          router.push(
-                                            `/Client_side/Return_Refunded?orderId=${order.id}`,
-                                          )
-                                        }
-                                        className="px-4 py-2 rounded border border-white/10 bg-[#252525]"
-                                      >
-                                        <Text className="text-gray-400 font-medium text-xs">
-                                          Return/Refund
-                                        </Text>
-                                      </TouchableOpacity>
+                                      {/* UPDATED: Hide Return if already rejected */}
+                                      {cancelStatus !== "Rejected" && (
+                                        <TouchableOpacity
+                                          onPress={() =>
+                                            router.push(
+                                              `/Client_side/Return_Refunded?orderId=${order.id}`,
+                                            )
+                                          }
+                                          className="px-4 py-2 rounded border border-white/10 bg-[#252525] hover:bg-[#333] transition-colors"
+                                        >
+                                          <Text className="text-gray-400 font-medium text-xs">
+                                            Return/Refund
+                                          </Text>
+                                        </TouchableOpacity>
+                                      )}
                                       <TouchableOpacity
                                         onPress={() =>
                                           router.push({
@@ -499,10 +517,10 @@ export default function ProfileWebScreen() {
                                             },
                                           })
                                         }
-                                        className={`px-4 py-2 rounded ${isRated ? "bg-green-500/10 border border-green-500/20" : "bg-[#FF9500]"}`}
+                                        className={`px-4 py-2 rounded transition-colors ${isRated ? "bg-green-500/10 border border-green-500/20" : "bg-[#FF9500] hover:bg-[#e68600]"}`}
                                       >
                                         <Text
-                                          className={`font-bold text-xs ${isRated ? "text-green-500" : "text-black"}`}
+                                          className={`font-bold text-xs ${isRated ? "text-green-500" : "text-[#121212]"}`}
                                         >
                                           {isRated ? "✓ Rated" : "Rate Product"}
                                         </Text>
