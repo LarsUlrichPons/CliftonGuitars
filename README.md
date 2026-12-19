@@ -3,12 +3,13 @@
 ![Status](https://img.shields.io/badge/Status-Completed-success)
 ![Platform](https://img.shields.io/badge/Platform-Web%20%7C%20iOS%20%7C%20Android-blue)
 ![Frontend](https://img.shields.io/badge/Frontend-React%20Native%20(Expo)-61DAFB)
+![Styling](https://img.shields.io/badge/Styling-Tailwind%20CSS-38B2AC)
 ![Backend](https://img.shields.io/badge/Backend-Supabase-3ECF8E)
 
 > **"No Frills, Just Tone."**  
 > A cross-platform e-commerce platform for Clifton Guitars, developed for Web, iOS, and Android using a unified codebase.
 
-Cliftunes is a full-featured musical instrument e-commerce application developed using **React Native (Expo)**, **NativeWind**, and **Supabase**.
+Cliftunes is a full-featured musical instrument e-commerce application developed using **React Native (Expo)**, **Tailwind CSS**, and **Supabase**.
 
 The platform allows customers to explore Clifton Guitars' product lineup, including S-Series and A-Series acoustic guitars, Pioneer electric guitars, bass guitars, ukuleles, drums, and digital pianos. It features product browsing, real-time inventory updates, wishlist management, persistent shopping carts, account management, and order tracking across desktop browsers and mobile devices.
 
@@ -72,7 +73,7 @@ The project demonstrates the practical application of software development metho
 - **Product Details:** View high-resolution product images, pricing in Philippine Pesos (₱), stock availability, star ratings, and customer reviews.
 - **Shopping Actions:** Add products to the shopping cart, purchase directly through Buy Now, or save products to a wishlist.
 - **Real-Time Inventory:** Supabase Realtime synchronizes stock updates across web and mobile clients.
-- **Responsive Interface:** Dark-themed storefront with adaptive layouts, custom typography, NativeWind styling, and Lucide icons.
+- **Responsive Interface:** Dark-themed storefront with adaptive layouts, custom typography, Tailwind CSS styling, and Lucide icons.
 
 ### Accounts & Authentication
 
@@ -103,7 +104,7 @@ The project demonstrates the practical application of software development metho
 |:---|:---|
 | Cross-Platform Framework | React Native + Expo |
 | Web Platform | React Native Web |
-| Styling | [NativeWind](https://www.nativewind.dev/) (Tailwind CSS) |
+| Styling | [Tailwind CSS](https://tailwindcss.com/) |
 | Navigation | React Navigation |
 | Icons | Lucide React Native |
 | Backend & Database | [Supabase](https://supabase.com/) |
@@ -127,7 +128,7 @@ Make sure you have the following installed:
 ### 1. Clone the Repository
 
 ```bash
-https://github.com/LarsUlrichPons/CliftonGuitars.git
+git clone https://github.com/LarsUlrichPons/CliftonGuitars.git
 cd CliftoneGuitar
 ```
 
@@ -176,4 +177,3 @@ It showcases the integration of software engineering, project management, progra
 ## License
 
 This project was developed for academic and educational purposes as part of the Clifton Guitars Project-Based Learning (PBL) initiative.
-
